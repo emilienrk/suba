@@ -116,7 +116,7 @@ class Engine:
         self._background_lock = asyncio.Lock()
         self._tasks: set[asyncio.Task[None]] = set()
 
-    def share_places(self, other: "Engine") -> None:
+    def share_places(self, other: Engine) -> None:
         """Count with the turns of another engine, and wait for the same updates."""
         self._places, self._gates = other._places, other._gates
 

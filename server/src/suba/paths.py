@@ -10,7 +10,7 @@ class Paths:
     home: Path
 
     @classmethod
-    def default(cls) -> "Paths":
+    def default(cls) -> Paths:
         return cls(Path(os.environ.get("SUBA_HOME") or Path.home() / ".suba").expanduser().resolve())
 
     @property

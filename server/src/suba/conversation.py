@@ -151,7 +151,7 @@ async def explain(turn: Turn) -> tuple[str | None, str]:
     return failure, error
 
 
-async def take_files(engine: "Engine", agent: Agent, text: str) -> tuple[str, list[NewFile]]:
+async def take_files(engine: Engine, agent: Agent, text: str) -> tuple[str, list[NewFile]]:
     """An answer without its `MEDIA:` lines, and copies of their files.
 
     Not for an agent without its terminal: it could then read the copy of a file that it has no right to."""
@@ -174,7 +174,7 @@ def outcome(turn: Turn) -> str:
 class Worker:
     """Answers a conversation, one turn after the other, for as long as something waits in it."""
 
-    def __init__(self, engine: "Engine", conversation_id: str) -> None:
+    def __init__(self, engine: Engine, conversation_id: str) -> None:
         self._engine = engine
         self._id = conversation_id
         self._current: ChatTurn | None = None
@@ -205,7 +205,7 @@ class Worker:
 class ChatTurn:
     """The turn that answers the user, from the messages it takes to the end of its answer."""
 
-    def __init__(self, engine: "Engine", choice: "Choice", taken: Taken) -> None:
+    def __init__(self, engine: Engine, choice: Choice, taken: Taken) -> None:
         self._engine = engine
         self._store = engine.store
         self._agent = choice.agent

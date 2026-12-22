@@ -7,7 +7,7 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any, TypeVar
+from typing import Any
 
 from starlette.applications import Starlette
 from starlette.background import BackgroundTask
@@ -34,8 +34,6 @@ _STATUS = {"invalid": 400, "clock": 400, "unauthorized": 401, "signature": 403, 
            "no_space": 507}
 _CODES = {404: "not_found", 405: "invalid"}
 _COMPRESS_FROM = 2048
-
-_Body = TypeVar("_Body")
 
 
 @dataclass
@@ -192,8 +190,8 @@ async def _json(request: Request) -> Any:
         raise Refused("invalid", "the body is not JSON") from error
 
 
-async def _body(request: Request, kind: type[_Body]) -> _Body:
-    body: _Body = build(kind, await _json(request))
+async def _body[Body](request: Request, kind: type[Body]) -> Body:
+    body: Body = build(kind, await _json(request))
     return body
 
 

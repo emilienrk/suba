@@ -30,9 +30,9 @@ main() {
         git clone --quiet "$repository" "$app"
     fi
 
-    echo "→ Installing the dependencies"
+    echo "→ Installing Python and the dependencies"
     for extra in ${SUBA_EXTRAS:-}; do extras+=(--extra "$extra"); done
-    uv sync --python 3.14 --quiet --no-dev --inexact --project "$app/server" ${extras[@]+"${extras[@]}"}
+    uv sync --managed-python --quiet --no-dev --inexact --project "$app/server" ${extras[@]+"${extras[@]}"}
     ln -sf "$app/server/.venv/bin/suba" "$bin/suba"
     echo "✓ The suba command is in $bin"
 

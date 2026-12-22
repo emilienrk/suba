@@ -184,7 +184,7 @@ class Run:
             self._input = None
 
 
-async def execute(run: Run, backend: "Backend", prompt: str, env: dict[str, str], deadline: float) -> None:
+async def execute(run: Run, backend: Backend, prompt: str, env: dict[str, str], deadline: float) -> None:
     """Run the CLI until its result, a pause, a stop or the deadline (epoch seconds)."""
     if run.stopped:
         return
@@ -220,7 +220,7 @@ async def execute(run: Run, backend: "Backend", prompt: str, env: dict[str, str]
         process._transport.close()  # type: ignore[attr-defined]
 
 
-async def _read_events(run: Run, backend: "Backend", process: asyncio.subprocess.Process, deadline: float) -> None:
+async def _read_events(run: Run, backend: Backend, process: asyncio.subprocess.Process, deadline: float) -> None:
     assert process.stdout is not None
     while True:
         remaining = max(0.0, deadline - time.time())
@@ -246,7 +246,7 @@ async def _read_events(run: Run, backend: "Backend", process: asyncio.subprocess
                 return
 
 
-def _handle_line(run: Run, backend: "Backend", line: str) -> None:
+def _handle_line(run: Run, backend: Backend, line: str) -> None:
     try:
         event = json.loads(line)
     except ValueError:

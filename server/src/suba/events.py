@@ -24,7 +24,7 @@ class Event:
 class Subscription:
     """The events since it was opened, in order."""
 
-    def __init__(self, events: "Events", device: str) -> None:
+    def __init__(self, events: Events, device: str) -> None:
         self._events = events
         self.device = device
         self._waiting: list[Event] = []

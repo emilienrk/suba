@@ -86,7 +86,8 @@ class Updates:
         """Whether it has to start again. Goes back when the new version does not start."""
         git = ["git", "-C", str(_REPOSITORY)]
         # --inexact keeps the optional extras.
-        sync = [shutil.which("uv") or "uv", "sync", "--inexact", "--no-dev", "--project", str(_SERVER)]
+        sync = [shutil.which("uv") or "uv", "sync", "--managed-python", "--inexact", "--no-dev", "--project",
+                str(_SERVER)]
         _, before = await capture([*git, "rev-parse", "HEAD"])
         code, output = await capture([*git, "pull", "--ff-only"], timeout=_UPDATE_TIMEOUT_S)
         _, after = await capture([*git, "rev-parse", "HEAD"])

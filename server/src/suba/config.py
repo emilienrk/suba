@@ -45,7 +45,7 @@ class McpServer:
     headers: dict[str, str] = field(default_factory=dict)
     backends: list[str] | None = None
 
-    def expanded(self, secrets: dict[str, str]) -> "McpServer":
+    def expanded(self, secrets: dict[str, str]) -> McpServer:
         """With the value of each ${NAME}. Raises KeyError for a name that has none."""
         def expand(text: str) -> str:
             return VARIABLE.sub(lambda match: secrets[match[1]], text)
