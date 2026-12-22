@@ -1,0 +1,95 @@
+"""What an agent is told around the user's messages: what its session has missed, the time, and what is expected."""
+
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from . import blocks, prompts
+from .files import write_atomic
+from .store import Block, Message, Step, Store
+
+CONTEXT_CHARS = 48_000
+
+
+def now(tz: ZoneInfo) -> str:
+    return f"({datetime.now(tz):%A %d %B %Y, %H:%M %Z})"
+
+
+def compose(store: Store, messages: list[Message], words: Callable[[str], str] = str, hears: bool = False) -> str:
+    """The user's messages as one text, with the paths of their files.
+
+    `words` writes the commands in full. With `hears`, the agent listens to the voice notes itself."""
+    texts = [_words(store, message, words, hears) for message in messages]
+    if len(texts) == 1:
+        return texts[0]
+    return prompts.SEVERAL_MESSAGES.format(
+        messages="\n\n".join(f"{number}. {text}" for number, text in enumerate(texts, 1)))
+
+
+def _words(store: Store, message: Message, words: Callable[[str], str] = str, hears: bool = False) -> str:
+    files, spoken, typed = store.files(message.id), [], message.text
+    for file in files:
+        if file.kind == "voice":
+            transcript = str(file.info.get("transcript") or "")
+            typed = "" if typed == transcript else typed  # it is there to be read and searched, see Service
+            spoken.append(prompts.VOICE_AS_AUDIO if hears else prompts.VOICE.format(text=transcript) if transcript
+                          else prompts.VOICE_NOT_TRANSCRIBED)
+    text = "\n".join(part for part in (words(typed), *spoken) if part)
+    if message.shared:
+        text = prompts.SHARED.format(shared=message.shared, text=text or prompts.LOOK_AT_SHARED)
+    if not files:
+        return text
+    return prompts.FILES.format(text=text or prompts.LOOK_AT_FILES,
+                                files="\n".join(f"- {store.path_of(file)}" for file in files))
+
+
+def shown(changed: list[Block]) -> str:
+    """What the user did with the blocks of an agent, as a part of its next prompt."""
+    texts = "\n\n".join(blocks.text(block.type, block.data, block.state) for block in changed)
+    return prompts.BLOCKS_CHANGED.format(blocks=texts) if texts else ""
+
+
+def actions(steps: list[Step]) -> str:
+    """One line for each. An action without a mark was cut."""
+    return "\n".join(f"{ {None: '?', 0: '✗', 1: '✓'}[step.ok]} {step.kind}: {step.label}" for step in steps)
+
+
+def missed(store: Store, messages: list[Message], transcript: Path, seed: str = "") -> str:
+    """The exchanges that a session does not have, or "". The oldest are cut when they are too long, and the whole
+    conversation is then written in `transcript`. `seed` is what was said before the conversation began."""
+    texts = [*([seed] if seed else []), *(_exchange(store, message) for message in messages)]
+    kept, size = len(texts), 0
+    while kept and size + len(texts[kept - 1]) <= CONTEXT_CHARS:
+        kept -= 1
+        size += len(texts[kept]) + 2
+    latest = "\n\n".join(texts[kept:])
+    if kept:
+        said = whole(store, messages[0].conversation_id) if messages else ""
+        write_atomic(transcript, "\n\n".join(text for text in (seed, said) if text), 0o600)
+        latest = f"{prompts.EXCHANGES_CUT.format(path=transcript)}\n\n{latest}".strip()
+    return prompts.MISSED_EXCHANGES.format(exchanges=latest) if latest else ""
+
+
+def whole(store: Store, conversation_id: str) -> str:
+    """Everything said in a conversation, except what is still waiting or being written."""
+    return said(store, [message for message in store.messages(conversation_id) if message.finished is not None])
+
+
+def said(store: Store, messages: list[Message]) -> str:
+    return "\n\n".join(_exchange(store, message) for message in messages)
+
+
+def _exchange(store: Store, message: Message) -> str:
+    if message.role == "user":
+        return f"User: {_words(store, message)}"
+    author = message.backend or "agent"
+    if message.kind not in ("chat", "copy"):
+        author += f" ({message.kind})"
+    extras = [blocks.text(block.type, block.data, block.state) for block in store.blocks(message.id)]
+    extras += [f"(file sent: {store.path_of(file)})" for file in store.files(message.id)]
+    if message.status == "done":
+        return "\n".join([f"{author}: {message.text}", *extras])
+    # An answer that was cut: what the agent said and did on the way tells where it was.
+    said = [step.detail or step.label if step.kind == "text" else actions([step]) for step in store.steps(message.id)]
+    return "\n".join([f"{author}:", *said, *([message.text] if message.text else []), *extras, f"[{message.status}]"])

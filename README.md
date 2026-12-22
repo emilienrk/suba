@@ -1,0 +1,67 @@
+# Suba
+
+One iPhone app for the agents that you already pay for: Claude Code, Codex, Antigravity and opencode, on your own server.
+
+- `server/`: the server, in Python. It keeps the conversations, runs the CLIs and talks to the app. MIT.
+- `ios/`: the app, in Swift.
+- [`docs/api.md`](docs/api.md): the contract between the two.
+
+## Install the server
+
+On a Linux machine with systemd, as a normal user:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/emilienrk/suba/main/install.sh | bash
+```
+
+Add `SUBA_EXTRAS="tts stt"` before `bash` to have answers read aloud, and voice notes written down on the server. Then:
+
+1. Set `api.url` in `~/.suba/config.yaml`, the https address that the iPhone reaches.
+   [`config.example.yaml`](server/config.example.yaml) lists every setting.
+2. `suba service` starts the server, now and at every boot.
+3. `suba doctor` checks everything, the public address included.
+4. `suba pair` shows a QR code: scan it with the app.
+
+### Behind a proxy
+
+The app keeps one stream of events open, which nothing may hold back. With Caddy:
+
+```
+suba.example.com {
+    reverse_proxy 127.0.0.1:8766 {
+        flush_interval -1
+    }
+}
+```
+
+Do not add `encode` to that site: it delays the stream. The server sends compressed answers itself. When the proxy is on
+another machine, set `api.host` to the address that it uses. With Cloudflare Access, put the two headers of a service
+token in `api.headers`: the QR code gives them to the app.
+
+### Notifications
+
+Create a key for Apple's notifications in your developer account, copy it to the server, and fill in `push`:
+
+```yaml
+push: {key: ~/.suba/apns.p8, key_id: ABC1234567, team_id: DEF1234567, topic: your.app.bundle.id}
+```
+
+## Good to know
+
+- Everything is in `~/.suba`. To back it up while the server runs: `sqlite3 ~/.suba/data.db ".backup copy.db"`, or the
+  export of the app.
+- Secrets stay in `~/.suba/.env`. The app writes them, and nobody reads them back. They are masked in what the agents
+  write, but an agent with a terminal runs as you: it could read that file.
+- An agent without its terminal can only read the files that you attach. Turning the web off does not stop an agent that
+  has a terminal, and Antigravity keeps its web search.
+- The CLIs keep their own copy of each conversation. Deleting one here erases it there too.
+
+## Work on it
+
+```sh
+cd server
+uv run pytest && uv run mypy && uv run ruff check .
+uv run python -m tests.trial                  # a server with fake agents, and a pairing code
+uv run python -m tests.client 'suba://pair#…'  # a client in the terminal
+uv run python -m tests.real claude            # the rights and the erasing, with a real CLI: uses its quota
+```

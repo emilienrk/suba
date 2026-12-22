@@ -1,0 +1,170 @@
+"""Notifications and Live Activities, against a fake Apple."""
+
+import base64
+import json
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+
+from suba import push
+from suba.config import load
+
+from .conftest import Harness
+from .test_blocks import block, tool
+
+TOPIC = "dev.example.suba"
+
+
+class FakeApple:
+    def __init__(self, suba: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.sent: list[tuple[httpx.Request, dict[str, Any]]] = []
+        self.refuses: tuple[int, str] | None = None
+        key = ec.generate_private_key(ec.SECP256R1())
+        file = suba.paths.home / "apns.p8"
+        file.write_bytes(key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()))
+        suba.configure(push={"key": str(file), "key_id": "KEY", "team_id": "TEAM", "topic": TOPIC})
+        original = push.Apple.__init__
+        monkeypatch.setattr(push.Apple, "__init__", lambda apple, config: original(apple, config, httpx.MockTransport(self._answer)))
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
+        self.sent.append((request, json.loads(request.content)))
+        if self.refuses:
+            return httpx.Response(self.refuses[0], json={"reason": self.refuses[1]})
+        return httpx.Response(200)
+
+    def alerts(self) -> list[dict[str, Any]]:
+        return [payload for request, payload in self.sent if request.headers["apns-push-type"] == "alert"]
+
+    def activities(self) -> list[dict[str, Any]]:
+        return [payload["aps"] for request, payload in self.sent if request.headers["apns-push-type"] == "liveactivity"]
+
+
+@pytest.fixture
+def apple(suba: Harness, monkeypatch: pytest.MonkeyPatch) -> FakeApple:
+    return FakeApple(suba, monkeypatch)
+
+
+async def paired(suba: Harness, **notify: bool) -> Any:
+    client = await suba.client()
+    await client.call("PATCH", f"/devices/{client.device}", {"push": {"token": "abc", "environment": "development"}, "notify": notify})
+    return client
+
+
+async def test_an_answer_is_announced(suba: Harness, apple: FakeApple) -> None:
+    await suba.start()
+    await paired(suba)
+    await suba.exchange("SAY ## Done\\n\\n- **Two** [files](https://x) moved\\nTITLE: Tidying")
+    request, payload = await suba.until(lambda: apple.sent and apple.sent[0])
+    assert str(request.url) == "https://api.sandbox.push.apple.com/3/device/abc"
+    assert (request.headers["apns-topic"], request.headers["apns-priority"]) == (TOPIC, "10")
+    header, claims, signature = request.headers["authorization"].removeprefix("bearer ").split(".")
+    decoded = [json.loads(base64.urlsafe_b64decode(part + "==")) for part in (header, claims)]
+    assert decoded[0] == {"alg": "ES256", "kid": "KEY"} and decoded[1]["iss"] == "TEAM"
+    assert len(base64.urlsafe_b64decode(signature + "==")) == 64
+    assert payload["aps"]["alert"] == {"title": "Assistant", "subtitle": "Tidying", "body": "Done Two files moved"}
+    assert (payload["aps"]["badge"], payload["aps"]["thread-id"], payload["aps"]["category"]) == (1, "main", "ANSWER")
+    assert (payload["type"], payload["message"]) == ("done", suba.app.answers()[0]["id"])
+
+
+async def test_what_is_hidden_never_reaches_apple(suba: Harness, apple: FakeApple) -> None:
+    await suba.start()
+    client = await paired(suba)
+    await suba.exchange("SAY zanzibar\\nTITLE: Zanzibar")
+    await suba.until(apple.alerts)
+    apple.sent.clear()
+    suba.store.update_conversations(["main"], {"locked": 1})
+    await suba.exchange("SAY zanzibar")
+    suba.app.say(tool("ask_user", question="zanzibar?", options=["zanzibar"]))
+    suba.service.answer_block((await block(suba))["id"], {"option": 0})
+    await suba.ends()
+    await suba.until(lambda: len(apple.alerts()) == 3)
+    assert "zanzibar" not in json.dumps([payload for _, payload in apple.sent]).lower()
+    assert apple.alerts()[0]["aps"]["alert"] == {"loc-key": "HIDDEN_ANSWER"} and apple.alerts()[0]["aps"]["category"] == "HIDDEN"
+    suba.store.update_conversations(["main"], {"locked": 0})
+    await client.call("PATCH", f"/devices/{client.device}", {"notify": {"hide": True}})
+    await suba.exchange("SAY zanzibar")
+    await suba.until(lambda: len(apple.alerts()) == 4)
+    assert "zanzibar" not in json.dumps(apple.alerts()[-1]).lower()
+
+
+async def test_a_question_and_a_failure(suba: Harness, apple: FakeApple) -> None:
+    await suba.start()
+    await paired(suba, answers=False)
+    suba.app.say(tool("ask_user", question="Which colour?", options=["Red", "Blue"]))
+    payload = await suba.until(lambda: apple.alerts() and apple.alerts()[0])
+    shown = await block(suba)
+    assert (payload["type"], payload["block"], payload["options"]) == ("question", shown["id"], ["Red", "Blue"])
+    assert payload["aps"]["alert"]["body"] == "Which colour?" and payload["aps"]["category"] == "QUESTION"
+    suba.service.answer_block(payload["block"], {"option": 0})  # the button of the notification wakes the agent
+    assert (await suba.ends())["text"] == "Red"
+    suba.mode("claude", "crash")
+    suba.app.say("hello")
+    await suba.ends("failed")
+    failure = await suba.until(lambda: len(apple.alerts()) == 2 and apple.alerts()[1])
+    assert (failure["type"], failure["failure"], failure["aps"]["alert"]["body"]) == ("failed", "other", "panic: something broke")
+    suba.mode("claude", "slow")
+    suba.app.say("hello")
+    await suba.works(3)
+    await suba.service.stop("main")
+    assert len(apple.alerts()) == 2  # neither the answers, turned off, nor what the user stopped
+
+
+async def test_a_token_that_apple_refuses_is_forgotten(suba: Harness, apple: FakeApple) -> None:
+    await suba.start()
+    client = await paired(suba)
+    apple.refuses = (500, "InternalServerError")
+    await suba.exchange("hello")
+    await suba.until(lambda: len(apple.sent) == 1)
+    assert suba.store.device(client.device).push  # type: ignore[union-attr]
+    apple.refuses = (410, "Unregistered")
+    await suba.exchange("hello")
+    await suba.until(lambda: not suba.store.device(client.device).push)  # type: ignore[union-attr]
+    await suba.exchange("hello")
+    assert len(apple.sent) == 2
+
+
+async def test_a_live_activity(suba: Harness, apple: FakeApple, monkeypatch: pytest.MonkeyPatch) -> None:
+    await suba.start()
+    client = await paired(suba, answers=False, questions=False)
+    options = ["Yes", "No", "Maybe", "Never"]
+    message = await client.say(tool("ask_user", question="Go on?" + "x" * 5000, options=options), "main")
+    await client.call("PUT", f"/messages/{message['id']}/activity", {"token": "live"})
+    shown = await block(suba)
+    question = await suba.until(lambda: next((aps for aps in apple.activities() if "question" in aps["content-state"]), None))
+    state = question["content-state"]
+    assert (state["status"], state["actions"]) == ("running", 1) and state["started_at"]
+    assert (state["question"]["block"], state["question"]["options"]) == (shown["id"], ["Yes", "No", "Maybe"])
+    assert question["event"] == "update" and max(len(request.content) for request, _ in apple.sent) < 4096
+    assert {request.headers["apns-topic"] for request, _ in apple.sent} == {f"{TOPIC}.push-type.liveactivity"}
+    suba.service.answer_block(shown["id"], {"option": 1})
+    await suba.ends()
+    end = await suba.until(lambda: next((aps for aps in apple.activities() if aps["event"] == "end"), None))
+    assert end["content-state"]["status"] == "done" and end["dismissal-date"] <= end["timestamp"]
+    assert suba.store.activities(message["id"]) == []
+
+
+async def test_an_activity_is_not_sent_too_often(suba: Harness, apple: FakeApple, monkeypatch: pytest.MonkeyPatch) -> None:
+    await suba.start()
+    client = await paired(suba, answers=False)
+    message = await client.say("HOLD it", "main")
+    await client.call("PUT", f"/messages/{message['id']}/activity", {"token": "live"})
+    answer = await suba.until(lambda: suba.app.answers() and suba.app.answers()[0])
+    for number in range(5):
+        suba.service._events.publish(push.Event("live", {"message": answer["id"], "step": number, "action": {}}))
+    await suba.until(apple.activities)
+    await suba.works()
+    assert len(apple.activities()) == 1
+    suba.release("it")
+    await suba.until(lambda: apple.activities()[-1]["event"] == "end")
+    assert len(apple.activities()) == 2
+
+
+def test_the_configuration_needs_every_key(suba: Harness) -> None:
+    suba.configure(push={"key": "x"})
+    with pytest.raises(Exception, match="push"):
+        load(suba.paths)
+    assert isinstance(suba.paths.home, Path)

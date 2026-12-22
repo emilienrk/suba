@@ -1,0 +1,224 @@
+"""What the app can ask about the server itself: its tasks, its memory, its quotas, its CLIs and its state."""
+
+import asyncio
+import hmac
+import logging
+import re
+import shutil
+import sqlite3
+import tarfile
+import tempfile
+from collections.abc import Coroutine
+from contextlib import closing
+from importlib.metadata import version
+from pathlib import Path
+from typing import Any
+
+from . import doctor, voice
+from .agents import MEMORY_LIMITS
+from .config import Config
+from .engine import Engine
+from .files import write_atomic
+from .login import Login
+from .paths import Paths
+from .quotas import Quotas
+from .review import MemoryReview
+from .scheduler import Scheduler
+from .service import Refused
+from .store import Store, Task
+from .task_runs import TaskRuns
+from .updates import Updates
+from .vault import Vault
+
+logger = logging.getLogger(__name__)
+
+_WEBHOOK_NAME = re.compile(r"[A-Za-z0-9_-]{1,48}")
+_MAX_WAITING = 20
+_SHORTEST_SECRET = 16
+
+
+class Admin:
+    def __init__(self, config: Config, paths: Paths, store: Store, engine: Engine, vault: Vault, scheduler: Scheduler,
+                 runs: TaskRuns, review: MemoryReview, updates: Updates) -> None:
+        self._config = config
+        self._paths = paths
+        self._store = store
+        self._engine = engine
+        self._vault = vault
+        self._scheduler = scheduler
+        self._runs = runs
+        self._review = review
+        self._updates = updates
+        self._quotas = Quotas(store, engine)
+        self._logins: dict[str, Login] = {}
+        self._events: set[asyncio.Task[None]] = set()
+
+    # ── tasks ──
+
+    def _task(self, identifier: str) -> Task:
+        task = self._store.task(identifier)
+        if task is None:
+            raise Refused("not_found", "there is no such task")
+        return task
+
+    def change_task(self, identifier: str, values: dict[str, Any]) -> dict[str, Any]:
+        """`paused` too, and `agent`: null for the default one."""
+        task, values = self._task(identifier), dict(values)
+        paused = values.pop("paused", None)
+        if "agent" in values:
+            values["agent_id"] = values.pop("agent")
+            if values["agent_id"] is not None and self._store.agent(values["agent_id"]) is None:
+                raise Refused("not_found", f"there is no agent {values['agent_id']!r}")
+        try:
+            if values:
+                task = self._scheduler.update(task, values)
+            if paused is not None and paused is (task.next_run is not None):
+                task = self._scheduler.pause(task) if paused else self._scheduler.resume(task)
+        except ValueError as error:
+            raise Refused("invalid", str(error)) from error
+        return task.view()
+
+    def delete_task(self, identifier: str) -> None:
+        try:
+            self._scheduler.delete(self._task(identifier))
+        except ValueError as error:
+            raise Refused("conflict", str(error)) from error
+
+    def run_task(self, identifier: str) -> None:
+        if not self._scheduler.start(self._task(identifier)):
+            raise Refused("conflict", "this task is already running")
+
+    def call_webhook(self, name: str, secret: str, payload: str) -> None:
+        """Returns at once: the agent answers later, in the conversation of this name."""
+        expected = self._vault.value("WEBHOOK_SECRET") or ""
+        if len(expected) < _SHORTEST_SECRET or not hmac.compare_digest(secret.encode(), expected.encode()):
+            raise Refused("unauthorized", "X-Webhook-Secret is wrong, or WEBHOOK_SECRET is not set (16 characters)")
+        if not _WEBHOOK_NAME.fullmatch(name):
+            raise Refused("invalid", f"{name!r} cannot be the name of a webhook")
+        if len(self._events) >= _MAX_WAITING:
+            raise Refused("busy", "too many events are waiting")
+        event = asyncio.create_task(self._logged(self._runs.webhook(name, payload)))
+        self._events.add(event)
+        event.add_done_callback(self._events.discard)
+
+    async def _logged(self, work: Coroutine[Any, Any, None]) -> None:
+        try:
+            await work
+        except Exception:
+            logger.exception("a webhook failed")
+
+    async def shutdown(self) -> None:
+        for event in self._events:
+            event.cancel()
+        logins = [login.cancel() for login in self._logins.values()]
+        await asyncio.gather(*self._events, *logins, return_exceptions=True)
+
+    # ── memory ──
+
+    def memory(self) -> dict[str, Any]:
+        return self._review.view()
+
+    def change_memory(self, name: str, text: str) -> dict[str, Any]:
+        if name not in MEMORY_LIMITS:
+            raise Refused("invalid", f"file: expected one of {', '.join(MEMORY_LIMITS)}")
+        if len(text) > MEMORY_LIMITS[name]:
+            raise Refused("too_large", f"{name} is limited to {MEMORY_LIMITS[name]} characters")
+        write_atomic(self._paths.workspace / name, text.strip() + "\n")
+        return self.memory()
+
+    def undo_memory(self, identifier: str) -> dict[str, Any]:
+        if not self._review.undo(identifier):
+            raise Refused("conflict", "this fact has changed since")
+        return self.memory()
+
+    # ── the CLIs ──
+
+    def usage(self) -> dict[str, Any]:
+        return self._quotas.view()
+
+    def _backend(self, name: str) -> Any:
+        if name not in self._engine.installed:
+            raise Refused("not_found", f"{name} is not installed or enabled")
+        return self._engine.backends[name]
+
+    async def start_login(self, name: str, account: str | None) -> dict[str, Any]:
+        """Returns once the link is there. Another attempt replaces the one that waits."""
+        backend = self._backend(name)
+        if account is not None and account not in backend.logins:
+            raise Refused("invalid", f"account: expected one of {', '.join(backend.logins)}")
+        if name in self._logins:
+            await self._logins[name].cancel()
+        login = self._logins[name] = Login(backend, account)
+        await login.waiting.wait()
+        return login.view()
+
+    def login(self, name: str) -> dict[str, Any]:
+        if name not in self._logins:
+            raise Refused("not_found", "no login has begun")
+        return self._logins[name].view()
+
+    def give_login_code(self, name: str, code: str) -> dict[str, Any]:
+        if name not in self._logins or not self._logins[name].give_code(code.strip()):
+            raise Refused("conflict", "no login waits for a code")
+        return self._logins[name].view()
+
+    async def cancel_login(self, name: str) -> None:
+        if name in self._logins:
+            await self._logins.pop(name).cancel()
+
+    # ── voice ──
+
+    async def voices(self) -> list[dict[str, str]]:
+        if not voice.can_speak():
+            raise Refused("unavailable", "the `tts` extra is not installed")
+        return await voice.voices()
+
+    async def speech(self, message_id: str) -> bytes:
+        """An answer read aloud, as an MP3. Its text goes to Microsoft."""
+        message = self._store.message(message_id)
+        if message is None or message.role != "agent" or not message.text:
+            raise Refused("not_found", "there is no such answer")
+        if not voice.can_speak():
+            raise Refused("unavailable", "the `tts` extra is not installed")
+        conversation = self._store.conversation(message.conversation_id)
+        agent = self._store.agent(conversation.agent_id) if conversation else None
+        with tempfile.TemporaryDirectory() as folder:
+            path = await voice.speak(message.text, (agent.voice if agent else None) or voice.DEFAULT, Path(folder))
+            if path is None:
+                raise Refused("unavailable", "nothing could be read aloud")
+            return path.read_bytes()
+
+    # ── the server ──
+
+    def status(self) -> dict[str, Any]:
+        """Bytes, and the last update."""
+        return {"version": version("suba"), "files": self._engine.attachments.used(),
+                "database": self._paths.database.stat().st_size, "free": shutil.disk_usage(self._paths.home).free,
+                "update": self._updates.view()}
+
+    async def checks(self) -> list[dict[str, str]]:
+        """Like `suba doctor`. Takes a few seconds."""
+        checks = await doctor.report(self._config, self._paths, self._engine.backends)
+        return [{"level": check.level, "text": check.text} for check in checks]
+
+    def update(self) -> None:
+        self._engine.spawn(self._updates.everything())
+
+    async def export(self) -> Path:
+        """An archive of everything but the secrets. The caller deletes it."""
+        return await asyncio.to_thread(self._write_archive)
+
+    def _write_archive(self) -> Path:
+        with tempfile.TemporaryDirectory() as folder, tempfile.NamedTemporaryFile(
+                prefix="suba-", suffix=".tar.gz", delete=False) as file:
+            copy = Path(folder) / "data.db"
+            with closing(sqlite3.connect(self._paths.database)) as source, closing(sqlite3.connect(copy)) as target:
+                source.backup(target)
+            with tarfile.open(fileobj=file, mode="w:gz") as archive:
+                archive.add(copy, "suba/data.db")
+                for path in (self._paths.config, self._paths.workspace, self._paths.files):
+                    if path.exists():
+                        archive.add(path, f"suba/{path.name}")
+                for soul in self._paths.agents.glob("*/SOUL.md"):
+                    archive.add(soul, f"suba/agents/{soul.parent.name}/SOUL.md")
+            return Path(file.name)

@@ -1,0 +1,129 @@
+"""Going back to a message: what follows is erased, or stays where it is while a new conversation starts from there."""
+
+from . import context
+from .engine import Engine
+from .erasing import Eraser
+from .store import Message, Session, Store, announced
+
+
+class TurnAfter(Exception):
+    """A turn began after the last message that the app shows."""
+
+
+class Rewind:
+    def __init__(self, store: Store, engine: Engine, eraser: Eraser) -> None:
+        self._store = store
+        self._engine = engine
+        self._eraser = eraser
+
+    # ── in the same conversation ──
+
+    async def delete(self, first: Message, through: Message) -> None:
+        """Erase these messages and all between them, here and in the CLIs' sessions. Raises TurnAfter."""
+        conversation_id = first.conversation_id
+        while True:
+            messages = self._store.messages(conversation_id)
+            gone = _with_their_turns(messages, first.position, through.position)
+            kept = [message for message in messages if message not in gone]
+            # The result of a task may have come since: it stays, the user has not seen it yet.
+            if any(message.position > through.position and message.kind == "chat" for message in kept):
+                raise TurnAfter
+            if not any(message.status in ("queued", "running") for message in gone):
+                break
+            await self._engine.stop(conversation_id, among={message.id for message in gone})
+        files = [file.id for message in gone for file in self._store.files(message.id)]
+        cuts: list[tuple[Session, Message, list[Message]]] = []
+        with self._store.write():
+            for session in self._store.sessions(conversation_id):
+                if self._store.knows_any(session, gone):
+                    if anchor := _anchor(session, kept, gone):
+                        known = [message for message in kept if _said_by(session, message, anchor)]
+                        cuts.append((session, anchor, known))
+                        self._eraser.held.add(session.cli_id)  # until its copy is made
+                    self._store.lose_session(session)
+            self._store.delete_messages(conversation_id, gone)
+        self._engine.attachments.remove(files)
+        self._engine.agents.forget(conversation_id)
+        for session, anchor, known in cuts:
+            await self._cut(session, anchor, known)
+        self._store.checkpoint()
+        self._eraser.wake()
+
+    async def _cut(self, session: Session, anchor: Message, known: list[Message]) -> None:
+        """Without a copy, the next session gets the exchanges that are left, in words."""
+        try:
+            copy = await self._copy(session, anchor)
+        finally:
+            self._eraser.held.discard(session.cli_id)
+        if copy is None:
+            return
+        if (self._store.session(session.conversation_id, session.agent_id, session.backend) is None
+                and not self._store.busy(session.conversation_id)
+                and self._store.conversation(session.conversation_id) is not None):
+            self._store.replace_session(session, copy, known, anchor.given_through or 0)
+        else:  # a message came meanwhile, and has another session
+            self._store.expire(session.backend, copy, session.agent_id)
+
+    async def _copy(self, session: Session, anchor: Message) -> str | None:
+        agent = self._store.agent(session.agent_id)
+        if agent is None or not anchor.anchor:
+            return None
+        return await self._engine.backends[session.backend].cut(session.cli_id, anchor.anchor,
+                                                               self._engine.agents.folder(agent))
+
+    # ── in a new conversation ──
+
+    async def branch(self, answer: Message, conversation_id: str) -> None:
+        """Raises FileProblem."""
+        origin = self._store.conversation(answer.conversation_id)
+        assert origin is not None
+        messages = [message for message in self._store.messages(origin.id) if message.finished is not None]
+        before = [message for message in messages if message.position < answer.position]
+        seed = "\n\n".join(text for text in (origin.seed, context.said(self._store, before)) if text)
+        files = [self._engine.attachments.again(file.id, announced(file)) for file in self._store.files(answer.id)]
+        first = self._store.copy_answer(answer, conversation_id, origin, seed, files)
+        choice = self._engine.choice(conversation_id)
+        session = self._store.session(origin.id, origin.agent_id, choice.backend.name)
+        if session is None or answer.session_id != session.id or session.fork or not all(
+                _known_at(session, message, answer) for message in before):
+            return  # it starts with the exchanges, in words
+        copy = await self._copy(session, answer)
+        if copy is None and (not choice.backend.can_fork or self._store.knows_any(
+                session, [message for message in messages if message.position > answer.position])):
+            return
+        if self._store.session(conversation_id, origin.agent_id, session.backend) is None and not self._store.busy(
+                conversation_id):
+            self._store.branch_session(conversation_id, origin.agent_id, session.backend, copy or session.cli_id, first,
+                                       fork=copy is None)
+        elif copy is not None:
+            self._store.expire(session.backend, copy, origin.agent_id)
+
+
+def _with_their_turns(messages: list[Message], first: int, through: int) -> list[Message]:
+    """The messages of this range, with the answers of its questions and the questions of its answers."""
+    gone = {message.id for message in messages if first <= message.position <= through}
+    turns = {message.turn_id or message.id for message in messages if message.id in gone}
+    return [message for message in messages if message.id in gone or (message.turn_id or message.id) in turns]
+
+
+def _known_at(session: Session, message: Message, answer: Message) -> bool:
+    """The session knew this message when it gave this answer."""
+    if message.finished is None:
+        return False
+    own = message.session_id == session.id and message.finished <= (answer.finished or 0)
+    return own or message.finished <= (answer.given_through or 0)
+
+
+def _said_by(session: Session, message: Message, anchor: Message) -> bool:
+    return (message.session_id == session.id and message.finished is not None
+            and message.finished <= (anchor.finished or 0))
+
+
+def _anchor(session: Session, kept: list[Message], gone: list[Message]) -> Message | None:
+    """The last answer of the session from before it knew anything of what goes away."""
+    answers = [message for message in kept if message.session_id == session.id and message.role == "agent"
+               and message.anchor and message.finished is not None]
+    for answer in sorted(answers, key=lambda message: message.finished or 0, reverse=True):
+        if not any(_known_at(session, message, answer) for message in gone):
+            return answer
+    return None

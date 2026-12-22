@@ -1,0 +1,229 @@
+"""What reaches the iPhone when the app is closed: notifications and Live Activities, sent straight to Apple (APNs)."""
+
+import asyncio
+import base64
+import json
+import logging
+import re
+import time
+from pathlib import Path
+from typing import Any
+
+import httpx
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+from cryptography.hazmat.primitives.hashes import SHA256
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
+
+from .config import PushConfig
+from .events import Event, Events
+from .store import Block, Device, Message, Store
+
+logger = logging.getLogger(__name__)
+
+HOSTS = {"production": "https://api.push.apple.com", "development": "https://api.sandbox.push.apple.com"}
+ACTIVITY_S = 15.0
+_JWT_S = 3000  # Apple wants a new one between 20 and 60 minutes
+_BODY_CHARS = 180
+_QUESTION_CHARS = 400
+_KEEP_S = 86400
+# What a device can turn off, and what Apple is told of each kind.
+_CHOICE = {"done": "answers", "failed": "failures", "question": "questions", "phone": "questions", "task": "tasks"}
+_CATEGORY = {"done": "ANSWER", "failed": "FAILURE", "question": "QUESTION", "phone": "PHONE", "task": "ANSWER"}
+DEFAULTS = {"answers": True, "failures": True, "questions": True, "tasks": True, "hide": False}
+
+
+class Apple:
+    """One connection to each of Apple's two servers."""
+
+    def __init__(self, config: PushConfig, transport: httpx.AsyncBaseTransport | None = None) -> None:
+        self._config = config
+        key = load_pem_private_key(Path(config.key).expanduser().read_bytes(), None)
+        if not isinstance(key, ec.EllipticCurvePrivateKey):
+            raise ValueError("push.key: not a key for Apple's notifications")
+        self._key = key
+        self._jwt, self._jwt_at = "", 0.0
+        self._http = httpx.AsyncClient(http2=transport is None, timeout=20, transport=transport)
+
+    async def close(self) -> None:
+        await self._http.aclose()
+
+    async def problem(self) -> str:
+        """Why Apple would refuse our notifications, or "". Asked with a token that no iPhone has."""
+        headers = {"authorization": f"bearer {self._bearer()}", "apns-topic": self._config.topic,
+                   "apns-push-type": "alert"}
+        try:
+            answer = await self._http.post(f"{HOSTS['production']}/3/device/{'0' * 64}", headers=headers,
+                                           content=b'{"aps": {}}')
+        except httpx.HTTPError as error:
+            return f"Apple cannot be reached: {error!r}"
+        reason = str(answer.json().get("reason", "")) if answer.content else ""
+        return "" if reason == "BadDeviceToken" else f"Apple refuses the key: {reason or answer.status_code}"
+
+    def _bearer(self) -> str:
+        if time.time() - self._jwt_at > _JWT_S:
+            self._jwt_at = time.time()
+            parts = [{"alg": "ES256", "kid": self._config.key_id},
+                     {"iss": self._config.team_id, "iat": int(self._jwt_at)}]
+            text = ".".join(_base64(json.dumps(part).encode()) for part in parts)
+            first, second = decode_dss_signature(self._key.sign(text.encode(), ec.ECDSA(SHA256())))
+            self._jwt = f"{text}.{_base64(first.to_bytes(32, 'big') + second.to_bytes(32, 'big'))}"
+        return self._jwt
+
+    async def send(self, token: str, environment: str, payload: dict[str, Any], *, activity: bool = False,
+                   urgent: bool = True, collapse: str = "") -> bool:
+        """False when Apple does not know this token any more."""
+        topic = self._config.topic + (".push-type.liveactivity" if activity else "")
+        headers = {"authorization": f"bearer {self._bearer()}", "apns-topic": topic,
+                   "apns-push-type": "liveactivity" if activity else "alert", "apns-priority": "10" if urgent else "5",
+                   "apns-expiration": str(int(time.time()) + _KEEP_S)}
+        if collapse:
+            headers["apns-collapse-id"] = collapse
+        try:
+            answer = await self._http.post(f"{HOSTS.get(environment, HOSTS['production'])}/3/device/{token}",
+                                           headers=headers, content=json.dumps(payload, ensure_ascii=False).encode())
+        except httpx.HTTPError as error:
+            logger.warning("a notification was not sent: %r", error)
+            return True
+        if answer.status_code == 200:
+            return True
+        reason = answer.json().get("reason", "") if answer.content else ""
+        logger.warning("Apple refused a notification: %s %s", answer.status_code, reason)
+        return not (answer.status_code == 410 or reason in ("BadDeviceToken", "DeviceTokenNotForTopic", "ExpiredToken"))
+
+
+def _base64(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).decode().rstrip("=")
+
+
+def _plain(text: str) -> str:
+    """The first words of an answer, without its Markdown."""
+    text = re.sub(r"```.*?```", " ", text, flags=re.S)
+    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = " ".join(re.sub(r"^\s*(?:#+|>|[-*+]|\d+\.)\s+|[*`~|]|(?<!\w)_|_(?!\w)", "", text, flags=re.M).split())
+    return text if len(text) <= _BODY_CHARS else text[:_BODY_CHARS - 1] + "…"
+
+
+class Notifier:
+    def __init__(self, apple: Apple, store: Store, events: Events, devices: Store | None = None) -> None:
+        """`devices` is the store that has them, for an incognito conversation: nothing of it is ever told."""
+        self._private = devices is not None
+        self._devices = devices or store
+        self._apple = apple
+        self._store = store
+        self._events = events
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    # ── notifications ──
+
+    def notify(self, kind: str, message_id: str, block_id: str = "", *, silent: bool = False) -> None:
+        """`kind`: done, failed, question, phone or task. A turn that the user stopped is no news."""
+        if kind not in _CHOICE:
+            return
+        message, block = self._store.message(message_id), self._store.block(block_id) if block_id else None
+        if message is None:
+            return
+        for device in self._devices.devices():
+            if device.push.get("token") and {**DEFAULTS, **device.notify}.get(_CHOICE[kind]):
+                payload = self._payload(kind, message, block, device, silent)
+                task = asyncio.create_task(self._send(device, payload, message.id, urgent=not silent))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
+
+    def _hidden(self, conversation_id: str, device: Device) -> bool:
+        conversation = self._store.conversation(conversation_id)
+        return (self._private or conversation is None or bool(conversation.locked)
+                or bool(device.notify.get("hide")))
+
+    def _payload(self, kind: str, message: Message, block: Block | None, device: Device,
+                 silent: bool) -> dict[str, Any]:
+        conversation = self._store.conversation(message.conversation_id)
+        agent = self._store.agent(conversation.agent_id) if conversation else None
+        about: dict[str, Any] = {"type": kind, "conversation": message.conversation_id, "message": message.id}
+        aps: dict[str, Any] = {"badge": self._devices.unread(), "thread-id": message.conversation_id,
+                               "mutable-content": 1, "interruption-level": "passive" if silent else "active"}
+        if not silent:
+            aps["sound"] = "default"
+        if self._hidden(message.conversation_id, device) or conversation is None or agent is None:
+            # The app has the words for it, in the user's language.
+            return {"aps": {**aps, "alert": {"loc-key": f"HIDDEN_{_CATEGORY[kind]}"}, "category": "HIDDEN"}, **about}
+        body = _plain(message.text)
+        if kind == "failed":
+            body = message.error[:_BODY_CHARS]
+            about["failure"] = message.failure
+        if block is not None:
+            about |= {"block": block.id, "options": block.data.get("options", [])}
+            body = _plain(str(block.data.get("question") or "")) if kind == "question" else ""
+            if kind == "phone":
+                about["phone"] = {name: value for name, value in block.data.items() if value}
+        alert: dict[str, Any] = {"title": agent.name, "subtitle": conversation.title}
+        alert |= {"body": body} if body else {"loc-key": _CATEGORY[kind]}
+        return {"aps": {**aps, "alert": alert, "category": _CATEGORY[kind]}, **about, "agent": agent.id}
+
+    async def _send(self, device: Device, payload: dict[str, Any], collapse: str, *, urgent: bool) -> None:
+        known = await self._apple.send(device.push["token"], device.push.get("environment", ""), payload,
+                                       urgent=urgent, collapse=collapse[:64])
+        if not known and self._devices.device(device.id):
+            self._devices.update_device(device.id, {"push": {}})
+
+    # ── Live Activities ──
+
+    async def follow(self) -> None:
+        """Until the server stops: what each activity shows, at most every 15 s, but a question at once."""
+        subscription = self._events.subscribe()
+        sent: dict[str, tuple[float, str]] = {}  # answer -> when, and the question that it showed
+        late: set[str] = set()
+        while not subscription.closed.is_set():
+            events: list[Event] = []
+            try:
+                async with asyncio.timeout(1 if late else 60):
+                    events = await subscription.next()
+            except TimeoutError:
+                pass
+            moved = {event.data["message"] for event in events if event.name == "live" and "action" in event.data}
+            moved |= {row["id"] for event in events if event.name == "change" for row in event.data.get("messages", ())
+                      if row["role"] == "agent"}
+            for answer_id in moved | late:
+                late.discard(answer_id)
+                answer = self._store.message(answer_id)
+                if answer is None or not (tokens := self._activities(answer)):
+                    continue
+                over = answer.status not in ("running", "queued")
+                question = next((block for block in self._store.blocks(answer_id) if block.open and
+                                 block.type == "question"), None) if not over else None
+                at, before = sent.get(answer_id, (0.0, ""))
+                if not over and time.monotonic() - at < ACTIVITY_S and (question.id if question else "") == before:
+                    late.add(answer_id)
+                    continue
+                sent[answer_id] = (time.monotonic(), question.id if question else "")
+                for holder, device_id, token in tokens:
+                    await self._update_activity(answer, question, holder, device_id, token, over)
+                if over:
+                    sent.pop(answer_id)
+
+    def _activities(self, answer: Message) -> list[tuple[str, str, str]]:
+        """(message, device, token). The app may have given its token before the answer existed."""
+        return [(holder, device, token) for holder in [answer.id, *(one.id for one in
+                                                                    self._store.turn_messages(answer.id))]
+                for device, token in self._store.activities(holder)]
+
+    async def _update_activity(self, answer: Message, question: Block | None, holder: str, device_id: str, token: str,
+                               over: bool) -> None:
+        device = self._devices.device(device_id)
+        if device is None:
+            return
+        hidden = self._hidden(answer.conversation_id, device)
+        actions = answer.actions if over else sum(step.kind != "text" for step in self._store.steps(answer.id))
+        state: dict[str, Any] = {"status": answer.status, "actions": actions, "started_at": answer.started_at,
+                                 "message": answer.id, "hidden": hidden}
+        if question is not None:
+            state["question"] = {"block": question.id} if hidden else {
+                "block": question.id, "text": question.data["question"][:_QUESTION_CHARS],
+                "options": [option[:60] for option in question.data["options"][:3]]}
+        now = int(time.time())
+        aps = {"timestamp": now, "event": "end" if over else "update", "content-state": state,
+               **({"dismissal-date": now} if over else {})}
+        known = await self._apple.send(token, device.push.get("environment", ""), {"aps": aps}, activity=True,
+                                       urgent=over or question is not None)
+        if over or not known:
+            self._store.end_activity(holder)

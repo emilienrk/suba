@@ -1,0 +1,64 @@
+"""How much of each subscription is used. The CLIs take seconds to say it, so the last answer is always kept."""
+
+import asyncio
+import logging
+import time
+from datetime import datetime
+from typing import Any
+
+from .backends import Backend
+from .engine import Engine
+from .store import Store
+
+logger = logging.getLogger(__name__)
+
+_FRESH_S = 60.0
+
+
+class Quotas:
+    def __init__(self, store: Store, engine: Engine) -> None:
+        self._store = store
+        self._engine = engine
+        self._asked = 0.0
+
+    def view(self) -> dict[str, Any]:
+        """The last statement, while a new one is asked for if it is more than a minute old."""
+        if refreshing := time.monotonic() - self._asked > _FRESH_S or not self._asked:
+            self._asked = time.monotonic()
+            self._engine.spawn(self._ask_all())
+        known = self._store.setting("quotas", {})
+        return {"refreshing": refreshing, "backends": [
+            {"name": name, "label": self._engine.backends[name].label, **known.get(name, {"at": None, "windows": []})}
+            for name in self._engine.installed]}
+
+    async def _ask_all(self) -> None:
+        names = self._engine.installed
+        found = await asyncio.gather(*(self._ask(self._engine.backends[name]) for name in names))
+        known = self._store.setting("quotas", {})
+        fresh = {name: one for name, one in zip(names, found, strict=True) if one}
+        self._store.set_setting("quotas", {**known, **fresh})
+
+    async def _ask(self, backend: Backend) -> dict[str, Any] | None:
+        # Claude only tells it during its turns.
+        reported = self._store.setting(f"quota_reported:{backend.name}")
+        try:
+            windows = await backend.usage(reported)
+        except (OSError, TimeoutError, ValueError, TypeError, AttributeError, KeyError):
+            logger.warning("the quota of %s cannot be read", backend.name, exc_info=True)
+            return None
+        return {"at": reported["observed_at"] if reported else time.time(), "windows": [
+            {"label": window.label, "used": round(window.used, 1), "resets_at": seconds(window.reset)}
+            for window in windows if 0 <= window.used <= 100]}
+
+
+def seconds(reset: float | str | None) -> float | None:
+    """Each CLI writes a date in its own way: ISO, seconds or milliseconds."""
+    if not reset:
+        return None
+    try:
+        if isinstance(reset, str) and not reset.isdigit():
+            return datetime.fromisoformat(reset).timestamp()
+        stamp = float(reset)
+        return stamp / 1000 if stamp > 1e11 else stamp
+    except (ValueError, OverflowError):
+        return None

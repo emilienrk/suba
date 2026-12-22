@@ -1,0 +1,308 @@
+"""What the conversations share: the places, the CLIs, the turns that run, and those that run beside the chat."""
+
+import asyncio
+import logging
+import time
+from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, contextmanager
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+from . import context, prompts
+from .agents import Agents
+from .attachments import Attachments
+from .backends import Backend
+from .commands import Commands
+from .config import Config
+from .conversation import Recorder, Worker, explain, new_id, outcome, take_files
+from .events import Event, Events
+from .process import agent_environment
+from .run import Access, Failure
+from .store import Agent, Message, Store
+from .turn import Turn
+from .vault import Vault
+
+logger = logging.getLogger(__name__)
+
+# What another CLI may not suffer from.
+_UNAVAILABLE = (Failure.QUOTA, Failure.LOGIN, Failure.TRANSIENT, Failure.SATURATED)
+
+
+class Notify(Protocol):
+    def __call__(self, kind: str, message_id: str, block_id: str = "", *, silent: bool = False) -> None: ...
+
+
+def _nobody(kind: str, message_id: str, block_id: str = "", *, silent: bool = False) -> None:
+    """Without a key for Apple's notifications."""
+
+
+@dataclass(frozen=True)
+class Choice:
+    """Who answers a conversation."""
+    agent: Agent
+    backend: Backend
+    model: str | None
+    effort: str | None
+    commands: Commands
+
+
+@dataclass
+class Running:
+    """A turn at work."""
+    turn: Turn
+    recorder: Recorder
+    agent_id: str
+    conversation_id: str
+    overlapped: bool  # another turn was at work during a part of it
+    over: asyncio.Event = field(default_factory=asyncio.Event)
+
+
+class Gate:
+    """Lets the turns of a CLI in together, and its update alone."""
+
+    def __init__(self) -> None:
+        self._inside = 0
+        self._empty = asyncio.Event()
+        self._open = asyncio.Event()
+        self._empty.set()
+        self._open.set()
+
+    @asynccontextmanager
+    async def shared(self) -> AsyncIterator[None]:
+        await self._wait_open()
+        self._inside += 1
+        self._empty.clear()
+        try:
+            yield
+        finally:
+            self._inside -= 1
+            if not self._inside:
+                self._empty.set()
+
+    @asynccontextmanager
+    async def alone(self) -> AsyncIterator[None]:
+        await self._wait_open()
+        self._open.clear()
+        try:
+            await self._empty.wait()
+            yield
+        finally:
+            self._open.set()
+
+    async def _wait_open(self) -> None:
+        while not self._open.is_set():  # another one may close it before this task wakes up
+            await self._open.wait()
+
+
+class Engine:
+    def __init__(self, config: Config, store: Store, events: Events, agents: Agents, backends: dict[str, Backend],
+                 vault: Vault, attachments: Attachments) -> None:
+        self.config = config
+        self.store = store
+        self.events = events
+        self.agents = agents
+        self.backends = backends
+        self.vault = vault
+        self.attachments = attachments
+        # Told of the ends and of the questions: (done, failed, stopped, question or phone; the message; its block).
+        self.notify: Notify = _nobody
+        self.quota_ran_out: Callable[[str, Turn], None] = lambda answer_id, turn: None
+        self.workers: dict[str, Worker] = {}  # by conversation
+        self.scripts: dict[str, asyncio.Task[tuple[int, str, str]]] = {}  # the commands of tasks at work, by task
+        self.timeout_s = config.turn_timeout_minutes * 60.0
+        self._turns: dict[str, Running] = {}  # by id
+        self._places = asyncio.Semaphore(config.parallel)
+        self._gates = {name: Gate() for name in backends}
+        self._background_lock = asyncio.Lock()
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    def share_places(self, other: "Engine") -> None:
+        """Count with the turns of another engine, and wait for the same updates."""
+        self._places, self._gates = other._places, other._gates
+
+    @property
+    def installed(self) -> list[str]:
+        return [name for name, backend in self.backends.items() if backend.find_binary()]
+
+    def environment(self, agent: Agent) -> dict[str, str]:
+        return {**agent_environment(), **self.agents.environment(agent)}
+
+    def start(self) -> None:
+        """Answer what was waiting when the server stopped."""
+        for conversation_id in self.store.waiting():
+            self.wake(conversation_id)
+
+    async def shutdown(self) -> None:
+        for task in self._tasks:
+            task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+
+    def spawn(self, work: Coroutine[Any, Any, None]) -> None:
+        """Run something in the background, and log its failure."""
+        task = asyncio.create_task(work)
+        self._tasks.add(task)
+        task.add_done_callback(self._spawned_done)
+
+    def _spawned_done(self, task: asyncio.Task[None]) -> None:
+        self._tasks.discard(task)
+        if not task.cancelled() and (error := task.exception()):
+            logger.error("background work failed", exc_info=error)
+
+    # ── conversations ──
+
+    def wake(self, conversation_id: str) -> None:
+        """Something new waits in this conversation."""
+        if worker := self.workers.get(conversation_id):
+            worker.offer()
+        else:
+            worker = self.workers[conversation_id] = Worker(self, conversation_id)
+            self.spawn(worker.run())
+
+    def choice(self, conversation_id: str) -> Choice:
+        conversation = self.store.conversation(conversation_id)
+        agent = self.store.agent(conversation.agent_id) if conversation else None
+        assert conversation is not None and agent is not None  # nothing waits in a deleted conversation
+        name = conversation.backend or agent.backend
+        backend = self.backends[name]
+        return Choice(agent, backend, conversation.model or agent.models.get(name), conversation.effort or agent.effort,
+                      Commands(backend, self.agents.skills(agent)))
+
+    @asynccontextmanager
+    async def place(self, backend: str) -> AsyncIterator[None]:
+        """The right to run a turn. The CLI comes first: waiting for its update must not take a place."""
+        async with self._gates[backend].shared(), self._places:
+            yield
+
+    def updating(self, backend: str) -> AbstractAsyncContextManager[None]:
+        """A context without any turn of this CLI: those at work end first, and the next ones wait."""
+        return self._gates[backend].alone()
+
+    async def stop(self, conversation_id: str, among: set[str] | None = None) -> None:
+        """Stop what is at work in a conversation, and empty its queue. Returns once it is over.
+
+        `among` limits it to these messages."""
+        self.store.drop_queue(conversation_id, among)
+        stopped = [running for id, running in self._turns.items() if running.conversation_id == conversation_id
+                   and (among is None or id in among)]
+        await asyncio.gather(*(running.turn.stop() for running in stopped))
+        for running in stopped:
+            await running.over.wait()
+
+    # ── the turns at work ──
+
+    @contextmanager
+    def running(self, turn: Turn, recorder: Recorder, agent_id: str, conversation_id: str) -> Iterator[Running]:
+        for other in self._turns.values():
+            other.overlapped = True
+        running = self._turns[turn.id] = Running(turn, recorder, agent_id, conversation_id,
+                                                overlapped=bool(self._turns))
+        try:
+            yield running
+        finally:
+            del self._turns[turn.id]
+            running.over.set()
+
+    @property
+    def idle(self) -> bool:
+        return not self._turns and not self.scripts
+
+    def works(self, agent_id: str) -> bool:
+        return any(running.agent_id == agent_id for running in self._turns.values())
+
+    def live(self) -> list[Event]:
+        """The state of every answer being written."""
+        return [running.recorder.state() for running in self._turns.values()]
+
+    def turn_of(self, agent_id: str, turn_id: str) -> Running:
+        """The turn that a tool is called from. Raises ValueError when it cannot be known for sure.
+
+        Not every CLI passes the id on. Without it, the turn is certain only when the agent has a single one."""
+        own = {id: running for id, running in self._turns.items() if running.agent_id == agent_id}
+        if turn_id in own:
+            return own[turn_id]
+        if turn_id or len(own) != 1:
+            raise ValueError("this call comes from no turn at work" if turn_id or not own else
+                             "several turns are at work, and this call does not say which one it comes from")
+        return next(iter(own.values()))
+
+    # ── beside the conversations ──
+
+    async def ask(self, prompt: str, agent: Agent, backend: str | None = None) -> Turn:
+        """A turn that belongs to no conversation, without the right to do anything."""
+        async with self._background_lock:
+            name = backend or agent.backend
+            turn = Turn(new_id(), self.backends[name], lambda: prompt, self.agents.folder(agent), agent_environment(),
+                        self.timeout_s, agent.models.get(name), access=Access(terminal=False, web=False))
+            try:
+                await self._run_beside(turn, agent)
+            finally:
+                if turn.session:
+                    self.store.expire(name, turn.session, agent.id)
+            return turn
+
+    async def background(self, agent: Agent, kind: str, conversation_id: str, prompt: str,
+                         on_start: Callable[[Message], None] = lambda answer: None) -> Message:
+        """A turn that no message asks for, in a session of its own: one at a time, next to the places.
+
+        Its CLI can be replaced once, by the fallback of the configuration."""
+        async with self._background_lock:
+            model = agent.models.get(agent.backend)
+            answer = self.store.begin(new_id(), conversation_id, kind, agent.backend, model)
+            on_start(answer)
+            recorder = Recorder(self.store, self.events, answer.id, self.vault.mask)
+            sessions: set[tuple[str, str]] = set()
+
+            def attempt(name: str, model: str | None, prompt: str) -> Turn:
+                def on_session(cli_id: str | None) -> None:
+                    if cli_id is not None:
+                        sessions.add((name, cli_id))
+
+                return Turn(answer.id, self.backends[name], lambda: prompt, self.agents.folder(agent),
+                            self.environment(agent), self.timeout_s, model, agent.effort, observer=recorder,
+                            access=self.agents.access(agent, []), on_session=on_session)
+
+            turn = attempt(agent.backend, model, prompt)
+            with self.running(turn, recorder, agent.id, conversation_id) as running:
+                try:
+                    await self._run_beside(turn, agent)
+                    fallback, notice = self.config.fallback, turn.notice
+                    if (fallback and fallback.backend in self.installed
+                            and (fallback.backend, fallback.model) != (agent.backend, model)
+                            and (turn.failure in _UNAVAILABLE or agent.backend not in self.installed)):
+                        if turn.actions:
+                            done = [step for step in self.store.steps(answer.id) if step.kind != "text"]
+                            prompt = prompts.FALLBACK.format(actions=context.actions(done), prompt=prompt)
+                        turn = running.turn = attempt(fallback.backend, fallback.model, prompt)
+                        notice = "fallback"
+                        await self._run_beside(turn, agent)
+                    failure, error = await explain(turn)
+                    text, files = await take_files(self, agent, recorder.answer)
+                    with self.store.write():
+                        self.store.add_files(answer.id, files)
+                        self.store.finish(answer, outcome(turn), text, backend=turn.backend.name,
+                                          model=turn.run.context.model or turn.model or "", actions=recorder.actions,
+                                          failure=failure, error=self.vault.mask(error), notice=notice)
+                except BaseException as problem:
+                    cut = isinstance(problem, asyncio.CancelledError)  # the server stops
+                    self.store.finish(answer, "interrupted" if cut else "failed", recorder.answer,
+                                      actions=recorder.actions, failure=None if cut else "other",
+                                      error="" if cut else f"{type(problem).__name__}: {problem}")
+                    raise
+                finally:
+                    for name, cli_id in sessions:  # nothing will resume them
+                        self.store.expire(name, cli_id, agent.id)
+        finished = self.store.message(answer.id)
+        assert finished is not None
+        return finished
+
+    async def _run_beside(self, turn: Turn, agent: Agent) -> None:
+        async with self._gates[turn.backend.name].shared():
+            await self.agents.prepare(agent)
+            await turn.execute()
+        self.note_quota(turn)
+
+    def note_quota(self, turn: Turn) -> None:
+        """Claude only says how much is used during its turns. See Quotas."""
+        if isinstance(turn.run.usage, dict):
+            reported = {**turn.run.usage, "observed_at": time.time()}
+            self.store.set_setting(f"quota_reported:{turn.backend.name}", reported)

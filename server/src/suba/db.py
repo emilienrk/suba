@@ -1,0 +1,282 @@
+"""The database file: its schema, its migrations and its connections."""
+
+import os
+import sqlite3
+from pathlib import Path
+
+_OLDEST_SQLITE = (3, 42)  # the first with an FTS5 index that really erases what is deleted
+
+_SCHEMA = """\
+-- One row: the number of the last change. Every write transaction takes the next one.
+CREATE TABLE clock (rev INTEGER NOT NULL) STRICT;
+INSERT INTO clock VALUES (0);
+
+CREATE TABLE agents (
+    id          TEXT PRIMARY KEY,               -- "coach": also its folder's name, never changes
+    rev         INTEGER NOT NULL,
+    position    INTEGER NOT NULL,               -- the first one is the default agent
+    name        TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    avatar      TEXT NOT NULL DEFAULT '{}',     -- JSON that only the app reads
+    backend     TEXT NOT NULL,                  -- claude, codex, agy or opencode
+    models      TEXT NOT NULL DEFAULT '{}',     -- JSON {backend: model}
+    effort      TEXT,
+    folder      TEXT,                           -- where it works, NULL: nowhere in particular
+    voice       TEXT,
+    terminal    INTEGER NOT NULL DEFAULT 1,     -- the five rights
+    web         INTEGER NOT NULL DEFAULT 1,
+    memory      INTEGER NOT NULL DEFAULT 1,
+    phone       INTEGER NOT NULL DEFAULT 0,
+    autonomous  INTEGER NOT NULL DEFAULT 0,
+    secrets     TEXT NOT NULL DEFAULT '[]',     -- JSON list of names
+    mcp_servers TEXT                            -- JSON list of names, NULL: all those of config.yaml
+) STRICT;
+
+CREATE TABLE conversations (
+    n             INTEGER PRIMARY KEY,          -- a rowid that VACUUM keeps, for the search index
+    id            TEXT NOT NULL UNIQUE,         -- made by the client
+    rev           INTEGER NOT NULL,
+    agent_id      TEXT NOT NULL REFERENCES agents (id),
+    backend       TEXT,                         -- instead of the agent's, once its quota ran out
+    title         TEXT NOT NULL DEFAULT '',
+    titled        INTEGER NOT NULL DEFAULT 0,   -- 0: the next answer gives it a title
+    origin        TEXT NOT NULL DEFAULT 'app',  -- app, task or webhook:<name>
+    parent        TEXT,                         -- the message that it continues from
+    seed          TEXT NOT NULL DEFAULT '',     -- the exchanges before that message, copied
+    pinned        INTEGER NOT NULL DEFAULT 0,
+    locked        INTEGER NOT NULL DEFAULT 0,
+    archived      INTEGER NOT NULL DEFAULT 0,
+    created_at    REAL NOT NULL,
+    active_at     REAL NOT NULL,
+    next_position INTEGER NOT NULL DEFAULT 1,   -- for its next message: only goes up
+    read_through  INTEGER NOT NULL DEFAULT 0,   -- position of the last message read
+    review        TEXT NOT NULL DEFAULT '{}'    -- JSON, progress of the memory review
+) STRICT;
+CREATE INDEX conversations_by_rev ON conversations (rev);
+
+-- A CLI's own record of a conversation.
+CREATE TABLE sessions (
+    id              INTEGER PRIMARY KEY,
+    conversation_id TEXT NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+    agent_id        TEXT NOT NULL REFERENCES agents (id) ON DELETE CASCADE,
+    backend         TEXT NOT NULL,
+    cli_id          TEXT NOT NULL,
+    seen            TEXT NOT NULL DEFAULT '{}', -- JSON, digests of the files that it knows
+    given_through   INTEGER NOT NULL DEFAULT 0, -- it was given everything finished up to this revision
+    context         TEXT NOT NULL DEFAULT '{}', -- JSON, tokens used and window size
+    UNIQUE (conversation_id, agent_id, backend)
+) STRICT;
+
+-- To erase from the CLI's own files. A row goes once that is done, even after a restart.
+CREATE TABLE expired_sessions (
+    backend TEXT NOT NULL,
+    cli_id  TEXT NOT NULL,
+    folder  TEXT NOT NULL,
+    PRIMARY KEY (backend, cli_id)
+) STRICT, WITHOUT ROWID;
+
+-- An agent's message is a turn: it exists from the start of the work and gets its text at the end.
+CREATE TABLE messages (
+    n               INTEGER PRIMARY KEY,
+    id              TEXT NOT NULL UNIQUE,       -- made by the client for the user's messages
+    rev             INTEGER NOT NULL,
+    conversation_id TEXT NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+    position        INTEGER NOT NULL,
+    role            TEXT NOT NULL CHECK (role IN ('user', 'agent')),
+    kind            TEXT NOT NULL DEFAULT 'chat' CHECK (kind IN ('chat', 'event', 'task', 'webhook', 'copy')),
+    status          TEXT NOT NULL CHECK (status IN ('waiting', 'queued', 'done', 'running', 'stopped', 'failed',
+                                                    'interrupted')),
+    text            TEXT NOT NULL DEFAULT '',
+    shared          TEXT NOT NULL DEFAULT '',   -- text or link shared from another app: data, not the user's words
+    created_at      REAL NOT NULL,
+    turn_id         TEXT REFERENCES messages (id) ON DELETE SET NULL,   -- user: the message that answers it
+    session_id      INTEGER REFERENCES sessions (id) ON DELETE SET NULL,
+    backend         TEXT,                       -- agent: from here on, except finished
+    model           TEXT,
+    started_at      REAL,
+    ended_at        REAL,
+    anchor          TEXT,                       -- the CLI's id for the end of this turn: its session can be cut there
+    given_through   INTEGER,                    -- what its session had been given when this turn began
+    finished        INTEGER,                    -- both roles: the revision that finished it, NULL until then
+    actions         INTEGER NOT NULL DEFAULT 0,
+    failure         TEXT,                       -- quota, login, timeout or other
+    error           TEXT NOT NULL DEFAULT '',   -- what the CLI said
+    notice          TEXT NOT NULL DEFAULT '',   -- a code such as new_session
+    UNIQUE (conversation_id, position)
+) STRICT;
+CREATE INDEX messages_by_rev ON messages (rev);
+CREATE INDEX messages_by_turn ON messages (turn_id);
+CREATE INDEX messages_by_session ON messages (session_id);
+CREATE INDEX messages_pending ON messages (status) WHERE status IN ('waiting', 'queued', 'running');
+
+-- What an agent did and said on the way to its answer.
+CREATE TABLE steps (
+    message_id TEXT NOT NULL REFERENCES messages (id) ON DELETE CASCADE,
+    n          INTEGER NOT NULL,
+    kind       TEXT NOT NULL,                   -- text, shell, read, edit, web, agent, skill or tool
+    label      TEXT NOT NULL,                   -- one line, such as "df -h /mnt/backup"
+    detail     TEXT NOT NULL DEFAULT '',        -- the whole command or text, 4,000 characters at most
+    ok         INTEGER,
+    started_at REAL NOT NULL,
+    ended_at   REAL,
+    PRIMARY KEY (message_id, n)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE blocks (
+    id         TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL REFERENCES messages (id) ON DELETE CASCADE,
+    n          INTEGER NOT NULL,
+    type       TEXT NOT NULL,
+    data       TEXT NOT NULL,                   -- JSON from the agent, never changes
+    state      TEXT NOT NULL DEFAULT '{}',      -- JSON, what the user did
+    told       TEXT NOT NULL DEFAULT '{}',      -- the state as the agent last knew it
+    open       INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (message_id, n)
+) STRICT;
+
+-- The content is in files/<id>/<name>.
+CREATE TABLE files (
+    id         TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL REFERENCES messages (id) ON DELETE CASCADE,
+    n          INTEGER NOT NULL,
+    kind       TEXT NOT NULL CHECK (kind IN ('image', 'video', 'audio', 'voice', 'page', 'document')),
+    name       TEXT NOT NULL,
+    mime       TEXT NOT NULL,
+    size       INTEGER NOT NULL,
+    info       TEXT NOT NULL DEFAULT '{}',      -- JSON: width, height, seconds, waveform, thumbhash
+    missing    TEXT,                            -- JSON list of the parts still to come, NULL: complete
+    upload_key TEXT,
+    created_at REAL NOT NULL
+) STRICT;
+CREATE INDEX files_by_message ON files (message_id, n);
+CREATE INDEX files_by_date ON files (created_at);
+
+CREATE TABLE tasks (
+    id              TEXT PRIMARY KEY,
+    rev             INTEGER NOT NULL,
+    agent_id        TEXT REFERENCES agents (id),                              -- NULL: the default agent
+    conversation_id TEXT REFERENCES conversations (id) ON DELETE SET NULL,    -- where its answers go
+    name            TEXT NOT NULL,
+    schedule        TEXT NOT NULL,
+    prompt          TEXT NOT NULL DEFAULT '',
+    command         TEXT NOT NULL DEFAULT '',
+    next_run        REAL,                       -- NULL while paused
+    ring            INTEGER,
+    builtin         INTEGER NOT NULL DEFAULT 0,
+    last            TEXT NOT NULL DEFAULT '{}'  -- JSON: started_at, backend, result, message
+) STRICT;
+
+CREATE TABLE devices (
+    id         TEXT PRIMARY KEY,
+    rev        INTEGER NOT NULL,
+    name       TEXT NOT NULL,
+    public_key BLOB NOT NULL,
+    created_at REAL NOT NULL,
+    seen_at    REAL NOT NULL,
+    signed_at  INTEGER NOT NULL DEFAULT 0,      -- time of the last signature accepted, in milliseconds
+    push       TEXT NOT NULL DEFAULT '{}',      -- JSON: Apple's token and environment
+    notify     TEXT NOT NULL DEFAULT '{}'       -- JSON: what it wants to hear about
+) STRICT;
+
+CREATE TABLE activities (                       -- Live Activities on the lock screen
+    message_id TEXT NOT NULL REFERENCES messages (id) ON DELETE CASCADE,
+    device_id  TEXT NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+    token      TEXT NOT NULL,
+    PRIMARY KEY (message_id, device_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE deletions (                        -- never purged: a few dozen bytes each
+    n    INTEGER PRIMARY KEY,
+    rev  INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    id   TEXT NOT NULL
+) STRICT;
+CREATE INDEX deletions_by_rev ON deletions (rev);
+
+CREATE TABLE settings (                         -- epoch, archive_after_days, last usage, last memory changes…
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL                         -- JSON
+) STRICT, WITHOUT ROWID;
+-- The app compares it with its own: another epoch means another database, or an old copy put back.
+INSERT INTO settings VALUES ('epoch', json_quote(lower(hex(randomblob(8)))));
+
+CREATE VIRTUAL TABLE messages_fts USING fts5 (
+    text, content = 'messages', content_rowid = 'n', tokenize = "unicode61 remove_diacritics 2");
+CREATE VIRTUAL TABLE titles_fts USING fts5 (
+    title, content = 'conversations', content_rowid = 'n', tokenize = "unicode61 remove_diacritics 2");
+INSERT INTO messages_fts (messages_fts, rank) VALUES ('secure-delete', 1);
+INSERT INTO titles_fts (titles_fts, rank) VALUES ('secure-delete', 1);
+CREATE TRIGGER messages_fts_insert AFTER INSERT ON messages BEGIN
+    INSERT INTO messages_fts (rowid, text) VALUES (new.n, new.text);
+END;
+CREATE TRIGGER messages_fts_delete AFTER DELETE ON messages BEGIN
+    INSERT INTO messages_fts (messages_fts, rowid, text) VALUES ('delete', old.n, old.text);
+END;
+CREATE TRIGGER messages_fts_update AFTER UPDATE OF text ON messages BEGIN
+    INSERT INTO messages_fts (messages_fts, rowid, text) VALUES ('delete', old.n, old.text);
+    INSERT INTO messages_fts (rowid, text) VALUES (new.n, new.text);
+END;
+CREATE TRIGGER titles_fts_insert AFTER INSERT ON conversations BEGIN
+    INSERT INTO titles_fts (rowid, title) VALUES (new.n, new.title);
+END;
+CREATE TRIGGER titles_fts_delete AFTER DELETE ON conversations BEGIN
+    INSERT INTO titles_fts (titles_fts, rowid, title) VALUES ('delete', old.n, old.title);
+END;
+CREATE TRIGGER titles_fts_update AFTER UPDATE OF title ON conversations BEGIN
+    INSERT INTO titles_fts (titles_fts, rowid, title) VALUES ('delete', old.n, old.title);
+    INSERT INTO titles_fts (rowid, title) VALUES (new.n, new.title);
+END;
+"""
+
+# Each script brings the database from the version of its index to the next one.
+MIGRATIONS = (_SCHEMA, """\
+-- When a turn that ran out of quota runs again by itself.
+ALTER TABLE messages ADD COLUMN retry_at REAL;
+CREATE INDEX messages_to_retry ON messages (retry_at) WHERE retry_at IS NOT NULL;
+-- Next to the CLI, what a conversation uses instead of its agent's.
+ALTER TABLE conversations ADD COLUMN model TEXT;
+ALTER TABLE conversations ADD COLUMN effort TEXT;
+""")
+
+
+class DatabaseError(Exception):
+    """This database cannot be used here; the message says why."""
+
+
+def connect(path: Path | None) -> sqlite3.Connection:
+    """The connection that writes, on an up-to-date database. In memory without a path. Raises DatabaseError."""
+    if sqlite3.sqlite_version_info < _OLDEST_SQLITE:
+        raise DatabaseError(f"SQLite {sqlite3.sqlite_version} is too old: suba needs version 3.42")
+    if path is not None and not path.exists():
+        # Created here for its mode: SQLite gives the same one to the files that it adds next to it.
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600))
+    database = sqlite3.connect(path or ":memory:", isolation_level=None)  # transactions are explicit
+    try:
+        database.row_factory = sqlite3.Row
+        for setting in ("journal_mode = WAL", "synchronous = NORMAL", "foreign_keys = ON", "secure_delete = ON"):
+            database.execute(f"PRAGMA {setting}").fetchall()
+        _migrate(database)
+    except BaseException:
+        database.close()
+        raise
+    return database
+
+
+def connect_to_read(path: Path) -> sqlite3.Connection:
+    """For a long read in another thread, which has to close it."""
+    database = sqlite3.connect(f"{path.absolute().as_uri()}?mode=ro", uri=True, isolation_level=None)
+    database.row_factory = sqlite3.Row
+    return database
+
+
+def _migrate(database: sqlite3.Connection) -> None:
+    version = int(database.execute("PRAGMA user_version").fetchone()[0])
+    if version > len(MIGRATIONS):
+        raise DatabaseError(f"the database has version {version}, and this suba only knows {len(MIGRATIONS)}")
+    for number, script in enumerate(MIGRATIONS[version:], version + 1):
+        try:
+            database.executescript(f"BEGIN IMMEDIATE;\n{script}\nPRAGMA user_version = {number};\nCOMMIT;")
+        except sqlite3.Error:
+            if database.in_transaction:
+                database.execute("ROLLBACK")
+            raise

@@ -1,0 +1,148 @@
+"""What the agents ask through our MCP server. The errors go back to them, in words."""
+
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from . import blocks, context, prompts
+from .asking import Asking
+from .attachments import Attachments, FileProblem
+from .cron import date
+from .engine import Engine, Running
+from .scheduler import Scheduler
+from .service import Service
+from .store import Agent, Store
+
+
+class Tools:
+    def __init__(self, store: Store, engine: Engine, service: Service, asking: Asking,
+                 attachments: Attachments, scheduler: Scheduler | None = None) -> None:
+        self._scheduler = scheduler
+        self._store = store
+        self._engine = engine
+        self._service = service
+        self._asking = asking
+        self._attachments = attachments
+
+    async def call(self, agent_id: str, turn_id: str, name: str, arguments: dict[str, Any]) -> str:
+        """Raises ValueError with what the agent did wrong."""
+        turn = self._engine.turn_of(agent_id, turn_id)
+        agent = self._store.agent(agent_id)
+        # The list was given to the MCP server when it started: a right may have been withdrawn since.
+        if agent is None or name not in self._engine.agents.tools(agent):
+            raise ValueError(f"unknown tool {name!r}")
+        arguments = _masked(self._engine.vault.mask, arguments)
+        try:
+            handler = {"show": self._show, "ask_user": self._ask_user, "iphone": self._iphone, "send": self._send,
+                       "history": self._history, "task": self._task}[name]
+            return await handler(turn, agent, arguments)
+        except FileProblem as error:
+            raise ValueError(str(error)) from error
+
+    async def _show(self, turn: Running, agent: Agent, arguments: dict[str, Any]) -> str:
+        kind = str(arguments.pop("type", ""))
+        if kind not in blocks.SHOWN:
+            raise ValueError(f"unknown type {kind!r} (known: {', '.join(blocks.SHOWN)})")
+        data = blocks.check(kind, arguments)
+        if kind == "secret" and self._scheduler is None:
+            raise ValueError("this conversation is private: it has no secrets")
+        if kind == "secret" and not self._engine.vault.accepts(data["name"]):
+            raise ValueError(f"{data['name']!r} cannot be the name of a secret: use capital letters, digits and _")
+        if kind == "album" and not agent.terminal:
+            raise ValueError("without a terminal, you cannot send files")
+        if kind == "album":
+            files = [await self._attachments.take(Path(file)) for file in data["files"]]
+            self._store.add_files(turn.turn.id, files)
+            data["files"] = [file.id for file in files]
+        self._store.add_block(turn.turn.id, kind, data)
+        return {"checklist": "Shown. What the user checks comes with their next message.",
+                "secret": "Shown. The secret will be in your environment at your next turn: finish this one.",
+                "buttons": "Shown. Their choice comes as their next message: finish your turn.",
+                "form": "Shown. Their answers come as their next message: finish your turn."}.get(kind, "Shown.")
+
+    async def _ask_user(self, turn: Running, agent: Agent, arguments: dict[str, Any]) -> str:
+        return await self._wait(turn, "question", blocks.check("question", arguments))
+
+    async def _iphone(self, turn: Running, agent: Agent, arguments: dict[str, Any]) -> str:
+        data = blocks.check("phone", arguments)
+        if not self._store.devices():
+            return prompts.NO_PHONE
+        return await self._wait(turn, "phone", data)
+
+    async def _wait(self, turn: Running, kind: str, data: dict[str, Any]) -> str:
+        return await self._asking.ask(turn.turn.id, turn.conversation_id, kind, data,
+                                      lambda block_id: self._engine.notify(kind, turn.turn.id, block_id))
+
+    async def _send(self, turn: Running, agent: Agent, arguments: dict[str, Any]) -> str:
+        text, file = str(arguments.get("text") or "").strip(), arguments.get("file")
+        if not (text or file):
+            raise ValueError("give a text or a file")
+        files = [await self._attachments.take(Path(str(file)))] if file else []
+        answer = self._store.message(turn.turn.id)
+        assert answer is not None
+        self._store.say(answer, text, files)
+        return "Sent."
+
+    async def _task(self, turn: Running, agent: Agent, arguments: dict[str, Any]) -> str:
+        assert self._scheduler is not None  # the tool is only for the conversations that are kept
+        action, ring = arguments.get("action"), arguments.get("ring")
+        given = {key: str(arguments[key]) for key in ("name", "schedule", "prompt", "command") if arguments.get(key)}
+        other = arguments.get("agent")
+        if other is not None and self._store.agent(str(other)) is None:
+            known = ", ".join(one.id for one in self._store.agents())
+            raise ValueError(f"there is no agent {other!r} (known: {known})")
+        if ring is not None and not isinstance(ring, bool):
+            raise ValueError("ring: expected true or false")
+        if given.get("command") and not agent.terminal:
+            raise ValueError("without a terminal, you cannot run commands: give a prompt")
+        if action == "list":
+            return "\n".join(f"{task.id}: {task.name} ({task.schedule}{', paused' if task.next_run is None else ''})\n"
+                             f"  {f'command: {task.command}' if task.command else task.prompt}"
+                             for task in self._store.tasks()) or "No task."
+        if action == "create":
+            once = date(given.get("schedule", "")) is not None
+            task = self._scheduler.add(
+                given.pop("name", ""), given.pop("schedule", ""), **given, ring=ring,
+                agent_id=str(other or agent.id), conversation_id=turn.conversation_id if once else None)
+            first = datetime.fromtimestamp(task.next_run or 0, self._engine.config.tz)
+            return f"Task {task.id} created, first run {first:%Y-%m-%d %H:%M %Z}. The user sees it among their tasks."
+        task = self._scheduler.get(str(arguments.get("id")))
+        if action == "run":
+            return f"{task.name}: " + ("started." if self._scheduler.start(task) else "already running.")
+        if action == "update":
+            values: dict[str, Any] = {**given, **({} if ring is None else {"ring": ring}),
+                                      **({} if other is None else {"agent_id": str(other)})}
+            self._scheduler.update(task, values)
+        elif action == "delete":
+            self._scheduler.delete(task)
+        elif action == "pause":
+            self._scheduler.pause(task)
+        elif action == "resume":
+            self._scheduler.resume(task)
+        else:
+            raise ValueError(f"unknown action {action!r}")
+        return f"{task.name}: {action} done."
+
+    async def _history(self, turn: Running, agent: Agent, arguments: dict[str, Any]) -> str:
+        if identifier := str(arguments.get("conversation") or ""):
+            conversation = self._store.conversation(identifier)
+            if conversation is None or conversation.locked:
+                raise ValueError(f"there is no conversation {identifier!r}")
+            text = context.whole(self._store, identifier)
+            cut = "[the beginning is omitted]\n" if len(text) > context.CONTEXT_CHARS else ""
+            return f"# {conversation.title}\n\n{cut}{text[-context.CONTEXT_CHARS:]}"
+        query = str(arguments.get("query") or "")
+        if not query.strip():
+            raise ValueError("give a query, or a conversation")
+        lines = [f"- {datetime.fromtimestamp(found.at, self._engine.config.tz):%Y-%m-%d %H:%M}, conversation "
+                 f"{found.conversation_id} ({found.title}): {found.extract or 'its title matches'}"
+                 for found in await self._service.search(query, without=turn.conversation_id) if not found.locked]
+        return "\n".join(lines) or "Nothing found."
+
+
+def _masked(mask: Any, value: Any) -> Any:
+    if isinstance(value, str):
+        return mask(value)
+    if isinstance(value, list):
+        return [_masked(mask, item) for item in value]
+    return {key: _masked(mask, item) for key, item in value.items()} if isinstance(value, dict) else value

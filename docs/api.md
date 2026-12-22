@@ -1,0 +1,172 @@
+# The API
+
+HTTP and JSON, under `/v1`. Dates are seconds since 1970, sizes are bytes. The ids of conversations, messages and files
+are made by the client: letters, digits, `-` and `_`, 64 at most. Sending the same request twice is harmless.
+
+An error is `{"error": {"code": "not_found", "message": "…"}}`. The app shows its own words for each `code`:
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `invalid` | 400, 405 | The request is wrong. `message` says where. |
+| `clock` | 400 | The device's date is wrong. `now` is the server's, in milliseconds. |
+| `unauthorized` | 401 | A new token is needed. |
+| `signature`, `expired` | 403 | Pairing: a wrong signature, a code used or too old. |
+| `unknown_device` | 403 | This device was removed: pair again. |
+| `not_found` | 404 | |
+| `conflict` | 409 | Not possible in the present state. |
+| `too_large` | 413 | Over 1 MB of JSON, or over the limit of a memory file. |
+| `busy` | 429 | Too many webhooks are waiting. |
+| `unavailable` | 501 | An optional part is not installed or configured. |
+| `unreachable` | 502 | A relayed service does not answer. |
+| `no_space` | 507 | |
+
+## Access
+
+`suba pair` shows `suba://pair#` and a base64url JSON: `{"url", "code", "headers"}`. The app sends these `headers` with
+every request.
+
+- `POST /pair` `{"code", "name", "key", "signature"}` → `{"device"}`. `key` is a P-256 public key (`x963Representation`),
+  and `signature` is the code's (`rawRepresentation`), both in base64.
+- `POST /token` `{"device", "at", "signature"}` → `{"token"}`, for 24 hours. `at` is in milliseconds, always later than
+  the last one, and the signature is that of `token\n<device>\n<at>`.
+
+Everything else needs `Authorization: Bearer <token>`, but the parts of files and the webhooks.
+
+- `GET /devices` → `{"devices", "current"}`. `DELETE /devices/{id}` ends its streams at once.
+- `PATCH /devices/{id}`: `name`, `push: {"token", "environment": "production" | "development"}`, and `notify`:
+  `answers`, `questions`, `failures`, `tasks`, `hide`.
+
+## Following
+
+`GET /bootstrap` gives `epoch`, `rev`, `agents`, `conversations`, `tasks`, `devices` and `settings`. Then
+`GET /stream?epoch=…&after=<rev>` stays open (`text/event-stream`):
+
+| Event | Data |
+|---|---|
+| `change` | What a transaction changed, whole, by table: `agents`, `conversations`, `messages`, `tasks`, `devices`, and `deleted: [{"kind", "id"}]`. Its `id` is the revision. |
+| `live` | An answer being written. No `id`, never sent again. |
+| `incognito` | Like `change`, for an incognito conversation. No `id`. |
+| `reset` | Start again from `bootstrap`. The stream ends. |
+
+The first `change` holds everything that moved since `after`. A comment (`: ping`) comes at once, then every 20 seconds.
+
+A `live` event is about a `message`:
+
+- `{"step": 3, "add": "The disk"}` continues the text of a step. `{"step": 3, "text": ""}` replaces it.
+- `{"step": 2, "action": {…}}`: an action began, or ended. It has the shape of a step.
+- `{"steps": […], "step": 3, "text": "…"}`: the whole state, for an app that has just arrived.
+
+What the app has to do:
+
+1. Apply a `change` and keep its `id` in the same transaction. **Apply `deleted` first**: something may have been made
+   since with the same id.
+2. Keep, for each conversation, an unbroken run of messages up to the last one. Ignore a message older than its beginning.
+3. Never store `live` nor `incognito`.
+4. After `reset`: delete the conversations that `bootstrap` does not have, and ask again for the last page of a
+   conversation when it opens.
+5. Show the `text` of a block whose type is unknown.
+
+## Objects
+
+**Conversation**: `id`, `rev`, `agent`, `backend`, `model`, `effort` (null: its agent's), `title`, `origin` (`app`, `task`,
+`webhook:<name>`), `parent` (the message that it continues from), `pinned`, `locked`, `archived`, `created_at`,
+`active_at`, `read_through` (a position), `preview`, `unread`.
+
+**Message**: `id`, `rev`, `conversation`, `position`, `role` (`user`, `agent`), `kind` (`chat`, `event`, `task`,
+`webhook`, `copy`), `status`, `text`, `created_at`, `files`, `blocks`. Positions only go up, and the running answer moves
+after the messages that join it.
+
+- Of the user: `shared`, `turn` (the answer), and a status among `waiting` (for its files), `queued`, `done`, `stopped`.
+- Of an agent: `backend`, `model`, `started_at`, `ended_at`, `actions`, `failure` (`quota`, `login`, `timeout`, `other`),
+  `error` (what the CLI said), `notice` (`new_session`, `fallback`), `retry_at` (when a turn stopped by its quota runs
+  again by itself, or null), and a status among `queued`, `running`, `done`,
+  `stopped`, `failed`, `interrupted`.
+
+**Step**: `n`, `kind` (`text`, `shell`, `read`, `edit`, `web`, `agent`, `skill`, `tool`), `label`, `detail`, `ok`,
+`started_at`, `ended_at`.
+
+**File**: `id`, `kind` (`image`, `video`, `audio`, `voice`, `page`, `document`), `name`, `mime`, `size`, `info`,
+`complete`, `created_at`. `info` is the app's own, but `transcript`, for a voice note.
+
+**Block**: `id`, `type`, `data`, `state`, `open`, `text`.
+
+| `type` | `data` | Answer |
+|---|---|---|
+| `checklist` | `title`, `items` | `{"done": [0, 2]}`, at any time |
+| `buttons` | `options` | `{"option": 1}` |
+| `form` | `title`, `submit`, `fields: [{id, label, type, options, required, value}]` | `{"values": {…}}` |
+| `album` | `files` (ids of the message's files), `caption` | |
+| `chart` | `title`, `kind`, `unit`, `x`, `series: [{name, values}]` | |
+| `secret` | `name`, `why` | `{"value": "…"}` |
+| `question` | `question`, `options` | `{"option": 1}` or `{"text": "…"}` |
+| `phone` | `action`, `title`, `notes`, `list`, `start`, `end`, `place` | `{"result": {…}}`, `{"refused": true}`, `{"error": "…"}` |
+
+**Task**: `id`, `rev`, `agent` (null: the default one), `conversation`, `name`, `schedule`, `prompt` or `command`,
+`next_run` (null: paused), `once`, `rings`, `builtin`, `last: {started_at, backend, result, message}`.
+
+**Agent**: `id`, `rev`, `position`, `name`, `description`, `avatar`, `backend`, `models`, `effort`, `folder`, `voice`,
+`terminal`, `web`, `memory`, `phone`, `autonomous`, `secrets`, `mcp_servers` (null: all). The first one is the default.
+
+## Conversations and messages
+
+| Route | |
+|---|---|
+| `POST /conversations/{id}/messages` | `{"id", "text", "shared", "files", "attach"}`. The first one creates the conversation, with `agent`, `backend`, `model` and `effort`. |
+| `GET /conversations/{id}/messages` | The last 40, or those `before` a position, or `around` it. |
+| `POST /conversations/{id}/read` | `{"position"}` |
+| `POST /conversations/{id}/stop` | Returns once the turn is over. Also cancels every `retry_at`. |
+| `PATCH /conversations` | `{"ids", …}` with `title`, `pinned`, `locked`, `archived`, `agent`, `backend`, `model`, `effort`. From the next turn on. Another `backend` forgets the `model`, and another `agent` all three. |
+| `POST /conversations/delete` | `{"ids"}` |
+| `GET /search?q=` | `{"found"}`: titles, then messages. `agent`, and `before`, the `n` of the last one found. |
+| `GET /messages/{id}/steps` | |
+| `POST /messages/{id}/retry` | A failed turn. `{"backend"}` changes the CLI of the conversation. |
+| `POST /messages/{id}/resume` | The last turn, stopped or interrupted. Returns the new answer. |
+| `DELETE /messages/{id}` | A message that no agent has had yet. |
+| `DELETE /messages/{id}?through={last}` | This message and what follows, up to the last one shown. `conflict`: more has come since. |
+| `POST /messages/{id}/branch` | `{"conversation"}`: a new conversation from this answer. |
+| `GET /messages/{id}/speech` | MP3. |
+| `PUT /messages/{id}/activity` | `{"token"}` of a Live Activity, on the user's message or on the answer. |
+| `POST /blocks/{id}` | See above. Returns the message. |
+| `GET /commands?backend=` | `{"commands": [{name, description, skill}]}`, for `agent` if it is given. |
+
+## Files
+
+A message with `files: [{id, name, size, kind, mime, info}]` waits for them. The answer gives `uploads: [{id, part_size,
+parts, missing, key}]`. Then, for each part, from 0: `PUT /files/{id}/parts/{n}` with the header `Upload-Key`, and no
+token. In any order, and as often as needed, for 7 days. `attach` gives files again that are already on the server.
+
+`GET /files/{id}/parts` says what is missing. `GET /files/{id}` accepts `Range`. `GET` and `PUT /files/{id}/preview` are
+for a JPEG or a PNG. `GET /files` lists them all: `q`, `kind`, and `before`, a date.
+
+## Incognito
+
+`POST /incognito` `{"id", "agent"}`, then the routes above with that id. `POST /incognito/{id}/keep` makes it a
+conversation like the others. `DELETE /incognito/{id}` forgets it, as do 15 minutes without any stream open.
+
+## Agents and server
+
+| Route | |
+|---|---|
+| `POST /agents`, `GET`, `PATCH`, `DELETE /agents/{id}` | The fields above, and `instructions`. `position` is a place, from 0. |
+| `GET /backends` | The CLIs: `installed`, `version`, `problem` (`not_installed`, `outdated`, `login`), `models`, `efforts`, `withholds` (the rights that it can be deprived of), `accounts`. |
+| `POST /backends/{name}/login` | `{"account"}` → `{status, link, code, takes_code, problem}`. `GET` to follow it, `DELETE` to give up. |
+| `POST /backends/{name}/login/code` | `{"code"}`, when it `takes_code`. |
+| `GET /secrets`, `PUT`, `DELETE /secrets/{name}` | `{"value", "agents"}`. Values never come back. |
+| `PATCH`, `DELETE /tasks/{id}`, `POST /tasks/{id}/run` | `paused`, `ring`, `name`, `schedule`, `prompt`, `command`, `agent`. |
+| `GET /memory`, `PATCH /memory` | `{"file", "text"}`. `POST /memory/changes/{id}/undo`. |
+| `GET /usage` | The last statement of each quota. `refreshing`: ask again in a few seconds. |
+| `GET /voices` | |
+| `GET /status` | Version, room used, last update. `?checks=1` adds the checks of `suba doctor`. |
+| `PATCH /settings` | `archive_after_days`, or null. |
+| `POST /update`, `GET /export` | |
+| `/relay/{name}/{path}` | Any method, to a service of `api.relay`. |
+| `POST /webhook/{name}` | With `X-Webhook-Secret`, and no token. The body goes to an agent. |
+
+## Notifications
+
+`aps.category` is `ANSWER`, `FAILURE`, `QUESTION`, `PHONE` or `HIDDEN`. Next to `aps`: `type` (`done`, `failed`,
+`question`, `phone`, `task`), `conversation`, `message`, `agent`, and `block` with its `options`, `failure` or `phone`.
+Without words of its own, the alert has a `loc-key` for the app to translate: the category, or `HIDDEN_<category>`.
+
+A Live Activity gets `content-state`: `status`, `actions`, `started_at`, `message`, `hidden`, and `question: {block, text,
+options}` while one is open. It ends with the turn.

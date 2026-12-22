@@ -1,0 +1,35 @@
+# Every setting, with its default value. Copy what you change to ~/.suba/config.yaml, then restart suba.
+# Secrets go in ~/.suba/.env, and are used here as ${NAME}.
+
+parallel: 4                    # conversations at work at the same time
+api:
+  host: 127.0.0.1
+  port: 8766
+  url: null                    # the public https address, which the QR code of `suba pair` gives to the app
+  headers: {}                  # what the app sends with every request, for example to pass Cloudflare Access
+  relay: {}                    # name: {url: "http://…", headers: {Authorization: "Bearer ${TOKEN}"}}
+push: null                     # {key: ~/.suba/apns.p8, key_id: …, team_id: …, topic: the app's bundle id}
+backends:                      # the same settings for claude, agy, opencode and codex
+  claude:
+    enabled: true
+    path: null                 # when it is not on the PATH
+    extra_args: []
+fallback: null                 # e.g. {backend: codex, model: gpt-5}, for tasks and webhooks only
+mcp_servers: {}
+#  mail:
+#    url: https://mail.example/mcp
+#    headers: {Authorization: "Bearer ${MAIL_TOKEN}"}   # from .env
+#    backends: [claude, agy]   # all of them by default
+#  files:
+#    command: npx
+#    args: [-y, some-mcp-server]
+#    env: {KEY: value}
+projects_dir: ~/projects
+timezone: null                 # the machine's, or Europe/Paris
+turn_timeout_minutes: 60
+stt_model: small               # the Whisper model for a voice note that the iPhone did not write down; stt extra
+webhooks: {}                   # name: {prompt: what to do with the event, agent: assistant}
+# An agent handles what is sent to /v1/webhook/<any name>, and you get its answer. Set WEBHOOK_SECRET in .env first:
+# curl -H "X-Webhook-Secret: $WEBHOOK_SECRET" -d '{"status": "down"}' http://127.0.0.1:8766/v1/webhook/monitoring
+memory_review: true
+updates: {enabled: true, schedule: "0 4 * * *"}

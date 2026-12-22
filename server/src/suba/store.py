@@ -1,0 +1,1140 @@
+"""What is kept: agents, conversations, their messages and the CLIs' sessions, on top of the database.
+
+Everything is synchronous and runs in the event loop, so a method is never interrupted by another one. Only the search
+can take a while: it may run in a thread."""
+
+import json
+import re
+import secrets
+import time
+import unicodedata
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, fields
+from pathlib import Path
+from typing import Any, TypeVar
+
+from . import blocks, cron, db
+from .attachments import NewFile, disk_name, parts_of
+from .events import Event
+
+TITLE_CHARS = 60
+PREVIEW_CHARS = 140
+ARCHIVE_AFTER_DAYS = 30  # until the user chooses
+_DAY_S = 86400
+
+
+RIGHTS = ("terminal", "web", "memory", "phone", "autonomous")
+
+
+@dataclass(frozen=True)
+class Agent:
+    id: str
+    rev: int
+    position: int
+    name: str
+    description: str
+    avatar: dict[str, Any]
+    backend: str
+    models: dict[str, str]
+    effort: str | None
+    folder: str | None
+    voice: str | None
+    terminal: int
+    web: int
+    memory: int
+    phone: int
+    autonomous: int
+    secrets: list[str]
+    mcp_servers: list[str] | None
+
+    def view(self) -> dict[str, Any]:
+        """Without its instructions, which are a file."""
+        return {**asdict(self), **{right: bool(getattr(self, right)) for right in RIGHTS}}
+
+
+@dataclass(frozen=True)
+class Conversation:
+    id: str
+    rev: int
+    agent_id: str
+    backend: str | None  # these three: None for the agent's
+    model: str | None
+    effort: str | None
+    title: str
+    titled: int
+    origin: str
+    parent: str | None
+    seed: str
+    pinned: int
+    locked: int
+    archived: int
+    created_at: float
+    active_at: float
+    read_through: int
+
+    def view(self) -> dict[str, Any]:
+        """Without its preview, which Store.view adds."""
+        return {"id": self.id, "rev": self.rev, "agent": self.agent_id, "backend": self.backend, "model": self.model,
+                "effort": self.effort, "title": self.title, "origin": self.origin, "parent": self.parent,
+                "pinned": bool(self.pinned), "locked": bool(self.locked), "archived": bool(self.archived),
+                "created_at": self.created_at, "active_at": self.active_at, "read_through": self.read_through}
+
+
+@dataclass(frozen=True)
+class Message:
+    id: str
+    rev: int
+    conversation_id: str
+    position: int
+    role: str
+    kind: str
+    status: str
+    text: str
+    shared: str
+    created_at: float
+    turn_id: str | None
+    session_id: int | None
+    backend: str | None
+    model: str | None
+    started_at: float | None
+    ended_at: float | None
+    anchor: str | None
+    given_through: int | None
+    finished: int | None
+    actions: int
+    failure: str | None
+    error: str
+    notice: str
+    retry_at: float | None
+
+    def view(self) -> dict[str, Any]:
+        view = {"id": self.id, "rev": self.rev, "conversation": self.conversation_id, "position": self.position,
+                "role": self.role, "kind": self.kind, "status": self.status, "text": self.text,
+                "created_at": self.created_at}
+        if self.role == "user":
+            return {**view, "shared": self.shared, "turn": self.turn_id}
+        return {**view, "backend": self.backend, "model": self.model, "started_at": self.started_at,
+                "ended_at": self.ended_at, "actions": self.actions, "failure": self.failure, "error": self.error,
+                "notice": self.notice, "retry_at": self.retry_at}
+
+
+@dataclass(frozen=True)
+class Device:
+    id: str
+    rev: int
+    name: str
+    public_key: bytes
+    created_at: float
+    seen_at: float
+    signed_at: int
+    push: dict[str, Any]
+    notify: dict[str, Any]
+
+    def view(self) -> dict[str, Any]:
+        return {"id": self.id, "rev": self.rev, "name": self.name, "created_at": self.created_at,
+                "seen_at": self.seen_at, "push": bool(self.push), "notify": self.notify}
+
+
+@dataclass(frozen=True)
+class Task:
+    id: str
+    rev: int
+    agent_id: str | None  # None: the default one
+    conversation_id: str | None  # where its answers go
+    name: str
+    schedule: str
+    prompt: str
+    command: str  # a shell command to run instead of waking an agent with `prompt`
+    next_run: float | None  # None while it is paused
+    ring: int | None  # None: see `rings`
+    builtin: int
+    last: dict[str, Any]  # started_at, backend, result and message
+
+    @property
+    def once(self) -> bool:
+        return cron.date(self.schedule) is not None
+
+    @property
+    def rings(self) -> bool:
+        """The iPhone rings when it succeeds. It always does for a failure."""
+        return bool(self.ring) if self.ring is not None else self.once or bool(self.command)
+
+    def view(self) -> dict[str, Any]:
+        return {"id": self.id, "rev": self.rev, "agent": self.agent_id, "conversation": self.conversation_id,
+                "name": self.name, "schedule": self.schedule, "prompt": self.prompt, "command": self.command,
+                "next_run": self.next_run, "once": self.once, "rings": self.rings, "builtin": bool(self.builtin),
+                "last": self.last}
+
+
+@dataclass(frozen=True)
+class Step:
+    message_id: str
+    n: int
+    kind: str
+    label: str
+    detail: str
+    ok: int | None
+    started_at: float
+    ended_at: float | None
+
+    def view(self) -> dict[str, Any]:
+        return {"n": self.n, "kind": self.kind, "label": self.label, "detail": self.detail,
+                "ok": None if self.ok is None else bool(self.ok), "started_at": self.started_at,
+                "ended_at": self.ended_at}
+
+
+@dataclass(frozen=True)
+class Block:
+    id: str
+    message_id: str
+    n: int
+    type: str
+    data: dict[str, Any]
+    state: dict[str, Any]
+    told: dict[str, Any]
+    open: int
+
+    def view(self) -> dict[str, Any]:
+        return {"id": self.id, "type": self.type, "data": self.data, "state": self.state, "open": bool(self.open),
+                "text": blocks.text(self.type, self.data, self.state)}
+
+
+@dataclass(frozen=True)
+class File:
+    id: str
+    message_id: str
+    n: int
+    kind: str
+    name: str
+    mime: str
+    size: int
+    info: dict[str, Any]
+    missing: list[int] | None  # the parts still to come. Empty while a voice note is written down.
+    upload_key: str | None
+    created_at: float
+
+    def view(self) -> dict[str, Any]:
+        return {"id": self.id, "kind": self.kind, "name": self.name, "mime": self.mime, "size": self.size,
+                "info": self.info, "complete": self.missing is None, "created_at": self.created_at}
+
+
+@dataclass(frozen=True)
+class Session:
+    id: int
+    conversation_id: str
+    agent_id: str
+    backend: str
+    cli_id: str
+    seen: dict[str, str]
+    given_through: int
+    context: dict[str, Any]
+
+    @property
+    def fork(self) -> bool:
+        """It is another conversation's, and is copied at the first turn."""
+        return bool(self.context.get("fork"))
+
+
+@dataclass(frozen=True)
+class Taken:
+    """The work of a new turn."""
+    answer: Message
+    again: bool  # it is not for new messages: a failed turn runs again, or a cut one is resumed
+    resumes: bool  # it goes on with an answer that was cut, instead of answering messages
+    earlier: list[Step]  # what a failed attempt had done
+
+
+@dataclass(frozen=True)
+class Found:
+    """A result of a search: a conversation by its title, or one of its messages."""
+    conversation_id: str
+    title: str
+    at: float
+    locked: bool
+    message_id: str | None = None
+    n: int = 0  # of the message, to ask for the next results
+    extract: str = ""  # nothing for a locked conversation
+
+
+_JSON = {"models", "avatar", "secrets", "mcp_servers", "seen", "context", "push", "notify", "data", "state", "told",
+         "info", "missing", "last"}
+_VIEWS = {"agents": Agent, "conversations": Conversation, "messages": Message, "tasks": Task,
+          "devices": Device}
+_Row = TypeVar("_Row", Agent, Conversation, Message, Device, Task, Step, Session, Block, File)
+
+
+class Store:
+    def __init__(self, path: Path | None, publish: Callable[[Event], None], folder: Path | None = None) -> None:
+        """Without a path, nothing is written on the disk. `folder` is where the files are: next to the database."""
+        assert path or folder
+        self._path = path
+        self.folder = folder or (path or Path()).parent
+        self._publish = publish
+        self._db = db.connect(path)
+        if path is not None:
+            self._check_epoch(path)
+        self._changed: dict[str, dict[str, None]] = {}  # table -> ids, in order
+        self._deleted: list[tuple[str, str]] = []
+
+    def close(self) -> None:
+        self._db.close()
+
+    def _check_epoch(self, path: Path) -> None:
+        """A backup put back is another file: the app must not take it for what it already has."""
+        status = path.stat()
+        file = f"{status.st_dev}:{status.st_ino}"
+        known = self.setting("file")
+        if known != file:
+            self.set_setting("file", file)
+            if known is not None:
+                self.set_setting("epoch", secrets.token_hex(8))
+
+    # ── reading and writing ──
+
+    @property
+    def revision(self) -> int:
+        return int(self._db.execute("SELECT rev FROM clock").fetchone()[0])
+
+    @contextmanager
+    def write(self) -> Iterator[int]:
+        """One transaction, and its revision. What it changed is published once it is committed.
+
+        Inside another one, it is part of it. Nothing may be awaited meanwhile."""
+        if self._db.in_transaction:
+            yield self.revision
+            return
+        self._changed, self._deleted = {}, []
+        self._db.execute("BEGIN IMMEDIATE")
+        try:
+            self._db.execute("UPDATE clock SET rev = rev + 1")
+            revision = self.revision
+            yield revision
+            for table, ids in self._changed.items():
+                self._db.executemany(f"UPDATE {table} SET rev = ? WHERE id = ?", [(revision, id) for id in ids])
+            self._db.executemany("INSERT INTO deletions (rev, kind, id) VALUES (?, ?, ?)",
+                                 [(revision, kind, id) for kind, id in self._deleted])
+            data = self._describe({table: self._by_id(table, ids) for table, ids in self._changed.items()},
+                                  self._deleted)
+            self._db.execute("COMMIT")
+        except BaseException:
+            if self._db.in_transaction:  # SQLite has already gone back after some errors, such as a full disk
+                self._db.execute("ROLLBACK")
+            raise
+        if data:
+            self._publish(Event("change", data, revision))
+
+    def _touch(self, table: str, identifier: str) -> None:
+        """This row changes for the app too: it takes the revision of the transaction, and is published."""
+        self._changed.setdefault(table, {})[identifier] = None
+
+    def _by_id(self, table: str, ids: Iterable[str]) -> list[Any]:
+        return [row for id in ids for row in self._all(_VIEWS[table], f"SELECT * FROM {table} WHERE id = ?", id)]
+
+    def _describe(self, rows: dict[str, list[Any]], deleted: list[tuple[str, str]]) -> dict[str, Any]:
+        data: dict[str, Any] = {table: [self.view(row) for row in found] for table, found in rows.items() if found}
+        if deleted:
+            data["deleted"] = [{"kind": kind, "id": id} for kind, id in deleted]
+        return data
+
+    def view(self, row: Agent | Conversation | Message | Device | Task) -> dict[str, Any]:
+        """An object as the app gets it."""
+        if isinstance(row, Message):
+            return {**row.view(), "files": [file.view() for file in self.files(row.id)],
+                    "blocks": [block.view() for block in self.blocks(row.id)]}
+        if not isinstance(row, Conversation):
+            return row.view()
+        last = self._db.execute("SELECT text FROM messages WHERE conversation_id = ? AND text != '' "
+                                "ORDER BY position DESC LIMIT 1", (row.id,)).fetchone()
+        unread = self._db.execute("SELECT count(*) FROM messages WHERE conversation_id = ? AND position > ? "
+                                  "AND role = 'agent' AND finished IS NOT NULL", (row.id, row.read_through)).fetchone()
+        preview = " ".join(last["text"][:4 * PREVIEW_CHARS].split())[:PREVIEW_CHARS] if last else ""
+        return {**row.view(), "preview": preview, "unread": unread[0]}
+
+    def everything(self) -> dict[str, Any]:
+        """What the app needs before its first event: all the objects but the messages."""
+        data: dict[str, Any] = {table: [self.view(row) for row in self._all(kind, f"SELECT * FROM {table}")]
+                                for table, kind in _VIEWS.items() if table != "messages"}
+        return {"epoch": self.setting("epoch"), "rev": self.revision, **data}
+
+    def changed_messages(self, after: int) -> int:
+        return int(self._db.execute("SELECT count(*) FROM messages WHERE rev > ?", (after,)).fetchone()[0])
+
+    def changes(self, after: int) -> Event | None:
+        """Everything that moved after this revision, in its present state, or None."""
+        rows = {table: self._all(kind, f"SELECT * FROM {table} WHERE rev > ? ORDER BY rev", after)
+                for table, kind in _VIEWS.items()}
+        deleted = [(row["kind"], row["id"]) for row in
+                   self._db.execute("SELECT kind, id FROM deletions WHERE rev > ? ORDER BY n", (after,))]
+        data = self._describe(rows, deleted)
+        return Event("change", data, self.revision) if data else None
+
+    def _all(self, kind: type[_Row], query: str, *values: object) -> list[_Row]:
+        names = [field.name for field in fields(kind)]
+        return [kind(**{name: json.loads(row[name]) if name in _JSON and row[name] is not None else row[name]
+                        for name in names})
+                for row in self._db.execute(query, values)]
+
+    def _one(self, kind: type[_Row], query: str, *values: object) -> _Row | None:
+        return next(iter(self._all(kind, query, *values)), None)
+
+    def setting(self, key: str, default: Any = None) -> Any:
+        row = self._db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return default if row is None else json.loads(row["value"])
+
+    def set_setting(self, key: str, value: Any) -> None:
+        self._db.execute("INSERT INTO settings VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                         (key, json.dumps(value)))
+
+    # ── agents ──
+
+    def agent(self, identifier: str) -> Agent | None:
+        return self._one(Agent, "SELECT * FROM agents WHERE id = ?", identifier)
+
+    def default_agent(self) -> Agent | None:
+        return self._one(Agent, "SELECT * FROM agents ORDER BY position LIMIT 1")
+
+    def add_agent(self, identifier: str, name: str, backend: str) -> None:
+        with self.write() as revision:
+            self._db.execute("INSERT INTO agents (id, rev, position, name, backend) VALUES (?, ?, "
+                             "(SELECT coalesce(max(position), 0) + 1 FROM agents), ?, ?)",
+                             (identifier, revision, name, backend))
+            self._touch("agents", identifier)
+
+    def agents(self) -> list[Agent]:
+        return self._all(Agent, "SELECT * FROM agents ORDER BY position")
+
+    def update_agent(self, identifier: str, values: dict[str, Any]) -> None:
+        """`position` is a place in the list, from 0. The first agent is the default one."""
+        with self.write():
+            place = values.pop("position", None)
+            if values:
+                self._set("agents", identifier, values)
+            if place is not None:
+                order = [agent.id for agent in self.agents() if agent.id != identifier]
+                order.insert(place, identifier)
+                for position, other in enumerate(order, 1):
+                    self._set("agents", other, {"position": position})
+
+    def delete_agent(self, identifier: str) -> None:
+        """Its conversations and its tasks go to the default agent, whose sessions get the exchanges."""
+        with self.write():
+            heir = next(agent for agent in self.agents() if agent.id != identifier)
+            for session in self._all(Session, "SELECT * FROM sessions WHERE agent_id = ?", identifier):
+                self.lose_session(session)
+            for table in ("conversations", "tasks"):
+                for row in self._db.execute(f"SELECT id FROM {table} WHERE agent_id = ?", (identifier,)).fetchall():
+                    self._set(table, row["id"], {"agent_id": heir.id})
+            self._db.execute("DELETE FROM agents WHERE id = ?", (identifier,))
+            self._deleted.append(("agent", identifier))
+
+    # ── conversations ──
+
+    def conversation(self, identifier: str) -> Conversation | None:
+        return self._one(Conversation, "SELECT * FROM conversations WHERE id = ?", identifier)
+
+    def add_conversation(self, identifier: str, agent_id: str, title: str, *, titled: bool = False,
+                         origin: str = "app") -> None:
+        now = time.time()
+        with self.write() as revision:
+            self._db.execute(
+                "INSERT INTO conversations (id, rev, agent_id, title, titled, origin, created_at, active_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (identifier, revision, agent_id, " ".join(title.split())[:TITLE_CHARS], titled, origin, now, now))
+            self._touch("conversations", identifier)
+
+    def delete_conversation(self, identifier: str) -> None:
+        """Its sessions are left to be erased from the CLIs' files. Nothing may be at work in it."""
+        with self.write():
+            for session in self.sessions(identifier):
+                self.lose_session(session)
+            self._db.execute("DELETE FROM conversations WHERE id = ?", (identifier,))
+            self._deleted.append(("conversation", identifier))
+        self.checkpoint()
+
+    def checkpoint(self) -> None:
+        """Empty the journal: until then, it still holds the text of what was deleted."""
+        self._db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+
+    def archive_inactive(self) -> None:
+        days = self.setting("archive_after_days", ARCHIVE_AFTER_DAYS)
+        if days is None:
+            return
+        idle = [row["id"] for row in self._db.execute(
+            "SELECT id FROM conversations WHERE NOT archived AND NOT pinned AND active_at < ?",
+            (time.time() - days * _DAY_S,))]
+        if idle:
+            with self.write():
+                for identifier in idle:
+                    self._db.execute("UPDATE conversations SET archived = 1 WHERE id = ?", (identifier,))
+                    self._touch("conversations", identifier)
+
+    def update_conversations(self, identifiers: list[str], values: dict[str, Any]) -> None:
+        with self.write():
+            for identifier in identifiers:
+                self._set("conversations", identifier, values)
+
+    def mark_read(self, conversation_id: str, position: int) -> None:
+        with self.write():
+            self._db.execute("UPDATE conversations SET read_through = max(read_through, min(?, next_position - 1)) "
+                             "WHERE id = ?", (position, conversation_id))
+            self._touch("conversations", conversation_id)
+
+    def _next_position(self, conversation_id: str) -> int:
+        """The place of a message that arrives, or that moves to the end. The conversation is active again."""
+        self._db.execute("UPDATE conversations SET next_position = next_position + 1, active_at = ?, archived = 0 "
+                         "WHERE id = ?", (time.time(), conversation_id))
+        self._touch("conversations", conversation_id)
+        row = self._db.execute("SELECT next_position FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
+        return int(row[0]) - 1
+
+    # ── messages ──
+
+    def message(self, identifier: str) -> Message | None:
+        return self._one(Message, "SELECT * FROM messages WHERE id = ?", identifier)
+
+    def messages(self, conversation_id: str) -> list[Message]:
+        return self._all(Message, "SELECT * FROM messages WHERE conversation_id = ? ORDER BY position", conversation_id)
+
+    def page(self, conversation_id: str, limit: int, *, before: int | None = None) -> list[Message]:
+        """The last messages, or those before a position."""
+        latest = self._all(Message, "SELECT * FROM messages WHERE conversation_id = ? AND position < ? "
+                                    "ORDER BY position DESC LIMIT ?", conversation_id, before or 2**62, limit)
+        return latest[::-1]
+
+    def page_from(self, conversation_id: str, position: int, limit: int) -> list[Message]:
+        return self._all(Message, "SELECT * FROM messages WHERE conversation_id = ? AND position >= ? "
+                                  "ORDER BY position LIMIT ?", conversation_id, position, limit)
+
+    def delete_message(self, message: Message) -> None:
+        with self.write():
+            self._db.execute("DELETE FROM messages WHERE id = ?", (message.id,))
+            self._deleted.append(("message", message.id))
+            self._touch("conversations", message.conversation_id)
+        self.checkpoint()
+
+    def turn_messages(self, answer_id: str) -> list[Message]:
+        """What the user sent and that this turn answers."""
+        return self._all(Message, "SELECT * FROM messages WHERE turn_id = ? AND role = 'user' ORDER BY position",
+                         answer_id)
+
+    def last_answer(self, conversation_id: str, but: str = "") -> Message | None:
+        return self._one(Message, "SELECT * FROM messages WHERE conversation_id = ? AND role = 'agent' "
+                                  "AND kind = 'chat' AND id != ? ORDER BY position DESC LIMIT 1", conversation_id, but)
+
+    def receive(self, identifier: str, conversation_id: str, text: str, *, shared: str = "", kind: str = "chat",
+                files: list[NewFile] | None = None, complete: list[NewFile] | None = None, key: str = "") -> None:
+        """A message of the user, which waits for its files if some are still to come, then for a turn.
+
+        `shared` comes from elsewhere: it is not the user's words."""
+        with self.write() as revision:
+            self._insert(identifier, revision, conversation_id, "user", kind, "waiting", text, shared)
+            self.add_files(identifier, complete or [])
+            self.add_files(identifier, files or [], key)
+            self.release(conversation_id)
+
+    def release(self, conversation_id: str) -> bool:
+        """Queue the messages whose files are all there, up to the first one that still waits. True if there is one."""
+        released = False
+        with self.write():
+            for message in self._all(Message, "SELECT * FROM messages WHERE conversation_id = ? AND "
+                                              "status = 'waiting' ORDER BY position", conversation_id):
+                if any(file.missing is not None for file in self.files(message.id)):
+                    break
+                self._update(message.id, status="queued")
+                released = True
+        return released
+
+    def _insert(self, identifier: str, revision: int, conversation_id: str, role: str, kind: str, status: str,
+                text: str = "", shared: str = "") -> None:
+        self._db.execute("INSERT INTO messages (id, rev, conversation_id, position, role, kind, status, text, shared, "
+                         "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         (identifier, revision, conversation_id, self._next_position(conversation_id), role, kind,
+                          status, text, shared, time.time()))
+        self._touch("messages", identifier)
+
+    def _update(self, identifier: str, **values: object) -> None:
+        """Change columns of a message that the app sees."""
+        self._set("messages", identifier, values)
+
+    def _set(self, table: str, identifier: str, values: dict[str, Any]) -> None:
+        stored = [json.dumps(value) if name in _JSON and value is not None else value for name, value in values.items()]
+        self._db.execute(f"UPDATE {table} SET {', '.join(f'{name} = ?' for name in values)} WHERE id = ?",
+                         (*stored, identifier))
+        self._touch(table, identifier)
+
+    def say(self, answer: Message, text: str, files: list[NewFile]) -> str:
+        """A message that an agent sends during its work. Its answer stays the last one. Returns the message's id."""
+        identifier = secrets.token_hex(16)
+        with self.write() as revision:
+            self._insert(identifier, revision, answer.conversation_id, "agent", answer.kind, "done", text)
+            self._update(identifier, backend=answer.backend, model=answer.model, finished=revision, turn_id=answer.id,
+                         session_id=self._db.execute("SELECT session_id FROM messages WHERE id = ?",
+                                                     (answer.id,)).fetchone()[0])
+            self.add_files(identifier, files)
+            self._update(answer.id, position=self._next_position(answer.conversation_id))
+        return identifier
+
+    # ── files ──
+
+    def files(self, message_id: str) -> list[File]:
+        return self._all(File, "SELECT * FROM files WHERE message_id = ? ORDER BY n", message_id)
+
+    def path_of(self, file: File) -> Path:
+        return self.folder / "files" / file.id / disk_name(file.name)
+
+    def file(self, identifier: str) -> File | None:
+        return self._one(File, "SELECT * FROM files WHERE id = ?", identifier)
+
+    def files_of(self, conversation_id: str) -> list[File]:
+        return self._all(File, "SELECT f.* FROM files f JOIN messages m ON m.id = f.message_id "
+                               "WHERE m.conversation_id = ? ORDER BY m.position, f.n", conversation_id)
+
+    def add_files(self, message_id: str, files: list[NewFile], key: str = "") -> None:
+        """With a key, their content is still to come."""
+        if not files:
+            return
+        with self.write():
+            start = self._db.execute("SELECT count(*) FROM files WHERE message_id = ?", (message_id,)).fetchone()[0]
+            for n, file in enumerate(files, start):
+                self._db.execute(
+                    "INSERT INTO files (id, message_id, n, kind, name, mime, size, info, missing, upload_key, "
+                    "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (file.id, message_id, n, file.kind, file.name, file.mime, file.size, json.dumps(file.info),
+                     json.dumps(list(range(parts_of(file.size)))) if key else None, key or None, time.time()))
+            self._touch("messages", message_id)
+
+    def update_file(self, file: File, *, missing: list[int] | None, info: dict[str, Any] | None = None) -> None:
+        with self.write():
+            self._db.execute("UPDATE files SET missing = ?, info = ? WHERE id = ?", (
+                None if missing is None else json.dumps(missing), json.dumps(file.info if info is None else info),
+                file.id))
+            if missing is None or info is not None:  # the app counts the parts itself
+                self._touch("messages", file.message_id)
+
+    def find_files(self, text: str, kind: str, before: float | None, limit: int) -> list[dict[str, Any]]:
+        """The files of every conversation, the latest first, with where they are."""
+        name = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        rows = self._db.execute(
+            "SELECT f.id, m.id AS message, m.conversation_id AS conversation, m.role FROM files f "
+            "JOIN messages m ON m.id = f.message_id JOIN conversations c ON c.id = m.conversation_id "
+            "WHERE f.missing IS NULL AND NOT c.locked AND f.name LIKE ? ESCAPE '\\' AND (? = '' OR f.kind = ?) "
+            "AND f.created_at < ? ORDER BY f.created_at DESC LIMIT ?",
+            (name, kind, kind, before or 2**62, limit)).fetchall()
+        return [{**file.view(), "message": row["message"], "conversation": row["conversation"], "role": row["role"]}
+                for row in rows if (file := self.file(row["id"]))]
+
+    def set_transcript(self, file: File, text: str) -> None:
+        """What a voice note says. It is also the text of a message that has no other, to be read and searched."""
+        self.update_file(file, missing=file.missing, info={**file.info, "transcript": text})
+        with self.write():
+            self._db.execute("UPDATE messages SET text = ? WHERE id = ? AND text = ''", (text, file.message_id))
+            self._touch("messages", file.message_id)
+
+    def unfinished_files(self) -> list[File]:
+        return self._all(File, "SELECT * FROM files WHERE missing IS NOT NULL ORDER BY created_at")
+
+    # ── blocks ──
+
+    def blocks(self, message_id: str) -> list[Block]:
+        return self._all(Block, "SELECT * FROM blocks WHERE message_id = ? ORDER BY n", message_id)
+
+    def block(self, identifier: str) -> Block | None:
+        return self._one(Block, "SELECT * FROM blocks WHERE id = ?", identifier)
+
+    def add_block(self, message_id: str, kind: str, data: dict[str, Any]) -> str:
+        identifier = secrets.token_hex(16)
+        with self.write():
+            self._db.execute("INSERT INTO blocks (id, message_id, n, type, data) VALUES (?, ?, "
+                             "(SELECT count(*) FROM blocks WHERE message_id = ?), ?, ?)",
+                             (identifier, message_id, message_id, kind, json.dumps(data)))
+            self._touch("messages", message_id)
+        return identifier
+
+    def answer_block(self, block: Block, state: dict[str, Any], *, open: bool, told: bool) -> None:
+        """`told`: the agent learns it another way than from the list of changes that opens its next prompt."""
+        with self.write():
+            self._db.execute("UPDATE blocks SET state = ?, open = ?, told = ? WHERE id = ?",
+                             (json.dumps(state), open, json.dumps(state if told else block.told), block.id))
+            self._touch("messages", block.message_id)
+
+    def close_blocks(self, message_id: str, kinds: tuple[str, ...]) -> None:
+        """Nobody waits for these answers any more."""
+        for block in self.blocks(message_id):
+            if block.open and block.type in kinds:
+                self.answer_block(block, block.state, open=False, told=True)
+
+    def changed_blocks(self, conversation_id: str) -> list[Block]:
+        """Those that the user changed and that the agent does not know of."""
+        return self._all(Block, "SELECT b.* FROM blocks b JOIN messages m ON m.id = b.message_id "
+                                "WHERE m.conversation_id = ? AND b.state != b.told ORDER BY m.position, b.n",
+                         conversation_id)
+
+    def tell_blocks(self, told: list[Block]) -> None:
+        for block in told:
+            self._db.execute("UPDATE blocks SET told = ? WHERE id = ?", (json.dumps(block.state), block.id))
+
+    # ── live activities ──
+
+    def set_activity(self, message_id: str, device_id: str, token: str) -> None:
+        self._db.execute("INSERT INTO activities VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET token = excluded.token",
+                         (message_id, device_id, token))
+
+    def activities(self, message_id: str) -> list[tuple[str, str]]:
+        """(device, token)."""
+        return [(row["device_id"], row["token"]) for row in
+                self._db.execute("SELECT device_id, token FROM activities WHERE message_id = ?", (message_id,))]
+
+    def end_activity(self, message_id: str) -> None:
+        self._db.execute("DELETE FROM activities WHERE message_id = ?", (message_id,))
+
+    def unread(self) -> int:
+        """Conversations with something new, for the badge of the app."""
+        return int(self._db.execute(
+            "SELECT count(*) FROM conversations c WHERE NOT archived AND EXISTS (SELECT 1 FROM messages m WHERE "
+            "m.conversation_id = c.id AND m.position > c.read_through AND m.role = 'agent' AND m.finished IS NOT NULL)",
+        ).fetchone()[0])
+
+    # ── the queue ──
+
+    def waiting(self) -> list[str]:
+        """The conversations where something waits for a turn, the oldest first."""
+        return [row[0] for row in self._db.execute(
+            "SELECT conversation_id FROM messages WHERE status = 'queued' GROUP BY conversation_id ORDER BY min(n)")]
+
+    def queued(self, conversation_id: str) -> list[Message]:
+        return self._all(Message, "SELECT * FROM messages WHERE conversation_id = ? AND status = 'queued' "
+                                  "ORDER BY position", conversation_id)
+
+    def busy(self, conversation_id: str) -> bool:
+        """An answer is being written, or something waits for one."""
+        return bool(self._db.execute("SELECT 1 FROM messages WHERE conversation_id = ? AND "
+                                     "status IN ('queued', 'running') LIMIT 1", (conversation_id,)).fetchone())
+
+    def take(self, conversation_id: str, answer_id: str, backend: str, model: str | None,
+             alone: Callable[[Message], bool] = lambda message: False) -> Taken | None:
+        """Open a turn for everything that waits, but the messages that need a turn alone. None when nothing waits.
+
+        `answer_id` is for a new answer: a queued one, to run again or to resume, keeps its own."""
+        waiting = _together(self.queued(conversation_id), alone)
+        if not waiting:
+            return None
+        again = next((message for message in waiting if message.role == "agent"), None)
+        messages = [message for message in waiting if message.role == "user"]
+        answer_id = again.id if again else answer_id
+        with self.write() as revision:
+            if again is None:
+                self._insert(answer_id, revision, conversation_id, "agent", "chat", "running")
+            else:
+                self._update(answer_id, status="running", position=self._next_position(conversation_id))
+            self._update(answer_id, backend=backend, model=model, started_at=time.time())
+            earlier = [step for step in self.steps(answer_id) if step.kind != "text"]
+            self._db.execute("DELETE FROM steps WHERE message_id = ?", (answer_id,))
+            for message in messages:
+                self._update(message.id, status="done", finished=revision, turn_id=answer_id)
+        answer = self.message(answer_id)
+        assert answer is not None
+        resumes = again is not None and not any(message.turn_id == answer_id for message in messages)
+        return Taken(answer, again is not None, resumes, earlier)
+
+    def join(self, answer: Message, session_id: int | None, messages: list[Message]) -> list[Message]:
+        """Give waiting messages to a turn at work. Its answer moves after them.
+
+        `session_id` is the session that hears them, once it is known to work."""
+        if messages:
+            with self.write() as revision:
+                for message in messages:
+                    self._update(message.id, status="done", finished=revision, turn_id=answer.id, session_id=session_id)
+                self._update(answer.id, position=self._next_position(answer.conversation_id))
+        return messages
+
+    def put_back(self, messages: list[Message]) -> None:
+        """They could not join after all."""
+        with self.write():
+            for message in messages:
+                self._update(message.id, status="queued", finished=None, turn_id=None, session_id=None)
+
+    def drop_queue(self, conversation_id: str, among: set[str] | None = None) -> None:
+        """After a stop, what waits starts nothing: the agent gets it with the user's next message."""
+        messages = [message for message in self.queued(conversation_id) if among is None or message.id in among]
+        if messages:
+            with self.write() as revision:
+                for message in messages:
+                    self._update(message.id, status="stopped", finished=revision)
+
+    def queue_again(self, answer: Message, backend: str | None) -> None:
+        """Run a failed turn again, maybe with another CLI, which the conversation then keeps."""
+        with self.write():
+            for message in self.turn_messages(answer.id):
+                self._update(message.id, status="queued", finished=None, session_id=None)
+            self._update(answer.id, status="queued", position=self._next_position(answer.conversation_id), text="",
+                         finished=None, session_id=None, given_through=None, started_at=None, ended_at=None, actions=0,
+                         failure=None, error="", notice="", retry_at=None)
+            if backend is not None:
+                self._set("conversations", answer.conversation_id, {"backend": backend, "model": None})
+
+    def plan_retry(self, answer_id: str, at: float) -> None:
+        with self.write():
+            self._update(answer_id, retry_at=at)
+
+    def due_retries(self, now: float) -> list[Message]:
+        return self._all(Message, "SELECT * FROM messages WHERE retry_at <= ? ORDER BY position", now)
+
+    def cancel_retries(self, conversation_id: str) -> None:
+        """The user went on without them."""
+        planned = self._all(Message, "SELECT * FROM messages WHERE conversation_id = ? AND retry_at IS NOT NULL",
+                            conversation_id)
+        if planned:
+            with self.write():
+                for answer in planned:
+                    self._update(answer.id, retry_at=None)
+
+    def queue_resume(self, answer_id: str, conversation_id: str) -> None:
+        """A new turn that goes on with the last one: a queued answer that no message asks for."""
+        with self.write() as revision:
+            self._insert(answer_id, revision, conversation_id, "agent", "chat", "queued")
+
+    # ── answers ──
+
+    def begin(self, answer_id: str, conversation_id: str, kind: str, backend: str, model: str | None) -> Message:
+        """The answer of a turn that no message asks for, such as a task's."""
+        with self.write() as revision:
+            self._insert(answer_id, revision, conversation_id, "agent", kind, "running")
+            self._update(answer_id, backend=backend, model=model, started_at=time.time())
+        answer = self.message(answer_id)
+        assert answer is not None
+        return answer
+
+    def finish(self, answer: Message, status: str, text: str, *, backend: str = "", model: str = "", actions: int = 0,
+               failure: str | None = None, error: str = "", notice: str = "", anchor: str = "") -> None:
+        now = time.time()
+        with self.write() as revision:
+            self._update(answer.id, status=status, text=text, finished=revision, ended_at=now, actions=actions,
+                         backend=backend or answer.backend, model=model or answer.model, failure=failure, error=error,
+                         notice=notice, anchor=anchor or None)
+            self._db.execute("UPDATE steps SET ended_at = ? WHERE message_id = ? AND ended_at IS NULL",
+                             (now, answer.id))
+            self._db.execute("UPDATE conversations SET active_at = ?, archived = 0 WHERE id = ?",
+                             (now, answer.conversation_id))
+            self._touch("conversations", answer.conversation_id)
+
+    def name(self, conversation_id: str, title: str = "") -> None:
+        """Its first answer gave it this title, or none: the beginning of the user's message then stays."""
+        with self.write():
+            self._db.execute("UPDATE conversations SET titled = 1, title = coalesce(nullif(?, ''), title) WHERE id = ?",
+                             (title[:TITLE_CHARS], conversation_id))
+            self._touch("conversations", conversation_id)
+
+    def recover(self) -> None:
+        """At the start: what was at work was cut, and waits for the user's choice."""
+        with self.write() as revision:
+            for answer in self._all(Message, "SELECT * FROM messages WHERE status = 'running'"):
+                last = self._db.execute("SELECT max(coalesce(ended_at, started_at)) FROM steps WHERE message_id = ?",
+                                        (answer.id,)).fetchone()[0]
+                actions = sum(step.kind != "text" for step in self.steps(answer.id))
+                self._update(answer.id, status="interrupted", finished=revision, ended_at=last or answer.started_at,
+                             actions=actions)
+
+    # ── steps ──
+    # They have no revision: the app gets them live, then asks for those of a message when it shows them.
+
+    def add_step(self, message_id: str, n: int, kind: str, label: str, detail: str, *, ok: bool | None = None,
+                 ended: bool = False) -> Step:
+        now = time.time()
+        step = Step(message_id, n, kind, label, detail, ok, now, now if ended else None)
+        self._db.execute("INSERT INTO steps (message_id, n, kind, label, detail, ok, started_at, ended_at) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                         (message_id, n, kind, label, detail, ok, step.started_at, step.ended_at))
+        return step
+
+    def end_step(self, step: Step, ok: bool) -> Step:
+        ended = Step(step.message_id, step.n, step.kind, step.label, step.detail, ok, step.started_at, time.time())
+        self._db.execute("UPDATE steps SET ok = ?, ended_at = ? WHERE message_id = ? AND n = ?",
+                         (ok, ended.ended_at, step.message_id, step.n))
+        return ended
+
+    def steps(self, message_id: str) -> list[Step]:
+        return self._all(Step, "SELECT * FROM steps WHERE message_id = ? ORDER BY n", message_id)
+
+    # ── the CLIs' sessions ──
+
+    def session(self, conversation_id: str, agent_id: str, backend: str) -> Session | None:
+        return self._one(Session, "SELECT * FROM sessions WHERE conversation_id = ? AND agent_id = ? AND backend = ?",
+                         conversation_id, agent_id, backend)
+
+    def open_session(self, conversation_id: str, agent_id: str, backend: str, cli_id: str) -> None:
+        """The CLI's own id for the conversation. Another one than before replaces it."""
+        known = self.session(conversation_id, agent_id, backend)
+        if known is not None and known.cli_id == cli_id:
+            return
+        with self.write():
+            if known is None:
+                self._db.execute("INSERT INTO sessions (conversation_id, agent_id, backend, cli_id) "
+                                 "VALUES (?, ?, ?, ?)", (conversation_id, agent_id, backend, cli_id))
+            else:
+                if not known.fork:  # otherwise the former one is still that of another conversation
+                    self.expire(backend, known.cli_id, agent_id)
+                self._db.execute("UPDATE sessions SET cli_id = ?, context = '{}' WHERE id = ?", (cli_id, known.id))
+
+    def lose_session(self, session: Session) -> None:
+        """The next one is given everything again."""
+        with self.write():
+            if not session.fork:
+                self.expire(session.backend, session.cli_id, session.agent_id)
+            self._db.execute("DELETE FROM sessions WHERE id = ?", (session.id,))
+
+    def expire(self, backend: str, cli_id: str, agent_id: str) -> None:
+        """This session is of no more use: it has to be erased from the CLI's own files."""
+        self.expire_in(backend, cli_id, self.folder / "agents" / agent_id)
+
+    def expire_in(self, backend: str, cli_id: str, folder: Path) -> None:
+        """`folder` is where it was started."""
+        with self.write():
+            self._db.execute("INSERT OR IGNORE INTO expired_sessions VALUES (?, ?, ?)", (backend, cli_id, str(folder)))
+
+    def given(self, answer_id: str, session_id: int, revision: int, seen: dict[str, str]) -> None:
+        """The CLI works on its prompt: its session now knows everything finished up to this revision."""
+        with self.write():
+            self._db.execute("UPDATE sessions SET given_through = ?, seen = ? WHERE id = ?",
+                             (revision, json.dumps(seen), session_id))
+            self._db.execute("UPDATE messages SET session_id = ?, given_through = ? WHERE id = ?",
+                             (session_id, revision, answer_id))
+            self._db.execute("UPDATE messages SET session_id = ? WHERE turn_id = ?", (session_id, answer_id))
+
+    def sessions(self, conversation_id: str) -> list[Session]:
+        return self._all(Session, "SELECT * FROM sessions WHERE conversation_id = ?", conversation_id)
+
+    def knows_any(self, session: Session, messages: list[Message]) -> bool:
+        """This session was told one of these messages, or said it."""
+        return any(message.session_id == session.id or
+                   (message.finished is not None and message.finished <= session.given_through) for message in messages)
+
+    def replace_session(self, session: Session, cli_id: str, kept: list[Message], given_through: int) -> None:
+        """A shorter copy of a session, once it is ready: it knows `kept`, and what else it was given up to there."""
+        with self.write():
+            self._db.execute("INSERT INTO sessions (conversation_id, agent_id, backend, cli_id, given_through) "
+                             "VALUES (?, ?, ?, ?, ?)",
+                             (session.conversation_id, session.agent_id, session.backend, cli_id, given_through))
+            made = self.session(session.conversation_id, session.agent_id, session.backend)
+            assert made is not None
+            self._db.executemany("UPDATE messages SET session_id = ? WHERE id = ?",
+                                 [(made.id, message.id) for message in kept])
+
+    def drop_session(self, session: Session) -> None:
+        """Without leaving it to be erased yet."""
+        with self.write():
+            self._db.execute("DELETE FROM sessions WHERE id = ?", (session.id,))
+
+    def delete_messages(self, conversation_id: str, messages: list[Message]) -> None:
+        with self.write():
+            for message in messages:
+                self._db.execute("DELETE FROM messages WHERE id = ?", (message.id,))
+                self._deleted.append(("message", message.id))
+            # The cut sessions forgot what the user did with the blocks that are left: they are told again.
+            self._db.execute("UPDATE blocks SET told = '{}' WHERE message_id IN "
+                             "(SELECT id FROM messages WHERE conversation_id = ?)", (conversation_id,))
+            self._touch("conversations", conversation_id)
+
+    def copy_answer(self, answer: Message, conversation_id: str, origin: Conversation, seed: str,
+                    files: list[NewFile]) -> str:
+        """A new conversation that starts from this answer, like `origin`. Returns the id of its first message."""
+        identifier = secrets.token_hex(16)
+        with self.write() as revision:
+            self.add_conversation(conversation_id, origin.agent_id, origin.title)
+            self._set("conversations", conversation_id, {
+                "parent": answer.id, "seed": seed, "backend": origin.backend, "model": origin.model,
+                "effort": origin.effort, "locked": origin.locked})
+            self._insert(identifier, revision, conversation_id, "agent", "copy", "done", answer.text)
+            self._update(identifier, backend=answer.backend, model=answer.model, finished=revision,
+                         started_at=answer.started_at, ended_at=answer.ended_at)
+            self.add_files(identifier, files)
+            self._db.execute("UPDATE conversations SET read_through = 1 WHERE id = ?", (conversation_id,))
+        return identifier
+
+    def branch_session(self, conversation_id: str, agent_id: str, backend: str, cli_id: str, message_id: str,
+                       fork: bool) -> None:
+        """The new conversation's session. `fork`: it is still the other one's, to copy at the first turn."""
+        with self.write() as revision:
+            self._db.execute("INSERT INTO sessions (conversation_id, agent_id, backend, cli_id, given_through, "
+                             "context) VALUES (?, ?, ?, ?, ?, ?)",
+                             (conversation_id, agent_id, backend, cli_id, revision,
+                              json.dumps({"fork": True} if fork else {})))
+            session = self.session(conversation_id, agent_id, backend)
+            assert session is not None
+            self._db.execute("UPDATE messages SET session_id = ? WHERE id = ?", (session.id, message_id))
+
+    def expired(self) -> list[tuple[str, str, str]]:
+        """(backend, session, the folder it was started in)."""
+        return [tuple(row) for row in self._db.execute("SELECT backend, cli_id, folder FROM expired_sessions")]
+
+    def erased(self, backend: str, cli_id: str) -> None:
+        self._db.execute("DELETE FROM expired_sessions WHERE backend = ? AND cli_id = ?", (backend, cli_id))
+
+    def update_session(self, session_id: int, seen: dict[str, str], context: dict[str, Any]) -> None:
+        with self.write():
+            self._db.execute("UPDATE sessions SET seen = ?, context = ? WHERE id = ?",
+                             (json.dumps(seen), json.dumps(context), session_id))
+
+    def missed(self, answer: Message, session: Session | None) -> list[Message]:
+        """What was finished in the conversation and that this session was not given, apart from the present turn.
+
+        By revision, not by position: a task may end long after the messages that follow it."""
+        return self._all(
+            Message, "SELECT * FROM messages WHERE conversation_id = ? AND finished > ? AND session_id IS NOT ? "
+                     "AND turn_id IS NOT ? AND id != ? ORDER BY position",
+            answer.conversation_id, session.given_through if session else 0, session.id if session else -1,
+            answer.id, answer.id)
+
+    # ── tasks ──
+
+    def task(self, identifier: str) -> Task | None:
+        return self._one(Task, "SELECT * FROM tasks WHERE id = ?", identifier)
+
+    def tasks(self) -> list[Task]:
+        return self._all(Task, "SELECT * FROM tasks ORDER BY name")
+
+    def add_task(self, identifier: str, name: str, schedule: str, next_run: float, *, prompt: str = "",
+                 command: str = "", agent_id: str | None = None, conversation_id: str | None = None,
+                 ring: bool | None = None, builtin: bool = False) -> None:
+        with self.write() as revision:
+            self._db.execute(
+                "INSERT INTO tasks (id, rev, agent_id, conversation_id, name, schedule, prompt, command, next_run, "
+                "ring, builtin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (identifier, revision, agent_id, conversation_id, name, schedule, prompt, command, next_run, ring,
+                 builtin))
+            self._touch("tasks", identifier)
+
+    def update_task(self, identifier: str, values: dict[str, Any]) -> None:
+        with self.write():
+            self._set("tasks", identifier, values)
+
+    def delete_task(self, identifier: str) -> None:
+        with self.write():
+            self._db.execute("DELETE FROM tasks WHERE id = ?", (identifier,))
+            self._deleted.append(("task", identifier))
+
+    # ── the memory review ──
+
+    def quiet_conversations(self, before: float) -> list[tuple[str, dict[str, Any]]]:
+        """Those without anything new since then, with the progress of their review.
+
+        Not the locked ones: what they say must not show up in the memory."""
+        return [(row["id"], json.loads(row["review"])) for row in self._db.execute(
+            "SELECT c.id, c.review FROM conversations c JOIN agents a ON a.id = c.agent_id WHERE c.active_at < ? "
+            "AND NOT c.locked AND a.memory AND c.origin = 'app' ORDER BY c.active_at", (before,))]
+
+    def typed(self, conversation_id: str, after: int) -> dict[int, str]:
+        """The user's own words after a position: no voice note, nothing shared, no answer to a block."""
+        return {row["position"]: row["text"] for row in self._db.execute(
+            "SELECT position, text FROM messages m WHERE conversation_id = ? AND position > ? AND role = 'user' "
+            "AND kind = 'chat' AND shared = '' AND text != '' AND NOT EXISTS "
+            "(SELECT 1 FROM files WHERE message_id = m.id AND kind = 'voice') ORDER BY position",
+            (conversation_id, after))}
+
+    def set_review(self, conversation_id: str, progress: dict[str, Any]) -> None:
+        self._db.execute("UPDATE conversations SET review = ? WHERE id = ?", (json.dumps(progress), conversation_id))
+
+    # ── devices ──
+
+    def device(self, identifier: str) -> Device | None:
+        return self._one(Device, "SELECT * FROM devices WHERE id = ?", identifier)
+
+    def devices(self) -> list[Device]:
+        return self._all(Device, "SELECT * FROM devices ORDER BY created_at")
+
+    def add_device(self, identifier: str, name: str, public_key: bytes) -> None:
+        now = time.time()
+        with self.write() as revision:
+            self._db.execute("INSERT INTO devices (id, rev, name, public_key, created_at, seen_at) "
+                             "VALUES (?, ?, ?, ?, ?, ?)", (identifier, revision, name, public_key, now, now))
+            self._touch("devices", identifier)
+
+    def update_device(self, identifier: str, values: dict[str, Any]) -> None:
+        with self.write():
+            self._set("devices", identifier, values)
+
+    def signed(self, identifier: str, at: int) -> None:
+        """A signature was accepted: an older one never will be. Of no interest to the app."""
+        self._db.execute("UPDATE devices SET signed_at = ?, seen_at = ? WHERE id = ?", (at, time.time(), identifier))
+
+    def delete_device(self, identifier: str) -> None:
+        with self.write():
+            self._db.execute("DELETE FROM devices WHERE id = ?", (identifier,))
+            self._deleted.append(("device", identifier))
+
+    # ── from one store to another ──
+
+    def export(self, conversation_id: str) -> dict[str, list[dict[str, Any]]]:
+        """The rows of a conversation, but its sessions."""
+        messages = "SELECT id FROM messages WHERE conversation_id = ?"
+        queries = {"conversations": "id = ?", "messages": "conversation_id = ?", "steps": f"message_id IN ({messages})",
+                   "blocks": f"message_id IN ({messages})", "files": f"message_id IN ({messages})"}
+        return {table: [dict(row) for row in
+                        self._db.execute(f"SELECT * FROM {table} WHERE {where}", (conversation_id,))]
+                for table, where in queries.items()}
+
+    def restore(self, rows: dict[str, list[dict[str, Any]]], agent_id: str) -> None:
+        """Rows of another store, as if everything had just been said: no session knows any of it."""
+        with self.write() as revision:
+            for table, found in rows.items():
+                for row in found:
+                    row = {**row, **({"rev": revision} if "rev" in row else {})}
+                    if table == "conversations":
+                        del row["n"]
+                        row["agent_id"] = agent_id
+                    elif table == "messages":
+                        del row["n"]
+                        row |= {"session_id": None, "given_through": None, "turn_id": None, "anchor": None,
+                                "finished": revision if row["finished"] is not None else None}
+                    self._db.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                                     tuple(row.values()))
+                    if table in _VIEWS:
+                        self._touch(table, row["id"])
+            for row in rows["messages"]:
+                self._db.execute("UPDATE messages SET turn_id = ? WHERE id = ?", (row["turn_id"], row["id"]))
+
+    # ── search ──
+
+    def search(self, text: str, limit: int = 20, *, without: str = "", agent: str = "",
+               before: int | None = None) -> list[Found]:
+        """Titles first, then messages, the latest first. Each word is a prefix.
+
+        `before` is the number of the last message found, to go on after it. `without` leaves a conversation out."""
+        # Composed characters, because \w does not match an accent that stands alone.
+        words = re.findall(r"\w+", unicodedata.normalize("NFC", text))
+        if not words or self._path is None:
+            return []
+        query = " ".join(f'"{word}"*' for word in words)
+        among = "AND c.id != ? AND (? = '' OR c.agent_id = ?)"
+        database = db.connect_to_read(self._path)
+        try:
+            titles = [] if before is not None else database.execute(
+                "SELECT c.id, c.title, c.active_at, c.locked FROM titles_fts JOIN conversations c "
+                f"ON c.n = titles_fts.rowid WHERE titles_fts MATCH ? {among} ORDER BY c.active_at DESC LIMIT ?",
+                (query, without, agent, agent, limit)).fetchall()
+            messages = database.execute(
+                "SELECT m.n, m.id, m.created_at, m.conversation_id, c.title, c.locked, "
+                "snippet(messages_fts, 0, '', '', '…', 24) AS extract FROM messages_fts "
+                "JOIN messages m ON m.n = messages_fts.rowid JOIN conversations c ON c.id = m.conversation_id "
+                f"WHERE messages_fts MATCH ? {among} AND messages_fts.rowid < ? "
+                "ORDER BY messages_fts.rowid DESC LIMIT ?",
+                (query, without, agent, agent, before or 2**62, limit - len(titles))).fetchall()
+            return [*(Found(row["id"], row["title"], row["active_at"], bool(row["locked"])) for row in titles),
+                    *(Found(row["conversation_id"], row["title"], row["created_at"], bool(row["locked"]), row["id"],
+                            row["n"], "" if row["locked"] else row["extract"]) for row in messages)]
+        finally:
+            database.close()
+
+
+def _together(waiting: list[Message], alone: Callable[[Message], bool]) -> list[Message]:
+    """The first messages that can share a turn: up to one that needs its own, or this one."""
+    if waiting and alone(waiting[0]):
+        return waiting[:1]
+    end = next((index for index, message in enumerate(waiting) if alone(message)), len(waiting))
+    return waiting[:end]
+
+
+def announced(file: File) -> NewFile:
+    """The same file, for another message."""
+    kind: Any = file.kind
+    return NewFile(file.id, file.name, file.size, kind, file.mime, file.info)
