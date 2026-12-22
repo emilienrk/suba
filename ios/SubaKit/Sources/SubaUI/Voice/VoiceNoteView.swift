@@ -32,7 +32,9 @@ public struct VoiceNoteView: View {
     private let playback: Playback?
     @Binding private var isUnfolded: Bool
     private let perform: (Action) -> Void
+    @ScaledMetric(relativeTo: .subheadline) private var fade: CGFloat = 28
     @State private var isCut = false
+    @State private var waveformWidth: CGFloat = 1
 
     /// `isUnfolded` is kept by the list: a cell forgets.
     public init(_ info: File.Info, playback: Playback?, isUnfolded: Binding<Bool>, perform: @escaping (Action) -> Void) {
@@ -99,8 +101,6 @@ public struct VoiceNoteView: View {
             .onTapGesture { place in perform(playback == nil ? .toggle : .seek(place.x / waveformWidth)) }
     }
 
-    @State private var waveformWidth: CGFloat = 1
-
     @ViewBuilder private var time: some View {
         if let playback {
             Button { perform(.changeSpeed) } label: {
@@ -127,7 +127,7 @@ public struct VoiceNoteView: View {
         Text(transcript)
             .font(.subheadline)
             .lineHeight(.multiple(factor: 1.35))
-            .lineLimit(isUnfolded ? nil : 3)
+            .lineLimit(isUnfolded ? nil : typeSize.isAccessibilitySize ? 6 : 3)
             .frame(maxWidth: .infinity, alignment: .leading)
             .onPreferenceChange(Text.LayoutKey.self) { layouts in
                 isCut = layouts.contains { layout in layout.layout.isTruncated }
@@ -138,7 +138,7 @@ public struct VoiceNoteView: View {
                     Text("Tout lire", bundle: .module)
                         .font(.subheadline.weight(.semibold))
                         .lineHeight(.multiple(factor: 1.35))
-                        .padding(.leading, 28)
+                        .padding(.leading, fade)
                         .background(LinearGradient(
                             stops: [.init(color: Palette.accent.opacity(0), location: 0), .init(color: Palette.accent, location: 0.25)],
                             startPoint: .leading, endPoint: .trailing))
