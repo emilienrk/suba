@@ -128,6 +128,15 @@ import Testing
         }
     }
 
+    @Test func whatCannotBeReadIsNotErased() async throws {
+        try await with { recordings in
+            let recording = try recordings.begin(in: "chat")
+            try Data(repeating: 7, count: 5_000).write(to: recordings.nextPart(of: recording))
+            await #expect(throws: (any Error).self) { try await recordings.note(of: recording) }
+            #expect(recordings.waiting().count == 1)
+        }
+    }
+
     @Test func theMicrophoneIsNeverTaken() {
         #expect(AudioUse.playback.gives(wayTo: .recording) && AudioUse.playback.gives(wayTo: .playback))
         #expect(!AudioUse.recording.gives(wayTo: .playback) && !AudioUse.dictation.gives(wayTo: .recording))

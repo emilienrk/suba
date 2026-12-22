@@ -84,9 +84,10 @@ final class VoiceInput {
         }
     }
 
-    /// The conversation leaves the screen. What is being recorded stays: `VoiceRecorder.waiting` gives it back.
+    /// The conversation leaves the screen. What was dictated stays in the field, and what was recorded on the disk:
+    /// `VoiceRecorder.waiting` gives it back.
     func close() async {
-        if isDictating { voice.dictation.cancel() }
+        if isDictating { _ = await voice.dictation.stop() }
         if gesture.isRecording {
             if isIncognito { voice.recorder.cancel() } else { _ = try? await voice.recorder.finish() }
         }

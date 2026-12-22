@@ -73,15 +73,16 @@ public struct Recordings: Sendable {
         .sorted { $0.startedAt < $1.startedAt }
     }
 
-    /// Null when nothing was said: it is then forgotten. Otherwise it stays here until `discard`.
+    /// Null when nothing was said: it is then forgotten. Otherwise it stays here until `discard`, even if this throws.
     @concurrent public func note(of recording: Recording) async throws -> VoiceNote? {
         let url = place(of: recording).appending(path: "note.aac"), files = FileManager.default
         if !files.fileExists(atPath: url.path(percentEncoded: false)) { try join(parts(of: recording), into: url) }
-        guard let sound = try? Sound(url), sound.seconds >= Self.shortest else {
+        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        // Nothing but a file that is really empty is erased without a look inside.
+        guard size > 0, case let sound = try Sound(url), sound.seconds >= Self.shortest else {
             discard(recording)
             return nil
         }
-        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         let name = "Vocal \(recording.startedAt.formatted(Self.day)).aac"
         return VoiceNote(conversation: recording.conversation, url: url, file: NewFile(
             id: recording.id, name: name, size: size, kind: .voice, mime: Self.mime,

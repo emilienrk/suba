@@ -138,9 +138,13 @@ final class VoicePlayer {
     private func hear(_ event: AudioDesk.Event) {
         switch event {
         case .taken:
-            guard state == .playing else { return }
-            pause()
-            resumesLater = true
+            switch state {
+            case .loading: stop()  // or it would speak over the microphone
+            case .playing:
+                pause()
+                resumesLater = true
+            case .paused: break
+            }
         case .returned:
             if resumesLater { Task { await resume() } }
         case .headphonesLeft: pause()
