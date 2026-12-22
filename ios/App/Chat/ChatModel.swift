@@ -1,0 +1,317 @@
+import Observation
+import OSLog
+import SubaCore
+import SwiftUI
+
+/// What a conversation shows: its messages in the database, what waits in the outbox, and what is being written.
+@MainActor @Observable
+final class ChatModel {
+    enum Change {
+        /// The user wrote: the list goes to the bottom, wherever it was.
+        case sent
+        /// These rows have another content. Others may have come, gone or moved.
+        case rows(Set<RowID>)
+        case older
+        case text
+        /// Shows this message, which is loaded by now.
+        case reveal(String)
+    }
+
+    static let signposter = OSSignposter(subsystem: "suba", category: "chat")
+
+    let id: String
+    let client: Client
+    /// Null until something is written in it.
+    private(set) var conversation: Conversation?
+    /// Who will answer the first message.
+    let choice: Conversation.Choice
+    /// Newest first, as the table wants them.
+    @ObservationIgnored private(set) var rows: [MessageRow] = []
+    @ObservationIgnored var onChange: ((Change) -> Void)?
+    /// The answer that works, for the line above the field.
+    private(set) var working: MessageRow?
+    private(set) var isEmpty = true
+    let draft: Draft
+
+    /// First what can be on screen, and the rest right after: the conversation opens at once.
+    private static let firstPage = 20, nextPages = 40
+
+    @ObservationIgnored private var byID: [String: MessageRow] = [:]
+    @ObservationIgnored private var contents: [String: MessageRow.Content] = [:]
+    @ObservationIgnored private var headers: [MessageThread.Header] = []
+    /// The position of the first message that is loaded.
+    @ObservationIgnored private var beginning = Int.max
+    @ObservationIgnored private var isLoading = false
+    /// There is nothing before it, on the server either.
+    @ObservationIgnored private var isWhole = false
+    @ObservationIgnored private var justSent: String?
+    @ObservationIgnored private var followers: [Task<Void, Never>] = []
+    @ObservationIgnored private var isVisible = false
+    /// From here to the first frame with messages, which the list ends.
+    @ObservationIgnored var opening: OSSignpostIntervalState?
+
+    init(id: String, agent: String?, client: Client) {
+        opening = Self.signposter.beginInterval("Open")
+        self.id = id
+        self.client = client
+        choice = Conversation.Choice(agent: agent ?? client.agents.first?.id ?? "")
+        draft = Draft(id, client.store)
+        guard let thread = try? client.store.thread(id) else { return }
+        let page = thread.messages.suffix(Self.firstPage)
+        let found = Self.load(page.map(\.id), client.store)
+        show(thread, found)
+    }
+
+    // MARK: Following
+
+    /// From the moment it is on screen, until `close`.
+    func open() {
+        guard followers.isEmpty else { return }
+        followers = [
+            Task { [weak self, id, store = client.store] in
+                do {
+                    for try await thread in store.following(id) {
+                        guard let self else { return }
+                        await self.follow(thread)
+                    }
+                } catch {}
+            },
+            Task { [weak self, live = client.live] in
+                for await works in Observations({ live.works }) {
+                    guard let self else { return }
+                    self.show(works)
+                }
+            },
+            Task { [client, id] in try? await client.sync.fill(id) },
+        ]
+    }
+
+    func close() {
+        for follower in followers { follower.cancel() }
+        followers = []
+        onChange = nil
+        draft.save()
+    }
+
+    private typealias Loaded = [(message: Message, blocks: [MarkdownBlock])]
+
+    private nonisolated static func load(_ ids: [String], _ store: Store) -> Loaded {
+        ((try? store.messages(ids)) ?? []).map { message in
+            (message, message.role == .agent && !message.isUnderWay ? MarkdownParser.blocks(message.text) : [])
+        }
+    }
+
+    @concurrent private static func loadAside(_ ids: [String], _ store: Store) async -> Loaded { load(ids, store) }
+
+    private func follow(_ thread: MessageThread) async {
+        let known = Dictionary(uniqueKeysWithValues: headers.map { ($0.id, $0.rev) })
+        if let last = thread.messages.last, last.position < beginning {  // the first ones, or another run
+            beginning = thread.messages.suffix(Self.firstPage).first?.position ?? .max
+        }
+        let start = beginning
+        let changed = thread.messages.filter { $0.position >= start && (known[$0.id] != $0.rev || byID[$0.id] == nil) }
+        show(thread, await Self.loadAside(changed.map(\.id), client.store))
+    }
+
+    /// Puts the rows in line with the database. `loaded` are the messages that changed, or that are new.
+    private func show(_ thread: MessageThread, _ loaded: Loaded) {
+        conversation = thread.conversation
+        headers = thread.messages
+        if beginning == .max, let first = loaded.first { beginning = first.message.position }
+        let fresh = Dictionary(uniqueKeysWithValues: loaded.map { ($0.message.id, $0) })
+        var changed: Set<RowID> = [], next: [MessageRow] = []
+
+        func row(_ content: MessageRow.Content, _ blocks: @autoclosure () -> [MarkdownBlock]) -> MessageRow {
+            let id = content.message.id
+            guard let row = byID[id] else {
+                contents[id] = content
+                let row = MessageRow(content, blocks: blocks())
+                byID[id] = row
+                if let work = client.live.works[id] { follow(work, row) }
+                return row
+            }
+            guard contents[id] != content else { return row }
+            contents[id] = content
+            row.update(content, blocks: blocks())
+            changed.formUnion(row.ids)
+            return row
+        }
+
+        for header in headers where header.position >= beginning {
+            guard let message = fresh[header.id]?.message ?? contents[header.id]?.message else { continue }
+            let answers = thread.answers.filter { answer in message.blocks.contains { $0.id == answer.key } }
+            next.append(row(.init(message: message, answers: answers), fresh[header.id]?.blocks ?? byID[header.id]?.answer?.blocks.map(\.content) ?? []))
+        }
+        for pending in thread.pending {
+            next.append(row(.init(message: Message(pending), delivery: pending.error.map(MessageRow.Delivery.refused) ?? .leaving), []))
+        }
+
+        let ids = Set(next.map(\.id))
+        for id in byID.keys where !ids.contains(id) { (byID[id], contents[id]) = (nil, nil) }
+        rows = next.reversed()
+        (isEmpty, working) = (rows.isEmpty, rows.first { $0.message.status == .running })
+        if let justSent, byID[justSent] != nil {
+            self.justSent = nil
+            onChange?(.sent)
+        }
+        onChange?(.rows(changed))
+        markRead()
+    }
+
+    private func show(_ works: [String: Live.Work]) {
+        for row in rows.prefix(40) where row.message.isUnderWay {
+            guard let work = works[row.id] else { continue }
+            let before = row.actionCount
+            follow(work, row)
+            if row.actionCount != before { onChange?(.rows([RowID(message: row.id, part: .work)])) }
+            onChange?(.text)
+        }
+    }
+
+    private func follow(_ work: Live.Work, _ row: MessageRow) {
+        if row.steps != work.steps { row.steps = work.steps }
+        // While the agent does something else, what it said stays, until it says more.
+        if !work.text.isEmpty { row.answer?.follow(work.text) }
+    }
+
+    // MARK: Older messages
+
+    /// Does nothing when the beginning of the conversation is already there.
+    func loadOlder() {
+        guard !isLoading, !isWhole else { return }
+        Task { _ = await loadPage() }
+    }
+
+    /// A result of a search: goes up to it, whatever it takes.
+    func reveal(_ message: String) async {
+        while byID[message] == nil {
+            if isLoading {  // the list asked for a page too
+                guard (try? await Task.sleep(for: .milliseconds(20))) != nil else { return }
+            } else if !(await loadPage()) {
+                return
+            }
+        }
+        onChange?(.reveal(message))
+    }
+
+    /// False when nothing came: this is the beginning, or there is no network.
+    private func loadPage() async -> Bool {
+        isLoading = true
+        defer { isLoading = false }
+        var page = headers.filter { $0.position < beginning }.suffix(Self.nextPages)
+        if page.isEmpty {
+            guard let hasMore = try? await client.sync.loadOlder(id) else { return false }  // at the next scroll
+            isWhole = !hasMore
+            guard hasMore, let thread = try? client.store.thread(id) else { return false }
+            page = thread.messages.filter { $0.position < beginning }.suffix(Self.nextPages)
+        }
+        guard let first = page.first else { return false }
+        let loaded = await Self.loadAside(page.map(\.id), client.store)
+        guard first.position < beginning else { return false }
+        beginning = first.position
+        for (message, blocks) in loaded.reversed() where byID[message.id] == nil {
+            let content = MessageRow.Content(message: message), row = MessageRow(content, blocks: blocks)
+            (byID[message.id], contents[message.id]) = (row, content)
+            rows.append(row)
+        }
+        onChange?(.older)
+        return true
+    }
+
+    // MARK: What the user does
+
+    /// False when it could not even be written on the iPhone.
+    func send(_ text: String) -> Bool {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return false }
+        var message = OutgoingMessage(text: text)
+        if conversation == nil {
+            (message.agent, message.backend, message.model, message.effort) = (choice.agent, choice.backend, choice.model, choice.effort)
+        }
+        justSent = message.id
+        do {
+            try client.send(message, to: id)
+            return true
+        } catch {
+            justSent = nil
+            return false
+        }
+    }
+
+    /// Asks for what the agent did, the first time.
+    func toggleWork(_ row: MessageRow) {
+        row.isExpanded.toggle()
+        guard row.isExpanded, !row.message.isUnderWay else { return }
+        Task {
+            if let steps = try? await client.api.steps(row.id) { row.steps = steps }
+        }
+    }
+
+    /// Everything that the agent wrote is on screen: what comes under it can show.
+    func answerShown(_ row: MessageRow) {
+        onChange?(.rows([]))
+    }
+
+    /// The conversation is on the screen, or not any more.
+    func setVisible(_ isVisible: Bool) {
+        self.isVisible = isVisible
+        markRead()
+    }
+
+    /// Up to the answer being written: it is not read before it is over.
+    private func markRead() {
+        guard isVisible else { return }
+        let end = rows.last { $0.message.isUnderWay }?.message.position ?? .max
+        guard let last = headers.last(where: { $0.position < end }), last.position > conversation?.readThrough ?? 0 else { return }
+        client.markRead(id, through: last.position)
+    }
+
+    func row(_ id: String) -> MessageRow? { byID[id] }
+
+    /// The answer whose text is coming on screen.
+    var writing: MessageRow? { rows.prefix(40).first(where: \.isWriting) }
+
+    /// Who answers here: the agent of the conversation, or the one that was chosen for it.
+    var agent: Agent? { client.agent(conversation?.agent ?? choice.agent) }
+}
+
+extension Message {
+    /// A message that waits in the outbox, as it will look once it is received.
+    init(_ pending: MessageThread.Pending) {
+        self.init(id: pending.message.id, position: .max, role: .user, status: .waiting, text: pending.message.text)
+        createdAt = pending.createdAt
+        shared = pending.message.shared
+    }
+}
+
+/// What is being written in the field. It survives the app.
+@MainActor @Observable
+final class Draft {
+    var text: String { didSet { saveSoon() } }
+
+    @ObservationIgnored private let conversation: String
+    @ObservationIgnored private let store: Store
+    @ObservationIgnored private var saved: String
+    @ObservationIgnored private var saving: Task<Void, Never>?
+
+    init(_ conversation: String, _ store: Store) {
+        self.conversation = conversation
+        self.store = store
+        saved = (try? store.draft(conversation)) ?? ""
+        text = saved
+    }
+
+    private func saveSoon() {
+        saving?.cancel()
+        saving = Task {
+            guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+            save()
+        }
+    }
+
+    func save() {
+        saving?.cancel()
+        guard text != saved, (try? store.keep(draft: text, of: conversation)) != nil else { return }
+        saved = text
+    }
+}

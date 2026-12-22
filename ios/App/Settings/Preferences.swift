@@ -1,0 +1,29 @@
+import SwiftUI
+
+/// The choices that stay on this iPhone. A view reads one with `@AppStorage(Preferences.…)`.
+enum Preferences {
+    static let theme = "theme"
+    static let haptics = "haptics"
+
+    enum Theme: String, CaseIterable {
+        case system, light, dark
+
+        var name: LocalizedStringKey {
+            switch self {
+            case .system: "iPhone"
+            case .light: "Clair"
+            case .dark: "Sombre"
+            }
+        }
+
+        var style: UIUserInterfaceStyle {
+            switch self {
+            case .system: .unspecified
+            case .light: .light
+            case .dark: .dark
+            }
+        }
+    }
+
+    static var hasHaptics: Bool { UserDefaults.standard.object(forKey: haptics) as? Bool ?? true }
+}

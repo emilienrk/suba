@@ -40,6 +40,13 @@ public final class Client {
                       background: Courier.configuration)
     }
 
+    /// Without a server, for the trials: `resume` must not be called.
+    package convenience init(trial store: Store) throws {
+        let nowhere = Pairing(url: URL(string: "http://127.0.0.1:9")!, headers: [:], device: "")
+        try self.init(api: API(Credentials(pairing: nowhere, key: DeviceKey()), shelf: .none), store: store, folder: nil, shared: nil,
+                      background: .ephemeral)
+    }
+
     init(api: API, store: Store, folder: URL?, shared: SharedFolder?, background: URLSessionConfiguration,
          silence: TimeInterval = Sync.silence) throws {
         self.api = api

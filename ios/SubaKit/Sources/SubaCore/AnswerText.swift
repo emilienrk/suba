@@ -49,6 +49,17 @@ public final class AnswerText {
     /// There is text that the screen does not show yet.
     public var isBehind: Bool { isWriting && (!pace.isIdle || isOver) }
 
+    /// `text` is the whole answer as it is known now. What it adds comes little by little. When the agent started again on
+    /// something else, the new text takes the place of the old one.
+    public func follow(_ text: String) {
+        if !text.utf8.starts(with: source.utf8) {
+            (source, pending, live, settled, pace, fading) = ("", "", LiveMarkdown(), 0, Pace(), 0)
+            blocks.removeAll()
+        }
+        let added = String(decoding: text.utf8.dropFirst(source.utf8.count), as: UTF8.self)
+        if !added.isEmpty { receive(added) }
+    }
+
     public func receive(_ text: String) {
         source += text
         pending = Substring(String(pending) + text)

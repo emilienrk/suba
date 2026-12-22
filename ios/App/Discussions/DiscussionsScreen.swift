@@ -1,0 +1,147 @@
+import SubaCore
+import SubaUI
+import SwiftUI
+
+struct DiscussionsScreen: View {
+    @Environment(Client.self) private var client
+    @Environment(Router.self) private var router
+    @State private var filter = ConversationFilter.all
+    @State private var rows: [ConversationRow]?
+    @State private var query = ""
+    @State private var isChoosing = false
+
+    var body: some View {
+        @Bindable var router = router
+        NavigationStack(path: $router.discussions) {
+            Group {
+                if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    list
+                } else {
+                    SearchResults(query: query)
+                }
+            }
+            .background(Palette.background)
+            .offlineBanner(client)
+            .navigationTitle("Discussions")
+            .toolbarTitleDisplayMode(.inlineLarge)
+            // A3 and A8: the selection, and the incognito button, go here.
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Nouvelle discussion", systemImage: "square.and.pencil", action: start).disabled(client.agents.isEmpty)
+                }
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Rechercher partout")
+            .navigationDestination(for: Router.Chat.self) { ChatScreen(destination: $0).id($0.id) }
+        }
+        .sheet(isPresented: $isChoosing) { AgentSheet { router.newConversation(with: $0) } }
+    }
+
+    private var list: some View {
+        List {
+            FilterBar(filter: $filter)
+                .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 6, trailing: 0))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            ForEach(rows ?? []) { row in
+                Button { router.discussions = [.init(id: row.id)] } label: { DiscussionRow(row: row) }
+                    .buttonStyle(.plain)
+                    .listRowInsets(EdgeInsets(top: 9, leading: 16, bottom: 9, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .accessibilityIdentifier("discussion")
+            }
+            if rows?.isEmpty == true { empty.listRowSeparator(.hidden).listRowBackground(Color.clear) }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .task(id: filter) {
+            rows = try? client.store.conversations(filter)
+            do { for try await found in client.store.following(filter) { rows = found } } catch {}
+        }
+    }
+
+    private var empty: some View {
+        Text(filter == .all ? "Rien ici pour l’instant. Écris à un agent pour commencer." : "Rien ici pour l’instant.")
+            .foregroundStyle(Palette.muted)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 30)
+    }
+
+    private func start() {
+        if client.agents.count > 1 { isChoosing = true } else if let agent = client.agents.first { router.newConversation(with: agent.id) }
+    }
+}
+
+/// « Tous », each agent, « Archivées ».
+private struct FilterBar: View {
+    @Binding var filter: ConversationFilter
+    @Environment(Client.self) private var client
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                chip(.all, Text("Tous"))
+                if client.agents.count > 1 { ForEach(client.agents) { chip(.agent($0.id), Text($0.name)) } }
+                chip(.archived, Text("Archivées"))
+            }
+            .padding(.horizontal, 16)
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func chip(_ value: ConversationFilter, _ name: Text) -> some View {
+        let isOn = filter == value
+        return Button { filter = value } label: {
+            name
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(isOn ? Palette.background : Palette.text)
+                .padding(.horizontal, 15)
+                .frame(minHeight: 44)
+                .background(isOn ? Palette.text : Palette.card, in: .capsule)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// « Parler à qui ? »
+private struct AgentSheet: View {
+    let onChoice: (String) -> Void
+    @Environment(Client.self) private var client
+    @Environment(\.dismiss) private var dismiss
+    @State private var height: CGFloat = 300
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Parler à qui ?").font(.title2.bold()).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
+                ForEach(client.agents) { agent in
+                    Button {
+                        dismiss()
+                        onChoice(agent.id)
+                    } label: {
+                        HStack(spacing: 14) {
+                            AvatarView(agent.avatar)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(agent.name).font(.headline)
+                                if !agent.description.isEmpty { Text(agent.description).font(.subheadline).foregroundStyle(Palette.muted) }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .frame(minHeight: 60)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 24)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .presentationDetents([.height(height)])
+    }
+}

@@ -32,4 +32,17 @@ import Testing
         for _ in 0..<60 { answer.advance(1 / 60) }
         #expect(answer.blocks.count == 3 && answer.blocks[0] === first)
     }
+
+    @Test func followsTheWholeText() {
+        let text = AnswerText()
+        text.follow("Je regarde l’é")
+        while text.isBehind { text.advance(1 / 60) }
+        text.follow("Je regarde l’état 🏋️ du disque.")
+        while text.isBehind { text.advance(1 / 60) }
+        #expect(text.blocks.map(\.content) == MarkdownParser.blocks("Je regarde l’état 🏋️ du disque."))
+        text.follow("# Le disque est plein\n\nVoilà.")
+        text.finish()
+        while text.isWriting { text.advance(1 / 60) }
+        #expect(text.blocks.map(\.content) == MarkdownParser.blocks("# Le disque est plein\n\nVoilà."))
+    }
 }

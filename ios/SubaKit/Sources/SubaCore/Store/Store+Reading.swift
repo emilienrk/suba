@@ -19,7 +19,7 @@ public enum ConversationFilter: Hashable, Sendable {
 }
 
 /// A conversation as the database has it: what its list has to show, without the text of the messages.
-public struct Thread: Equatable, Sendable {
+public struct MessageThread: Equatable, Sendable {
     /// Enough to know whether a message changed.
     public struct Header: Equatable, Sendable {
         public var id: String
@@ -121,33 +121,33 @@ extension Store {
 
     // MARK: Messages
 
-    public func thread(_ conversation: String) throws -> Thread {
+    public func thread(_ conversation: String) throws -> MessageThread {
         try database.read { try Self.thread($0, conversation) }
     }
 
     /// The same, at each change.
-    public func following(_ conversation: String) -> some AsyncSequence<Thread, any Error> & Sendable {
+    public func following(_ conversation: String) -> some AsyncSequence<MessageThread, any Error> & Sendable {
         ValueObservation.tracking { try Self.thread($0, conversation) }.removeDuplicates().values(in: database)
     }
 
-    private static func thread(_ db: Database, _ id: String) throws -> Thread {
+    private static func thread(_ db: Database, _ id: String) throws -> MessageThread {
         let headers = try Row.fetchAll(
             db, sql: "SELECT id, position, rev FROM messages WHERE conversation_id = ? ORDER BY position", arguments: [id]
-        ).map { Thread.Header(id: $0["id"], position: $0["position"], rev: $0["rev"]) }
-        var pending: [Thread.Pending] = [], answers: [String: BlockAnswer] = [:]
+        ).map { MessageThread.Header(id: $0["id"], position: $0["position"], rev: $0["rev"]) }
+        var pending: [MessageThread.Pending] = [], answers: [String: BlockAnswer] = [:]
         for row in try Row.fetchAll(db, sql: """
             SELECT id, kind, body, error, created_at FROM outbox WHERE conversation_id = ? AND kind IN ('message', 'block')
             AND id NOT IN (SELECT id FROM messages WHERE conversation_id = ?1) ORDER BY n
             """, arguments: [id]) {
             let body = Data((row["body"] as String).utf8)
             if row["kind"] == OutboxItem.Kind.message.rawValue {
-                pending.append(Thread.Pending(
+                pending.append(MessageThread.Pending(
                     message: try Wire.decode(from: body), createdAt: Date(timeIntervalSince1970: row["created_at"]), error: row["error"]))
             } else {
                 answers[String((row["id"] as String).dropFirst("block-".count))] = BlockAnswer(state: try Wire.decode(from: body))
             }
         }
-        return Thread(
+        return MessageThread(
             conversation: try conversation(db, id),
             isFilled: try Bool.fetchOne(db, sql: "SELECT filled FROM conversations WHERE id = ?", arguments: [id]) ?? true,
             messages: headers, pending: pending, answers: answers)

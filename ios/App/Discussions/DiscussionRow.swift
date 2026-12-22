@@ -1,0 +1,74 @@
+import SubaCore
+import SubaUI
+import SwiftUI
+
+struct DiscussionRow: View {
+    let row: ConversationRow
+    @Environment(Client.self) private var client
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var conversation: Conversation { row.conversation }
+    /// Offline, nobody knows whether it still works.
+    private var isAtWork: Bool { row.isAtWork && !client.isOffline }
+
+    var body: some View {
+        let agent = client.agent(conversation.agent)
+        HStack(spacing: 12) {
+            AvatarView(agent?.avatar, size: 54)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(conversation.title).font(.headline).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if conversation.locked || conversation.pinned {
+                        Image(systemName: conversation.locked ? "lock" : "pin").font(.footnote)
+                            .foregroundStyle(Palette.muted)
+                            .accessibilityLabel(conversation.locked ? "Verrouillée" : "Épinglée")
+                    }
+                    Text(conversation.activeAt.short).font(.subheadline).foregroundStyle(Palette.muted)
+                }
+                Text(agent?.name ?? "").font(.subheadline).foregroundStyle(Palette.muted)
+                HStack(spacing: 8) {
+                    preview.font(.subheadline).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if isAtWork {
+                        Image(systemName: "circle.fill").font(.system(size: 10)).foregroundStyle(Palette.live)
+                            .symbolEffect(.pulse, isActive: !reduceMotion)
+                            .accessibilityHidden(true)
+                    } else if conversation.unread > 0 {
+                        Text(conversation.unread, format: .number)
+                            .font(.footnote.bold())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .frame(minWidth: 22, minHeight: 22)
+                            .background(Palette.accent, in: .capsule)
+                            .accessibilityLabel("^[\(conversation.unread) message](inflect: true) à lire")
+                    }
+                }
+            }
+        }
+        .foregroundStyle(Palette.text)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var preview: Text {
+        if conversation.locked { return Text("Verrouillée").foregroundStyle(Palette.muted) }
+        if row.isRefused { return Text("Un message n’est pas parti").foregroundStyle(Palette.danger) }
+        if isAtWork { return Text("Répond en ce moment").foregroundStyle(Palette.live) }
+        return Text(verbatim: conversation.preview.replacing(/[*`#]+/, with: "")).foregroundStyle(Palette.muted)  // it is Markdown
+    }
+}
+
+extension Date {
+    /// « 14:32 », « hier », « dim. », « 12 déc. », « 12/12/25 ».
+    var short: String {
+        let calendar = Calendar.current, days = calendar.dateComponents([.day], from: calendar.startOfDay(for: self), to: calendar.startOfDay(for: .now)).day ?? 0
+        return switch days {
+        case ...0: formatted(date: .omitted, time: .shortened)
+        case 1: String(localized: "hier")
+        case ..<7: formatted(.dateTime.weekday(.abbreviated))
+        case ..<300: formatted(.dateTime.day().month(.abbreviated))
+        default: formatted(.dateTime.day(.twoDigits).month(.twoDigits).year(.twoDigits))
+        }
+    }
+}

@@ -15,7 +15,7 @@ extension Store {
     }
 
     /// What a change did, for those who keep something else than the database.
-    struct Applied: Equatable, Sendable {
+    package struct Applied: Equatable, Sendable {
         /// Conversations that moved, and whose messages have to be asked for again.
         var unfilled: Set<String> = []
         /// Answers that are not being written.
@@ -27,7 +27,7 @@ extension Store {
 
     /// A `change`, with its number, in one transaction.
     @discardableResult
-    func apply(change data: Data, revision: Int) async throws -> Applied {
+    package func apply(change data: Data, revision: Int) async throws -> Applied {
         try await database.write { db in
             let change = try JSONSerialization.object(data)
             var applied = Applied()
@@ -148,7 +148,7 @@ extension Store {
     // MARK: From bootstrap
 
     /// Starts again from everything but the messages. Those that are here are only good to be read until their page comes.
-    func restart(from data: Data) async throws {
+    package func restart(from data: Data) async throws {
         try await database.write { db in
             let everything = try JSONSerialization.object(data)
             guard let epoch = everything["epoch"] as? String, let revision = everything["rev"] as? Int else {

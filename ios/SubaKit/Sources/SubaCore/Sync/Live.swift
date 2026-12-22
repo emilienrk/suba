@@ -39,6 +39,11 @@ public final class Live {
         var steps: [Step]?
     }
 
+    /// An event of the stream, as JSON.
+    package func apply(event data: Data) {
+        if let event = try? Wire.decode(Event.self, from: data) { apply(event) }
+    }
+
     func apply(_ event: Event) {
         var work = event.steps == nil ? works[event.message] ?? Work() : Work()
         if let steps = event.steps { work.steps = steps }
@@ -62,7 +67,7 @@ public final class Live {
     }
 
     /// These answers are over: the database has their text.
-    func settle(_ messages: Set<String>) {
+    package func settle(_ messages: Set<String>) {
         for message in messages where works[message] != nil { works[message] = nil }
     }
 
