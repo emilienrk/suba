@@ -1,0 +1,83 @@
+import Foundation
+import Testing
+@testable import SubaCore
+
+@Suite struct SettingsTests {
+    private func agent(_ more: String = "") throws -> Agent {
+        try Wire.decode(from: Data("""
+            {"id": "coach", "rev": 1, "position": 1, "name": "Coach", "description": "Séances", "avatar": {}, "backend": "claude",
+             "models": {"claude": "opus", "agy": "gemini"}, "effort": null, "folder": null, "voice": null, "terminal": true, "web": true,
+             "memory": true, "phone": false, "autonomous": false, "secrets": ["B", "A"], "mcp_servers": null, "instructions": "Bref.\\n"\(more)}
+            """.utf8))
+    }
+
+    private func json(_ changes: AgentChanges) throws -> String { String(decoding: try Wire.encode(changes), as: UTF8.self) }
+
+    @Test func onlyWhatWasChangedInAnAgent() throws {
+        let base = try AgentDraft(agent())
+        var draft = base
+        #expect(try json(draft.changes(from: base)) == "{}")
+        draft.name = " Coach "
+        #expect(try json(draft.changes(from: base)) == "{}")
+        draft.model = "sonnet"
+        #expect(try json(draft.changes(from: base)) == #"{"models":{"agy":"gemini","claude":"sonnet"}}"#)
+        draft.choose(backend: "agy")
+        #expect(draft.model == nil)
+        draft.rights.remove(.terminal)
+        #expect(try json(draft.changes(from: base)) == #"{"backend":"agy","models":{},"terminal":false}"#)
+        draft = base
+        (draft.effort, draft.folder, draft.mcpServers, draft.secrets) = ("high", " ~/projets ", [], ["B"])
+        #expect(try json(draft.changes(from: base)) == #"{"effort":"high","folder":"~/projets","mcp_servers":[],"secrets":["B"]}"#)
+        #expect(try json(base.changes(from: draft)) == #"{"effort":null,"folder":null,"mcp_servers":null,"secrets":["A","B"]}"#)
+    }
+
+    @Test func aNewAgentHasNoTerminal() throws {
+        var draft = AgentDraft(backend: "claude")
+        #expect(!draft.isComplete)
+        draft.name = "Coach"
+        #expect(draft.isComplete)
+        let changes = draft.changes(from: nil)
+        #expect(changes.terminal == false && changes.web == true && changes.memory == true && changes.phone == false && changes.autonomous == false)
+        #expect(changes.name == "Coach" && changes.backend == "claude" && changes.instructions == nil && changes.mcpServers == .some(nil))
+    }
+
+    @Test func theInstructionsThatHaveNotComeAreNotErased() throws {
+        var unknown = try agent()
+        unknown.instructions = nil
+        let base = AgentDraft(unknown)
+        var draft = base
+        draft.name = "Autre"
+        #expect(try json(draft.changes(from: base)) == #"{"name":"Autre"}"#)
+    }
+
+    @Test func facts() {
+        func file(_ text: String) -> Memory.Document {
+            .init(name: "USER.md", text: text, facts: text.split(separator: "\n").map { .init(text: String($0), quotes: "") })
+        }
+        let new = file("Nothing is known about the user yet.\n")
+        #expect(new.known.isEmpty && new.text(replacing: nil, with: "Parle français") == "Parle français")
+        let two = file("Parle français\n\nAime le thé\n")
+        #expect(two.known.count == 2)
+        #expect(two.text(replacing: nil, with: "A un chat") == "Parle français\n\nAime le thé\nA un chat")
+        #expect(two.text(replacing: "Aime le thé", with: "Aime le café") == "Parle français\n\nAime le café")
+        #expect(two.text(replacing: "Parle français", with: nil) == "\nAime le thé")
+        #expect(two.text(replacing: "Aime le café", with: "x") == nil)
+    }
+
+    @Test(arguments: [
+        ("5 h", "5 heures"), ("week", "Semaine"), ("Gemini: weekly", "Gemini, semaine"), ("Go · 5 h", "Go, 5 heures"),
+        ("Go · month", "Go, mois"), ("seven_day_opus", "Semaine, opus"), ("300 min", "300 min"),
+    ])
+    func windows(label: String, name: String) {
+        #expect(Usage.Window(label: label, used: 1).name == name)
+    }
+
+    @Test(arguments: [
+        ("fr-FR-DeniseNeural", "Microsoft Denise Online (Natural) - French (France)", "Denise"),
+        ("fr-FR-VivienneMultilingualNeural", "Microsoft VivienneMultilingual Online (Natural) - French (France)", "Vivienne, toutes les langues"),
+        ("fr-FR-Chirp3-HD-Aoede", "Aoede", "Aoede"),
+    ])
+    func voices(id: String, name: String, short: String) {
+        #expect(Voice(id: id, name: name, language: "fr-FR").shortName == short)
+    }
+}
