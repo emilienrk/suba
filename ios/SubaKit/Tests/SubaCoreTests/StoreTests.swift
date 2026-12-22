@@ -141,6 +141,38 @@ extension Store {
         #expect(try Store(folder: folder).place() == nil)
     }
 
+    /// Accepted, then erased by another device, before the answer to our request is read: it must not come back.
+    @Test func aLateAnswerBringsNothingBack() async throws {
+        let store = try await store()
+        try await store.add([Wrote.message("a", 1)])
+        try store.send(OutgoingMessage(id: "m", text: "Salut"), to: "c")
+        let leaving = try #require(try store.next(in: "c"))
+        try await store.apply(["messages": [Wrote.message("m", 2, rev: 2)], "conversations": [Wrote.conversation("c", rev: 2)]], 2)
+        try await store.apply(["deleted": [["kind": "message", "id": "m"]], "conversations": [Wrote.conversation("c", rev: 3)]], 3)
+        try await store.acknowledge(leaving, Wrote.data(Wrote.message("m", 2, rev: 2)))
+        #expect(try store.ids() == ["a"] && store.thread("c").pending.isEmpty)
+    }
+
+    /// The same with the whole conversation, which came and went while the stream was cut.
+    @Test func aLateAnswerDoesNotMakeAConversation() async throws {
+        let store = try await store([])
+        try store.send(OutgoingMessage(id: "m", text: "Salut"), to: "new")
+        let leaving = try #require(try store.next(in: "new"))
+        try await store.apply(["deleted": [["kind": "conversation", "id": "new"]]], 4)
+        try await store.acknowledge(leaving, Wrote.data(Wrote.message("m", 1, in: "new", rev: 2)))
+        #expect(try store.conversations(.all).isEmpty && store.next(in: "new") == nil)
+    }
+
+    /// All that was here is erased, and older messages are left on the server: they have to be asked for.
+    @Test func anEmptiedRunIsFilledAgain() async throws {
+        let store = try await store()
+        try await store.add([Wrote.message("m5", 5), Wrote.message("m6", 6)])
+        let applied = try await store.apply(["deleted": [["kind": "message", "id": "m5"], ["kind": "message", "id": "m6"]],
+                                             "conversations": [Wrote.conversation("c", rev: 2)]], 2)
+        #expect(applied.unfilled == ["c"] && applied.hasDeleted)
+        #expect(try !store.thread("c").isFilled)
+    }
+
     // MARK: What the user does
 
     @Test func whatIsDoneShowsAtOnce() async throws {
@@ -176,7 +208,24 @@ extension Store {
         let leaving = try #require(try store.next(in: "c"))
         try store.answer("b", in: "c", .done([0, 1]))
         try await store.acknowledge(leaving, Wrote.data(Wrote.message("a", 1)))
-        #expect(try store.thread("c").answers == ["b": .done([0, 1])])
+        #expect(try store.thread("c").answers == ["b": .init(answer: .done([0, 1]))])
+    }
+
+    /// Refused, it says so, until it is sent again or given up.
+    @Test func aRefusedAnswerSaysSo() async throws {
+        let store = try await store()
+        try store.answer("b", in: "c", .option(3))
+        let item = try #require(try store.next(in: "c"))
+        try await store.refuse(item, "invalid")
+        #expect(try store.thread("c").answers == ["b": .init(answer: .option(3), error: "invalid")] && store.next(in: "c") == nil)
+        try store.retry(OutboxItem.id(ofBlock: "b"))
+        #expect(try store.thread("c").answers == ["b": .init(answer: .option(3))] && store.next(in: "c")?.id == item.id)
+        try await store.refuse(item, "invalid")
+        // Another answer takes the place of the refused one.
+        try store.answer("b", in: "c", .option(1))
+        #expect(try store.thread("c").answers == ["b": .init(answer: .option(1))])
+        try store.discard(OutboxItem.id(ofBlock: "b"))
+        #expect(try store.thread("c").answers.isEmpty && store.next(in: "c") == nil && store.conversation("c") != nil)
     }
 
     @Test func aMessageIsShownOnce() async throws {

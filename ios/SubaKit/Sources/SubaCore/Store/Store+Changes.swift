@@ -69,6 +69,12 @@ extension Store {
             }
             for conversation in touched {
                 try db.execute(sql: "UPDATE conversations SET touched = ? WHERE id = ?", arguments: [revision, conversation])
+                // All that was here is erased, but the server may have older messages: this is no run up to its last one.
+                try db.execute(sql: """
+                    UPDATE conversations SET filled = 0 WHERE id = ?1 AND filled AND json ->> '$.rev' > 0
+                    AND NOT EXISTS (SELECT 1 FROM messages WHERE conversation_id = ?1)
+                    """, arguments: [conversation])
+                if db.changesCount > 0 { applied.unfilled.insert(conversation) }
                 try Self.edit(db, conversation)
             }
             try db.execute(sql: "UPDATE sync SET rev = ?", arguments: [revision])
@@ -94,7 +100,10 @@ extension Store {
     private static func delete(_ db: Database, kind: String, id: String) throws {
         switch kind {
         case "conversation": try forget(db, conversation: id)
-        case "message": try db.execute(sql: "DELETE FROM messages WHERE id = ?", arguments: [id])
+        case "message":
+            try db.execute(sql: "DELETE FROM messages WHERE id = ?", arguments: [id])
+            // The server had it, even if its answer to us was lost: sent again, it would come back.
+            try db.execute(sql: "DELETE FROM outbox WHERE id = ?", arguments: [id])
         case "agent": try db.execute(sql: "DELETE FROM agents WHERE id = ?", arguments: [id])
         case "task": try db.execute(sql: "DELETE FROM tasks WHERE id = ?", arguments: [id])
         case "device": try db.execute(sql: "DELETE FROM devices WHERE id = ?", arguments: [id])
@@ -104,8 +113,10 @@ extension Store {
 
     /// The server does not have it. A message that waits here is not lost for all that: it stays, and will make it again.
     private static func forget(_ db: Database, conversation: String) throws {
+        try db.execute(sql: """
+            DELETE FROM outbox WHERE conversation_id = ? AND (kind != 'message' OR id IN (SELECT id FROM messages))
+            """, arguments: [conversation])
         try db.execute(sql: "DELETE FROM conversations WHERE id = ?", arguments: [conversation])
-        try db.execute(sql: "DELETE FROM outbox WHERE conversation_id = ? AND kind != 'message'", arguments: [conversation])
         try db.execute(sql: "DELETE FROM drafts WHERE conversation_id = ?", arguments: [conversation])
         try adoptOrphans(db)
     }

@@ -166,6 +166,15 @@ public final class Client {
         try? store.discard(message)
     }
 
+    /// The same for an answer to a block.
+    public func retry(block: String) {
+        retry(OutboxItem.id(ofBlock: block))
+    }
+
+    public func discard(block: String) {
+        discard(OutboxItem.id(ofBlock: block))
+    }
+
     private func sendWaiting() {
         Task { await outbox.send() }
     }

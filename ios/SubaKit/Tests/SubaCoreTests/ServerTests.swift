@@ -86,59 +86,81 @@ import Testing
 
     /// Two devices write, answer, tidy and erase for half a minute, while the network of this one keeps breaking. At the end,
     /// its copy is the server's, object by object.
+    ///
+    /// `SUBA_SEED` plays the same actions and the same cuts again. The two sides still run at their own pace.
     @Test func randomCuts() async throws {
+        let seed = ProcessInfo.processInfo.environment["SUBA_SEED"].flatMap(UInt64.init) ?? .random(in: 1...999_999)
+        var chance = Chance(seed: seed), journal: [String] = []
         let launched = try await launch(), server = launched.server, proxy = try await Proxy(to: server.port)
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         let client = try client(await pair(server, port: proxy.port), folder: folder)
         let other = API(try await pair(server), shelf: .none)
-        proxy.cutConnections(after: 6_000)
+        proxy.cutConnections(after: 6_000, seed: seed)
         client.resume()
 
-        let mine = newID()
-        var shared = (0..<4).map { _ in newID() }, written: [String] = []
-        let end = ContinuousClock.now + .seconds(30)
-        while ContinuousClock.now < end {
-            let conversation = shared.randomElement()!
-            switch Int.random(in: 0..<20) {
+        let mine = "mine-\(seed)"
+        var made = 4, shared = (0..<4).map { "shared-\($0)" }, written: [String] = []
+        let start = ContinuousClock.now
+        func note(_ what: String) { journal.append("\((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds]))) \(what)") }
+        while ContinuousClock.now < start + .seconds(30) {
+            let conversation = shared.randomElement(using: &chance)!
+            switch Int.random(in: 0..<20, using: &chance) {
             case 0..<4:
                 written.append("SAY mine \(written.count)")
                 try client.send(OutgoingMessage(text: written.last!), to: mine)
             case 4..<6:
-                try client.send(OutgoingMessage(text: "SAY from here"), to: conversation)
+                let message = OutgoingMessage(text: "SAY from here")
+                note("\(conversation): here says \(message.id)")
+                try client.send(message, to: conversation)
             case 6..<9:
-                _ = try? await other.sendIncognito(OutgoingMessage(text: "SAY from there"), to: conversation)
+                let message = OutgoingMessage(text: "SAY from there")
+                note("\(conversation): there says \(message.id)")
+                _ = try? await other.sendIncognito(message, to: conversation)
             case 9..<11:
-                let list = #"TOOL show {"type": "checklist", "title": "t", "items": ["a", "b", "c"]}"#
-                _ = try? await other.sendIncognito(OutgoingMessage(text: list), to: conversation)
+                let message = OutgoingMessage(text: #"TOOL show {"type": "checklist", "title": "t", "items": ["a", "b", "c"]}"#)
+                note("\(conversation): there asks for a list, \(message.id)")
+                _ = try? await other.sendIncognito(message, to: conversation)
             case 11..<13:
                 let thread = try client.store.thread(conversation)
-                for block in try client.store.messages(thread.messages.map(\.id)).flatMap(\.blocks) where Bool.random() {
-                    client.answer(block.id, in: conversation, .done([Int.random(in: 0..<3)]))
+                for block in try client.store.messages(thread.messages.map(\.id)).flatMap(\.blocks) where Bool.random(using: &chance) {
+                    note("\(conversation): here checks \(block.id)")
+                    client.answer(block.id, in: conversation, .done([Int.random(in: 0..<3, using: &chance)]))
                 }
-            case 13: client.change([conversation], ConversationChanges(title: "Titre \(Int.random(in: 0..<99))", pinned: Bool.random()))
+            case 13:
+                let title = "Titre \(Int.random(in: 0..<99, using: &chance))"
+                client.change([conversation], ConversationChanges(title: title, pinned: Bool.random(using: &chance)))
             case 14:
                 if let last = try client.store.thread(conversation).messages.last { client.markRead(conversation, through: last.position) }
             case 15:
                 let messages = try client.store.thread(conversation).messages
-                if messages.count > 4 { try? await other.goBack(to: messages[messages.count - 3].id, through: messages[messages.count - 1].id) }
+                guard messages.count > 4 else { break }
+                let (first, last) = (messages[messages.count - 3], messages[messages.count - 1])
+                let isDone = (try? await other.goBack(to: first.id, through: last.id)) != nil
+                note("\(conversation): there goes back from \(first.position) to \(last.position), \(isDone ? "done" : "refused")")
             case 16:
+                note("\(conversation): there erases it")
                 try? await other.deleteConversations([conversation])
-                shared = shared.filter { $0 != conversation } + [newID()]
-            case 17: proxy.cut()
+                shared = shared.filter { $0 != conversation } + ["shared-\(made)"]
+                made += 1
+            case 17:
+                note("cut")
+                proxy.cut()
             case 18:
+                note("closed for a while")
                 proxy.close()
-                try await Task.sleep(for: .milliseconds(.random(in: 100...900)))
+                try await Task.sleep(for: .milliseconds(.random(in: 100...900, using: &chance)))
                 try await proxy.open()
-            default: try await Task.sleep(for: .milliseconds(.random(in: 50...600)))
+            default: try await Task.sleep(for: .milliseconds(.random(in: 50...600, using: &chance)))
             }
-            try await Task.sleep(for: .milliseconds(.random(in: 5...120)))
+            try await Task.sleep(for: .milliseconds(.random(in: 5...120, using: &chance)))
         }
+        note("the network is good again")
         proxy.cutConnections(after: nil)
         proxy.cut()
 
         let database = try DatabaseQueue(path: server.database.path(percentEncoded: false))
-        try await until("everything has left and arrived", seconds: 60) {
+        try await until("everything has left and arrived, with the seed \(seed)", seconds: 60) {
             let (busy, revision) = try await database.read { db in
                 (try Int.fetchOne(db, sql: "SELECT count(*) FROM messages WHERE status IN ('waiting', 'queued', 'running')")!,
                  try Int.fetchOne(db, sql: "SELECT rev FROM clock")!)
@@ -146,37 +168,73 @@ import Testing
             return try busy == 0 && client.store.waitingConversations().isEmpty && client.store.place()?.revision == revision
                 && client.store.unfilled(among: 100).isEmpty
         }
-        try await compare(client, with: other)
+        let differences = try await differences(client, other)
         let received = try await database.read { db in
             try String.fetchAll(db, sql: "SELECT text FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY position",
                                 arguments: [mine])
         }
-        #expect(received == written && !written.isEmpty)
+        if !differences.isEmpty || received != written {
+            let revision = try await database.read { try Int.fetchOne($0, sql: "SELECT rev FROM clock")! }
+            print("SUBA_SEED=\(seed), here at \(String(describing: try client.store.place())), there at \(revision)")
+            print((differences + ["-- what was done"] + journal).joined(separator: "\n"))
+        }
+        #expect(differences.isEmpty, "with the seed \(seed): \(differences.first ?? "")")
+        #expect(received == written && !written.isEmpty, "with the seed \(seed)")
         #expect(proxy.accepted > 20)
         await client.close()
     }
 
-    private func compare(_ client: Client, with api: API) async throws {
+    /// SplitMix64: the same numbers for the same seed.
+    private struct Chance: RandomNumberGenerator {
+        private var state: UInt64
+
+        init(seed: UInt64) { state = seed }
+
+        mutating func next() -> UInt64 {
+            state &+= 0x9e37_79b9_7f4a_7c15
+            var mixed = state
+            mixed = (mixed ^ (mixed >> 30)) &* 0xbf58_476d_1ce4_e5b9
+            mixed = (mixed ^ (mixed >> 27)) &* 0x94d0_49bb_1331_11eb
+            return mixed ^ (mixed >> 31)
+        }
+    }
+
+    /// In words, each object that is not the same here and on the server.
+    private func differences(_ client: Client, _ api: API) async throws -> [String] {
         let store = client.store
-        func objects(_ sql: String) async throws -> [String: NSDictionary] {
+        var found: [String] = []
+        func objects(_ sql: String) async throws -> [String: JSONObject] {
             let rows = try await store.database.read { try String.fetchAll($0, sql: sql) }
             return try index(rows.map { try JSONSerialization.object(Data($0.utf8)) })
         }
-        func index(_ objects: [JSONObject]) -> [String: NSDictionary] {
+        func index(_ objects: [JSONObject]) -> [String: JSONObject] {
             Dictionary(uniqueKeysWithValues: objects.map { object in
                 var object = object
                 object["seen_at"] = nil  // it moves without a word at each token
-                return (object["id"] as! String, object as NSDictionary)
+                return (object["id"] as! String, object)
             })
+        }
+        func words(_ object: JSONObject) -> String {
+            ["id", "rev", "position", "status", "text", "blocks"].compactMap { key in object[key].map { "\(key) \($0)" } }.joined(separator: ", ")
+        }
+        func compare(_ what: String, _ here: [String: JSONObject], _ there: [String: JSONObject]) {
+            for id in Set(here.keys).union(there.keys).sorted() {
+                switch (here[id], there[id]) {
+                case (let one?, nil): found.append("\(what), only here: \(words(one))")
+                case (nil, let other?): found.append("\(what), only there: \(words(other))")
+                case (let one?, let other?) where one as NSDictionary != other as NSDictionary:
+                    found.append("\(what), here: \(words(one))\n    there: \(words(other))")
+                default: break
+                }
+            }
         }
         let everything = try JSONSerialization.object(await api.bootstrap())
         for table in ["agents", "tasks", "devices", "conversations"] {
-            let expected = index(everything[table] as! [JSONObject]), found = try await objects("SELECT json FROM \(table)")
-            #expect(found == expected, "\(table)")
+            compare(table, try await objects("SELECT json FROM \(table)"), index(everything[table] as! [JSONObject]))
         }
-        let edited = try await store.database.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM conversations WHERE edited IS NOT NULL") }
-        #expect(edited == 0)
-
+        for id in try await store.database.read({ try String.fetchAll($0, sql: "SELECT id FROM conversations WHERE edited IS NOT NULL") }) {
+            found.append("\(id) is still edited here")
+        }
         for conversation in (everything["conversations"] as! [JSONObject]).map({ $0["id"] as! String }) {
             var all: [JSONObject] = [], before: Int?
             repeat {
@@ -184,15 +242,17 @@ import Testing
                 all = page + all
                 before = page.isEmpty ? nil : page[0]["position"] as? Int
             } while before != nil
-            func here() async throws -> [String: NSDictionary] {
+            func here() async throws -> [String: JSONObject] {
                 try await objects("SELECT json FROM messages WHERE conversation_id = '\(conversation)'")
             }
             // The last ones, without a hole. Going up then brings all the others.
-            let found = try await here()
-            #expect(!found.isEmpty && found == index(all.suffix(found.count)), "the end of \(conversation)")
+            let end = try await here()
+            if end.isEmpty, !all.isEmpty { found.append("\(conversation) is empty here, and has \(all.count) messages there") }
+            compare("the end of \(conversation)", end, index(all.suffix(end.count)))
             while try await client.sync.loadOlder(conversation) {}
-            #expect(try await here() == index(all), "the whole of \(conversation)")
+            compare("the whole of \(conversation)", try await here(), index(all))
         }
+        return found
     }
 
     /// The connection says nothing any more, without being cut.

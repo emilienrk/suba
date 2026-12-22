@@ -41,8 +41,8 @@ final class MessageRow {
     private(set) var delivery: Delivery
     /// Only for an agent.
     private(set) var answer: AnswerText?
-    /// The answers to its blocks that have not left yet.
-    private(set) var pendingAnswers: [String: BlockAnswer]
+    /// The answers to its blocks that the server does not have: on their way, or refused.
+    private(set) var pendingAnswers: [String: MessageThread.Answer]
     /// What the agent did. Null until it is asked for.
     var steps: [Step]?
     /// The steps are unfolded.
@@ -62,7 +62,7 @@ final class MessageRow {
     struct Content: Equatable, Sendable {
         var message: Message
         var delivery = Delivery.received
-        var answers: [String: BlockAnswer] = [:]
+        var answers: [String: MessageThread.Answer] = [:]
     }
 
     func update(_ content: Content, blocks: [MarkdownBlock]) {

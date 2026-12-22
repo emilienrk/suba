@@ -133,8 +133,9 @@ struct BlockRow: View {
             .accessibilityIdentifier("block")
     }
 
-    /// With the answer that has not left yet.
+    /// With the answer that is on its way. One that was refused is not an answer: its card has to say so.
     private var shown: Block {
-        row.pendingAnswers[block.id].map(block.answered) ?? block
+        guard let pending = row.pendingAnswers[block.id], pending.error == nil, let answer = pending.answer else { return block }
+        return block.answered(answer)
     }
 }

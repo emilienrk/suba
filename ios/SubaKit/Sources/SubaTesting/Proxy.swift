@@ -8,8 +8,8 @@ public final class Proxy: Sendable {
         var listener: NWListener?
         var links: [ObjectIdentifier: (NWConnection, NWConnection)] = [:]
         var isStalled = false
-        /// A connection dies after about this many bytes.
-        var cutsAfter: Int?
+        /// How many bytes each connection lives for. The last one repeats.
+        var cuts: [Int] = []
         var accepted = 0
     }
 
@@ -96,9 +96,16 @@ public final class Proxy: Sendable {
         state.withLock { $0.isStalled = isStalled }
     }
 
-    /// Each connection from now on dies after a random number of bytes, around this one. Null: none does.
-    public func cutConnections(after bytes: Int?) {
-        state.withLock { $0.cutsAfter = bytes }
+    /// Each connection from now on dies after a number of bytes around this one, always the same ones for a seed. Null: none does.
+    public func cutConnections(after bytes: Int?, seed: UInt64 = 1) {
+        var number = seed
+        let cuts = bytes.map { bytes in
+            (0..<1_000).map { _ in
+                number = number &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                return 1 + Int((number >> 33) % UInt64(2 * bytes))
+            }
+        }
+        state.withLock { $0.cuts = cuts ?? [] }
     }
 
     private func accept(_ connection: NWConnection) {
@@ -106,7 +113,7 @@ public final class Proxy: Sendable {
         let limit = state.withLock { state in
             state.accepted += 1
             state.links[ObjectIdentifier(connection)] = (connection, other)
-            return state.cutsAfter.map { Int.random(in: 1...(2 * $0)) }
+            return state.cuts.count > 1 ? state.cuts.removeFirst() : state.cuts.first
         }
         connection.start(queue: queue)
         other.start(queue: queue)

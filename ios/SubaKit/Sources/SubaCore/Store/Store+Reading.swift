@@ -43,8 +43,15 @@ public struct MessageThread: Equatable, Sendable {
     public var messages: [Header]
     /// In the order they were written.
     public var pending: [Pending]
-    /// The answers that have not left yet, by block.
-    public var answers: [String: BlockAnswer]
+    /// An answer to a block that the server does not have.
+    public struct Answer: Equatable, Sendable {
+        public var answer: BlockAnswer?
+        /// Why the server refused it. Null: it is on its way.
+        public var error: String?
+    }
+
+    /// By block. `Client.retry(block:)` and `discard(block:)` are for those that were refused.
+    public var answers: [String: Answer]
 }
 
 extension Store {
@@ -134,7 +141,7 @@ extension Store {
         let headers = try Row.fetchAll(
             db, sql: "SELECT id, position, rev FROM messages WHERE conversation_id = ? ORDER BY position", arguments: [id]
         ).map { MessageThread.Header(id: $0["id"], position: $0["position"], rev: $0["rev"]) }
-        var pending: [MessageThread.Pending] = [], answers: [String: BlockAnswer] = [:]
+        var pending: [MessageThread.Pending] = [], answers: [String: MessageThread.Answer] = [:]
         for row in try Row.fetchAll(db, sql: """
             SELECT id, kind, body, error, created_at FROM outbox WHERE conversation_id = ? AND kind IN ('message', 'block')
             AND id NOT IN (SELECT id FROM messages WHERE conversation_id = ?1) ORDER BY n
@@ -144,7 +151,8 @@ extension Store {
                 pending.append(MessageThread.Pending(
                     message: try Wire.decode(from: body), createdAt: Date(timeIntervalSince1970: row["created_at"]), error: row["error"]))
             } else {
-                answers[String((row["id"] as String).dropFirst("block-".count))] = BlockAnswer(state: try Wire.decode(from: body))
+                answers[String((row["id"] as String).dropFirst("block-".count))] = .init(
+                    answer: BlockAnswer(state: try Wire.decode(from: body)), error: row["error"])
             }
         }
         return MessageThread(

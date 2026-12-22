@@ -12,6 +12,9 @@ struct OutboxItem: Equatable, Sendable {
     var body: String
     /// The last revision that its conversation had seen when this was read.
     var touched = 0
+
+    /// A block has one answer at a time.
+    static func id(ofBlock block: String) -> String { "block-\(block)" }
 }
 
 extension Store {
@@ -55,7 +58,7 @@ extension Store {
     public func answer(_ block: String, in conversation: String, _ answer: BlockAnswer) throws {
         if case .secret = answer { preconditionFailure("the value of a secret is never written on the iPhone") }
         try database.write { db in
-            try Self.enqueue(db, .block, id: "block-\(block)", conversation, answer.body)
+            try Self.enqueue(db, .block, id: OutboxItem.id(ofBlock: block), conversation, answer.body)
         }
     }
 
@@ -72,10 +75,7 @@ extension Store {
             let conversation = try String.fetchOne(db, sql: "SELECT conversation_id FROM outbox WHERE id = ?", arguments: [id])
             try db.execute(sql: "DELETE FROM outbox WHERE id = ?", arguments: [id])
             guard let conversation else { return }
-            try db.execute(sql: """
-                DELETE FROM conversations WHERE id = ?1 AND json ->> '$.rev' = 0
-                AND NOT EXISTS (SELECT 1 FROM outbox WHERE conversation_id = ?1 AND kind = 'message')
-                """, arguments: [conversation])
+            try Self.forgetIfUnknown(db, conversation)
             try Self.edit(db, conversation)
         }
     }
@@ -194,7 +194,12 @@ extension Store {
             var hasCome = known["touched"] as Int > item.touched
             if item.kind == .message || item.kind == .block {
                 let message = try JSONSerialization.object(answer), position = message["position"] as? Int ?? 0
-                if !run.isFilled || position >= run.first ?? 0 { try Self.put(db, message: message) }
+                // The stream may be further than this answer. If it did not bring the message, it is because it was erased since.
+                let told = try Int.fetchOne(db, sql: "SELECT rev FROM sync") ?? 0
+                // A run that is not filled is replaced by its page anyway: until then, the message stays on the screen.
+                if !run.isFilled || (message["rev"] as? Int ?? 0 > told && position >= run.first ?? 0) {
+                    try Self.put(db, message: message)
+                }
                 for upload in message["uploads"] as? [JSONObject] ?? [] {
                     try db.execute(sql: "UPDATE uploads SET upload_key = ? WHERE file_id = ?",
                                    arguments: [upload["key"] as? String, upload["id"] as? String])
@@ -202,7 +207,17 @@ extension Store {
                 hasCome = known["rev"] as Int >= message["rev"] as? Int ?? 0
             }
             if hasCome { try Self.edit(db, conversation) }
+            try Self.forgetIfUnknown(db, conversation)
         }
+    }
+
+    /// A conversation that the server does not know, and that has nothing left to tell it.
+    private static func forgetIfUnknown(_ db: Database, _ conversation: String) throws {
+        try db.execute(sql: """
+            DELETE FROM conversations WHERE id = ?1 AND json ->> '$.rev' = 0
+            AND NOT EXISTS (SELECT 1 FROM outbox WHERE conversation_id = ?1 AND kind = 'message')
+            AND NOT EXISTS (SELECT 1 FROM messages WHERE conversation_id = ?1)
+            """, arguments: [conversation])
     }
 
     /// The server will never have it as it is. A message, or an answer to a block, says so on the screen. Null: it is
