@@ -201,7 +201,7 @@ async def test_the_update_of_suba(suba: Harness, monkeypatch: pytest.MonkeyPatch
         if "rev-parse" in line:
             return 0, "new" if any("pull" in earlier for earlier in commands) else "old"
         if "diff --quiet" in line:
-            assert line.endswith("suba/server")
+            assert line.endswith(str(Path(updates.__file__).parents[2]))
             return int(touched), ""
         return (1, "no module named x") if broken and " -c " in line else (0, "")
 

@@ -4,6 +4,8 @@ import asyncio
 import json
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
@@ -24,6 +26,22 @@ def test_mcp_server_protocol(tmp_path: object) -> None:
     parse_error, ping, unknown, tools = map(json.loads, output.splitlines())
     assert parse_error["error"]["code"] == -32700 and ping["result"] == {} and unknown["error"]["code"] == -32601
     assert [tool["name"] for tool in tools["result"]["tools"]] == ["send", "history"]
+
+
+def test_the_mcp_server_ends_well(tmp_path: Path) -> None:
+    """The CLI closes its input as soon as it has an answer, while the thread that wrote it is still ending."""
+    def call(_: int) -> int:
+        with subprocess.Popen([sys.executable, "-I", "-m", "suba.mcp_server", "assistant", str(tmp_path), "history"],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
+            assert process.stdin is not None and process.stdout is not None
+            process.stdin.write(b'{"id": 1, "method": "tools/call", "params": {"name": "history"}}\n')
+            process.stdin.flush()
+            assert "cannot be reached" in json.loads(process.stdout.readline())["result"]["content"][0]["text"]
+            process.stdin.close()
+            return process.wait(10)
+
+    with ThreadPoolExecutor(4) as pool:
+        assert set(pool.map(call, range(24))) == {0}
 
 
 @AGENTS

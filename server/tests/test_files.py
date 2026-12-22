@@ -35,15 +35,16 @@ async def test_parts_in_any_order_then_the_turn_begins(suba: Harness, monkeypatc
     await client.say("hurry", "main")
     upload, = message["uploads"]
     assert (message["status"], upload["parts"], upload["part_size"]) == ("waiting", 13, 1000)
-    order = [*range(13), 4, 4]
+    order = [*range(12), 4, 4]
     random.Random(2).shuffle(order)
+    order.append(12)  # the only one that is still missing at the restart
     for part in order[:-1]:
         assert await put(client, upload, content[part * 1000:(part + 1) * 1000], part) == 200
     left = (await client.call("GET", "/files/video/parts"))["missing"]
-    assert left == ([order[-1]] if order[-1] not in order[:-1] else [])
+    assert left == [12]
     await suba.restart()  # the app is closed, and the server restarts: nothing is lost
     client.http.base_url = f"http://127.0.0.1:{suba.suba.port}/v1"
-    assert not suba.calls() or not left
+    assert not suba.calls()
     await put(client, upload, content[order[-1] * 1000:(order[-1] + 1) * 1000], order[-1])
     await suba.ends()
     path = suba.paths.files / "video" / "IMG 1.mov"

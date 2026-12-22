@@ -2,6 +2,7 @@
 
 A thin proxy from stdio JSON-RPC to the server's socket. It holds no secret and no state."""
 
+import contextlib
 import json
 import os
 import sys
@@ -173,8 +174,12 @@ def _call_tool(agent: str, paths: Paths, message: dict[str, Any]) -> None:
 
 
 def _send(message: dict[str, Any]) -> None:
-    with _write_lock:
-        print(json.dumps({"jsonrpc": "2.0", **message}), flush=True)
+    """Straight to the output, without Python's buffer: a thread that still holds its lock when the CLI closes our input
+    makes the interpreter crash at its exit, on Linux."""
+    data = json.dumps({"jsonrpc": "2.0", **message}).encode() + b"\n"
+    with _write_lock, contextlib.suppress(BrokenPipeError):  # the CLI is gone
+        while data:
+            data = data[os.write(sys.stdout.fileno(), data):]
 
 
 if __name__ == "__main__":
