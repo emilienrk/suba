@@ -1,0 +1,114 @@
+import Foundation
+import Observation
+import SubaCore
+
+/// Writes what is said, while it is said. The sound is neither kept nor sent.
+@MainActor @Observable
+final class Dictation {
+    enum State {
+        case idle
+        /// The microphone is opening. The first time, the model is downloaded before that: see `download`.
+        case starting
+        case listening
+        /// The microphone is closed, and the last words are being written.
+        case finishing
+    }
+
+    private(set) var state = State.idle
+    /// It stays after the end, until the next dictation.
+    private(set) var text = DictatedText()
+    /// How loud the voice is, between 0 and 1.
+    private(set) var height = 0.0
+    private(set) var download: Progress?
+    /// Why it stopped by itself. What was written is still there.
+    private(set) var error: (any Error)?
+
+    /// Then it stops, and waits for the user.
+    static let limit = Duration.seconds(300)
+
+    @ObservationIgnored private let desk: AudioDesk
+    @ObservationIgnored private var opening: Task<Void, any Error>?
+    @ObservationIgnored private var writing: Task<Void, Never>?
+    @ObservationIgnored private var following: Task<Void, Never>?
+    @ObservationIgnored private var limiting: Task<Void, Never>?
+    @ObservationIgnored private var microphone: Microphone?
+
+    init(desk: AudioDesk) {
+        self.desk = desk
+    }
+
+    /// Throws a `VoiceError`, a `CancellationError` after `cancel`, or `Transcriber.Unavailable`: record a voice note instead.
+    func start(language: Locale = .current, words: [String] = []) async throws {
+        guard state == .idle else { throw VoiceError.busy }
+        (state, text, error) = (.starting, DictatedText(), nil)
+        let opening = Task {
+            let transcriber = try await Transcriber(language: language, words: words)
+            _ = try await Voice.allowMicrophone()
+            if await Transcriber.readiness(language) == .needsModel {
+                try await transcriber.prepare { progress in Task { @MainActor in self.download = progress } }
+                download = nil
+            }
+            try Task.checkCancellation()
+            try await desk.take(.dictation) { event in if case .taken = event { self.close() } }
+            try Task.checkCancellation()
+            let microphone = Microphone()
+            try await microphone.open()
+            if Task.isCancelled {
+                microphone.close()
+                throw CancellationError()
+            }
+            (self.microphone, state) = (microphone, .listening)
+            write(transcriber.text(of: microphone.sound))
+            following = Task { for await moment in microphone.moments { height = moment.height } }
+            limiting = Task { if (try? await Task.sleep(for: Self.limit)) != nil { close() } }
+        }
+        self.opening = opening
+        do {
+            try await opening.value
+        } catch {
+            guard !opening.isCancelled else { throw CancellationError() }  // another one may have begun
+            desk.leave(.dictation)
+            (state, download) = (.idle, nil)
+            throw error
+        }
+    }
+
+    /// Once the last words are written.
+    func stop() async -> String {
+        _ = try? await opening?.value
+        close()
+        await writing?.value
+        return text.text
+    }
+
+    func cancel() {
+        opening?.cancel()
+        writing?.cancel()
+        close()
+        desk.leave(.dictation)  // it may still be opening
+        (state, text, download) = (.idle, DictatedText(), nil)
+    }
+
+    private func write(_ states: AsyncThrowingStream<DictatedText, any Error>) {
+        writing = Task {
+            do {
+                for try await state in states where !Task.isCancelled { text = state }
+            } catch {
+                if !Task.isCancelled { self.error = error }
+            }
+            guard !Task.isCancelled else { return }
+            close()
+            state = .idle
+        }
+    }
+
+    /// The end of the sound makes the transcriber finish, and with it `writing`.
+    private func close() {
+        guard state == .listening else { return }
+        microphone?.close()
+        limiting?.cancel()
+        following?.cancel()
+        (state, microphone, height) = (.finishing, nil, 0)
+        desk.leave(.dictation)
+    }
+}
