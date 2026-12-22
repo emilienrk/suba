@@ -76,7 +76,7 @@ public struct DateWords: Sendable {
             ? end.date.addingTimeInterval(-1) : end.date
         guard !calendar.isDate(start.date, inSameDayAs: last) else { return day(start.date) }
         let sameMonth = calendar.isDate(start.date, equalTo: last, toGranularity: .month)
-        let from = sameMonth ? start.date.formatted(style.day()) : short(start.date)
+        let from = sameMonth ? first(start.date.formatted(style.day())) : short(start.date)
         return String(localized: "du \(from) au \(short(last))", bundle: .module)
     }
 
@@ -91,24 +91,31 @@ public struct DateWords: Sendable {
         }
     }
 
-    /// « 18 h », « 18 h 05 ».
+    /// « 18 h », « 18 h 05 », on one line.
     public func time(_ date: Date) -> String {
         let parts = calendar.dateComponents([.hour, .minute], from: date), hour = parts.hour ?? 0, minute = parts.minute ?? 0
-        guard minute > 0 else { return String(localized: "\(hour) h", bundle: .module) }
-        return String(localized: "\(hour) h \(minute < 10 ? "0" : "")\(String(minute))", bundle: .module)
+        guard minute > 0 else { return String(localized: "\(hour)\u{A0}h", bundle: .module) }
+        return String(localized: "\(hour)\u{A0}h\u{A0}\(minute < 10 ? "0" : "")\(String(minute))", bundle: .module)
     }
 
     /// « 22 déc. »
     func brief(_ date: Date) -> String {
-        date.formatted(style.day().month(.abbreviated))
+        first(date.formatted(style.day().month(.abbreviated)))
     }
 
     private func date(_ date: Date) -> String {
-        date.formatted(isThisYear(date) ? style.weekday(.wide).day().month(.wide) : style.weekday(.wide).day().month(.wide).year())
+        first(date.formatted(isThisYear(date) ? style.weekday(.wide).day().month(.wide) : style.weekday(.wide).day().month(.wide).year()))
     }
 
-    private func short(_ date: Date) -> String {
-        date.formatted(isThisYear(date) ? style.day().month(.wide) : style.day().month(.wide).year())
+    /// « 22 décembre »
+    func short(_ date: Date) -> String {
+        first(date.formatted(isThisYear(date) ? style.day().month(.wide) : style.day().month(.wide).year()))
+    }
+
+    /// « 1er janvier »: the formats of iOS leave a plain 1.
+    private func first(_ text: String) -> String {
+        guard style.locale.language.languageCode == .french else { return text }
+        return text.replacing(/\b1\b(?! ?er)/, with: "1er")
     }
 
     private func isThisYear(_ date: Date) -> Bool {

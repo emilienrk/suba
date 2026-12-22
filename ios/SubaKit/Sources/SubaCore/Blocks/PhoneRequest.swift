@@ -33,38 +33,38 @@ extension Block.PhoneRequest {
             lines.append(when(words).map { String(localized: "Rappel, \($0)", bundle: .module) }
                 ?? String(localized: "Rappel sans date", bundle: .module))
             lines.append(list.isEmpty ? String(localized: "Dans ta liste par défaut", bundle: .module)
-                : String(localized: "Dans la liste « \(list) »", bundle: .module))
+                : String(localized: "Dans la liste «\u{A0}\(list)\u{A0}»", bundle: .module))
         case .addEvent:
             lines.append(when(words).map { String(localized: "Événement, \($0)", bundle: .module) }
                 ?? String(localized: "Événement sans date", bundle: .module))
             lines.append(list.isEmpty ? String(localized: "Dans ton calendrier par défaut", bundle: .module)
-                : String(localized: "Dans le calendrier « \(list) »", bundle: .module))
+                : String(localized: "Dans le calendrier «\u{A0}\(list)\u{A0}»", bundle: .module))
         case .location:
             lines.append(String(localized: "Ton agent la reçoit une fois, puis plus rien.", bundle: .module))
         case .listReminders, .listEvents, .unknown:
             break
         }
-        if !place.isEmpty { lines.append(String(localized: "Lieu : \(place)", bundle: .module)) }
+        if !place.isEmpty { lines.append(String(localized: "Lieu\u{A0}: \(place)", bundle: .module)) }
         if !notes.isEmpty { lines.append(notes) }
         return lines
     }
 
     private func when(_ words: DateWords) -> String? {
         // As it was written, when it is not a date: the user has to see what would be tried.
-        guard let starts else { return start.isEmpty ? nil : "« \(start) »" }
+        guard let starts else { return start.isEmpty ? nil : "«\u{A0}\(start)\u{A0}»" }
         guard action == .addEvent, let ends else { return words.at(starts) }
         return words.between(starts, ends)
     }
 
     /// The line that a reading leaves: « A lu ton calendrier, du 22 au 29 décembre ».
     public func reading(_ answer: BlockAnswer?, isOpen: Bool, _ words: DateWords = DateWords()) -> String {
-        let source = action == .listEvents
-            ? list.isEmpty ? String(localized: "ton calendrier", bundle: .module) : String(localized: "ton calendrier « \(list) »", bundle: .module)
-            : list.isEmpty ? String(localized: "tes rappels", bundle: .module) : String(localized: "tes rappels « \(list) »", bundle: .module)
+        let name = list.isEmpty ? "" : " «\u{A0}\(list)\u{A0}»"
+        let source = action == .listEvents ? String(localized: "ton calendrier\(name)", bundle: .module)
+            : String(localized: "tes rappels\(name)", bundle: .module)
         let period: String? = switch (starts, ends) {
         case (let start?, let end?): words.days(start, end)
-        case (let start?, nil): String(localized: "à partir de \(words.day(start.date))", bundle: .module)
-        case (nil, let end?): String(localized: "jusqu'à \(words.day(end.date))", bundle: .module)
+        case (let start?, nil): String(localized: "à partir du \(words.short(start.date))", bundle: .module)
+        case (nil, let end?): String(localized: "jusqu'au \(words.short(end.date))", bundle: .module)
         case (nil, nil): nil
         }
         let what = period.map { "\(source), \($0)" } ?? source
@@ -83,15 +83,15 @@ extension Block.PhoneRequest {
             switch action {
             case .addReminder:
                 return name.isEmpty ? String(localized: "Ajouté dans Rappels.", bundle: .module)
-                    : String(localized: "Ajouté dans Rappels, liste « \(name) ».", bundle: .module)
+                    : String(localized: "Ajouté dans Rappels, liste «\u{A0}\(name)\u{A0}».", bundle: .module)
             case .addEvent:
                 return name.isEmpty ? String(localized: "Ajouté dans Calendrier.", bundle: .module)
-                    : String(localized: "Ajouté dans Calendrier, « \(name) ».", bundle: .module)
+                    : String(localized: "Ajouté dans Calendrier, «\u{A0}\(name)\u{A0}».", bundle: .module)
             default:
                 guard let address = result["address"]?.string, !address.isEmpty else {
                     return String(localized: "Position donnée.", bundle: .module)
                 }
-                return String(localized: "Position donnée : \(address)", bundle: .module)
+                return String(localized: "Position donnée\u{A0}: \(address)", bundle: .module)
             }
         case .refused:
             return switch action {
