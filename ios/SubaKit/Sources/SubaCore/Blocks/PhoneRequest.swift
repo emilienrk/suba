@@ -1,0 +1,112 @@
+import Foundation
+
+extension BlockAnswer {
+    /// What the agent is told when iOS keeps the app away from the reminders, the calendar or the location. The card knows
+    /// it, and leads to the settings of iOS.
+    public static let notAllowed = error("iOS does not let the app use this. Only the user can change it, in the settings of iOS.")
+}
+
+/// What an agent asked of the iPhone, read once for the card and for what is then done: they cannot differ.
+extension Block.PhoneRequest {
+    /// It needs no approval, and leaves a line instead of a card.
+    public var isReading: Bool { action == .listReminders || action == .listEvents }
+
+    public var starts: Moment? { Moment(start) }
+
+    /// An event without an end lasts an hour, or its whole day.
+    public var ends: Moment? {
+        guard let starts else { return Moment(end) }
+        if let ends = Moment(end), ends.date >= starts.date { return ends }
+        return action == .addEvent ? Moment(starts.hasTime ? starts.date.addingTimeInterval(3600) : starts.date, hasTime: starts.hasTime) : nil
+    }
+
+    public var heading: String {
+        if action == .location { return String(localized: "Ta position", bundle: .module) }
+        return title.isEmpty ? String(localized: "Sans titre", bundle: .module) : title
+    }
+
+    /// All that will be done, line by line.
+    public func details(_ words: DateWords = DateWords()) -> [String] {
+        var lines: [String] = []
+        switch action {
+        case .addReminder:
+            lines.append(when(words).map { String(localized: "Rappel, \($0)", bundle: .module) }
+                ?? String(localized: "Rappel sans date", bundle: .module))
+            lines.append(list.isEmpty ? String(localized: "Dans ta liste par défaut", bundle: .module)
+                : String(localized: "Dans la liste « \(list) »", bundle: .module))
+        case .addEvent:
+            lines.append(when(words).map { String(localized: "Événement, \($0)", bundle: .module) }
+                ?? String(localized: "Événement sans date", bundle: .module))
+            lines.append(list.isEmpty ? String(localized: "Dans ton calendrier par défaut", bundle: .module)
+                : String(localized: "Dans le calendrier « \(list) »", bundle: .module))
+        case .location:
+            lines.append(String(localized: "Ton agent la reçoit une fois, puis plus rien.", bundle: .module))
+        case .listReminders, .listEvents, .unknown:
+            break
+        }
+        if !place.isEmpty { lines.append(String(localized: "Lieu : \(place)", bundle: .module)) }
+        if !notes.isEmpty { lines.append(notes) }
+        return lines
+    }
+
+    private func when(_ words: DateWords) -> String? {
+        // As it was written, when it is not a date: the user has to see what would be tried.
+        guard let starts else { return start.isEmpty ? nil : "« \(start) »" }
+        guard action == .addEvent, let ends else { return words.at(starts) }
+        return words.between(starts, ends)
+    }
+
+    /// The line that a reading leaves: « A lu ton calendrier, du 22 au 29 décembre ».
+    public func reading(_ answer: BlockAnswer?, isOpen: Bool, _ words: DateWords = DateWords()) -> String {
+        let source = action == .listEvents
+            ? list.isEmpty ? String(localized: "ton calendrier", bundle: .module) : String(localized: "ton calendrier « \(list) »", bundle: .module)
+            : list.isEmpty ? String(localized: "tes rappels", bundle: .module) : String(localized: "tes rappels « \(list) »", bundle: .module)
+        let period: String? = switch (starts, ends) {
+        case (let start?, let end?): words.days(start, end)
+        case (let start?, nil): String(localized: "à partir de \(words.day(start.date))", bundle: .module)
+        case (nil, let end?): String(localized: "jusqu'à \(words.day(end.date))", bundle: .module)
+        case (nil, nil): nil
+        }
+        let what = period.map { "\(source), \($0)" } ?? source
+        return switch answer {
+        case .result: String(localized: "A lu \(what)", bundle: .module)
+        case nil where isOpen: String(localized: "Lit \(what)", bundle: .module)
+        default: String(localized: "N'a pas pu lire \(what)", bundle: .module)
+        }
+    }
+
+    /// What the card says once it is closed. `list` and `address` are what the iPhone may put in its result.
+    public func outcome(_ answer: BlockAnswer?) -> String {
+        switch answer {
+        case .result(let result):
+            let name = result["list"]?.string ?? ""
+            switch action {
+            case .addReminder:
+                return name.isEmpty ? String(localized: "Ajouté dans Rappels.", bundle: .module)
+                    : String(localized: "Ajouté dans Rappels, liste « \(name) ».", bundle: .module)
+            case .addEvent:
+                return name.isEmpty ? String(localized: "Ajouté dans Calendrier.", bundle: .module)
+                    : String(localized: "Ajouté dans Calendrier, « \(name) ».", bundle: .module)
+            default:
+                guard let address = result["address"]?.string, !address.isEmpty else {
+                    return String(localized: "Position donnée.", bundle: .module)
+                }
+                return String(localized: "Position donnée : \(address)", bundle: .module)
+            }
+        case .refused:
+            return switch action {
+            case .addReminder: String(localized: "Pas de rappel.", bundle: .module)
+            case .addEvent: String(localized: "Pas d'événement.", bundle: .module)
+            default: String(localized: "Position gardée pour toi.", bundle: .module)
+            }
+        case .notAllowed:
+            return switch action {
+            case .addReminder, .listReminders: String(localized: "iOS n'autorise pas Suba à utiliser Rappels.", bundle: .module)
+            case .addEvent, .listEvents: String(localized: "iOS n'autorise pas Suba à utiliser Calendrier.", bundle: .module)
+            default: String(localized: "iOS n'autorise pas Suba à connaître ta position.", bundle: .module)
+            }
+        case nil: return String(localized: "Sans réponse", bundle: .module)
+        default: return String(localized: "L'iPhone n'a pas pu le faire.", bundle: .module)
+        }
+    }
+}
