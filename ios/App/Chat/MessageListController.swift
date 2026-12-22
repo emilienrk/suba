@@ -333,6 +333,12 @@ final class MessageListController: UIViewController {
         if path(of: end) == nil || !answer.isWriting {
             applyRows()
         }
+        if !answer.isWriting {
+            // A cell follows its row one frame later. Until now the next frame made up for it: here is one more, or the last
+            // line of a table could be missing from its height.
+            changed.formUnion((table.indexPathsForVisibleRows ?? []).map { ids[$0.row] }.filter { $0.message == row.id })
+            rowsChanged = true
+        }
         if isTaller {
             keepingPlace { table.performBatchUpdates(nil) }
         }

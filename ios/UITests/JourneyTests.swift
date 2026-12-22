@@ -107,6 +107,35 @@ final class JourneyTests: TrialCase {
         waitFor(secret)
     }
 
+    /// An answer that came while it was looked at ends exactly like the same one opened later: no row too short, nothing cut.
+    func testWrittenLikeRead() async throws {
+        try launchPaired()
+        let other = try await otherDevice()
+        for number in 0..<3 {
+            let conversation = newID()
+            relaunch(page: "suba://conversation/\(conversation)")
+            XCTAssert(field.waitForExistence(timeout: 10))
+            let rows = (0...number).map { "| Dossier \($0) | \(100 + $0) |" }.joined(separator: "\\n")
+            let text = "SAY ## Le disque\\n\\nLes copies :\\n\\n| Nom | Avant |\\n|---|---|\\n\(rows)"
+            _ = try await other.sendIncognito(OutgoingMessage(text: text), to: conversation)
+            waitFor("Dossier \(number)")
+            XCTAssert(app.buttons["Copier"].firstMatch.waitForExistence(timeout: 10))
+            try await Task.sleep(for: .seconds(2))
+            let written = try messages()
+            relaunch(page: "suba://conversation/\(conversation)")
+            waitFor("Dossier \(number)")
+            try await Task.sleep(for: .seconds(1.5))
+            XCTAssertEqual(try messages(), written, "with \(number + 1) rows")
+        }
+    }
+
+    /// Between the title and the field, without the edge where the scroll indicator fades out.
+    private func messages() throws -> Data {
+        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        let area = CGRect(x: 0, y: image.height / 6, width: image.width * 19 / 20, height: image.height * 7 / 10)
+        return try XCTUnwrap(image.cropping(to: area).flatMap { UIImage(cgImage: $0).pngData() })
+    }
+
     func testTheTabs() throws {
         try launchPaired()
         for tab in ["Tâches", "Fichiers", "Réglages"] {
