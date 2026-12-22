@@ -231,6 +231,19 @@ import Testing
         await client.close()
     }
 
+    /// What the background session sent is confirmed when the app is back, and the user has already changed it.
+    @Test func aLateDeliveryErasesNothing() async throws {
+        let store = try Store(), api = API(Credentials(pairing: Pairing(url: URL(string: "http://127.0.0.1:9")!, headers: [:], device: "d"),
+                                                       key: DeviceKey()), shelf: .none)
+        let outbox = Outbox(api: api, store: store, courier: Courier(configuration: .ephemeral, folder: .temporaryDirectory))
+        try store.answer("b", in: "c", .done([0]))
+        await outbox.open()
+        try store.answer("b", in: "c", .done([0, 1]))
+        await outbox.delivered("block-b", .success(Data("{}".utf8)))
+        #expect(try store.outboxItem("block-b")?.body == #"{"done":[0,1]}"#)
+        await outbox.handOver()
+    }
+
     /// It comes and goes faster than it connects.
     @Test func anAppThatLeavesAtOnce() async throws {
         let launched = try await launch(), proxy = try await Proxy(to: launched.server.port)

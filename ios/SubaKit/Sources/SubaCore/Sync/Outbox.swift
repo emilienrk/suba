@@ -101,7 +101,8 @@ public actor Outbox {
 
     /// What iOS wakes the app for: an item has left, or failed. The next one of the same conversation follows.
     func delivered(_ id: String, _ result: Result<Data, any Error>) async {
-        guard let item = try? store.outboxItem(id) else { return }
+        // On the screen, everything is sent again from here. The item may even have changed since: this answer is not its own.
+        guard !isOpen, let item = try? store.outboxItem(id) else { return }
         // Without a network, iOS waits by itself: a failure here is better tried again when the app opens.
         guard await settle(item, result), let conversation = item.conversation else { return }
         await handOver(conversation)
