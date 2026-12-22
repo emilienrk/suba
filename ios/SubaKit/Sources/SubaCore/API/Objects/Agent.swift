@@ -1,0 +1,63 @@
+import Foundation
+
+public struct Agent: Codable, Identifiable, Equatable, Sendable {
+    public struct Avatar: Codable, Equatable, Sendable {
+        /// The name of an SF Symbol.
+        public var symbol: String?
+        /// `#0f766e`.
+        public var color: String?
+
+        public init(symbol: String?, color: String?) {
+            self.symbol = symbol
+            self.color = color
+        }
+    }
+
+    public var id: String
+    public var rev: Int
+    /// The first one is the default agent.
+    public var position: Int
+    public var name: String
+    public var description: String
+    public var avatar: Avatar
+    public var backend: String
+    /// By backend.
+    public var models: [String: String]
+    public var effort: String?
+    public var folder: String?
+    public var voice: String?
+    public var terminal: Bool
+    public var web: Bool
+    public var memory: Bool
+    public var phone: Bool
+    public var autonomous: Bool
+    public var secrets: [String]
+    /// Null: all those of the server.
+    public var mcpServers: [String]?
+    /// Only from `GET /agents/{id}`.
+    public var instructions: String?
+}
+
+/// What `POST /agents` and `PATCH /agents/{id}` take. Only the fields that are set are sent; `.some(nil)` empties one.
+public struct AgentChanges: Encodable, Equatable, Sendable {
+    public var name: String?
+    public var description: String?
+    public var avatar: Agent.Avatar?
+    public var backend: String?
+    public var models: [String: String]?
+    public var effort: String??
+    public var folder: String??
+    public var voice: String??
+    public var terminal: Bool?
+    public var web: Bool?
+    public var memory: Bool?
+    public var phone: Bool?
+    public var autonomous: Bool?
+    public var secrets: [String]?
+    public var mcpServers: [String]??
+    public var instructions: String?
+    /// A place in the list, from 0.
+    public var position: Int?
+
+    public init() {}
+}

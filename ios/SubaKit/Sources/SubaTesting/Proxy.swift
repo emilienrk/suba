@@ -1,0 +1,134 @@
+import Foundation
+import Network
+import Synchronization
+
+/// A bad network between the app and its server.
+public final class Proxy: Sendable {
+    private struct State {
+        var listener: NWListener?
+        var links: [ObjectIdentifier: (NWConnection, NWConnection)] = [:]
+        var isStalled = false
+        /// A connection dies after about this many bytes.
+        var cutsAfter: Int?
+        var accepted = 0
+    }
+
+    public let port: UInt16
+    private let target: UInt16
+    private let state = Mutex(State())
+    private let queue = DispatchQueue(label: "proxy")
+
+    /// Open at once.
+    public init(to target: UInt16) async throws {
+        self.target = target
+        let listener = try NWListener(using: .tcp)
+        port = try await withCheckedThrowingContinuation { continuation in
+            listener.newConnectionHandler = { $0.cancel() }
+            listener.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    listener.stateUpdateHandler = nil
+                    continuation.resume(returning: listener.port?.rawValue ?? 0)
+                case .failed(let error):
+                    listener.stateUpdateHandler = nil
+                    continuation.resume(throwing: error)
+                default: break
+                }
+            }
+            listener.start(queue: .global())
+        }
+        listener.newConnectionHandler = { [weak self] in self?.accept($0) }
+        state.withLock { $0.listener = listener }
+    }
+
+    deinit {
+        state.withLock { $0.listener?.cancel() }
+    }
+
+    /// How many connections came.
+    public var accepted: Int { state.withLock { $0.accepted } }
+
+    /// Every connection dies, and nothing answers any more.
+    public func close() {
+        state.withLock { $0.listener?.cancel(); $0.listener = nil }
+        cut()
+    }
+
+    public func open() async throws {
+        guard state.withLock({ $0.listener == nil }) else { return }
+        for attempt in 0... {  // the port may take an instant to be free again
+            let parameters = NWParameters.tcp
+            parameters.allowLocalEndpointReuse = true
+            let listener = try NWListener(using: parameters, on: NWEndpoint.Port(rawValue: port)!)
+            listener.newConnectionHandler = { [weak self] in self?.accept($0) }
+            let isReady = await withCheckedContinuation { continuation in
+                listener.stateUpdateHandler = { state in
+                    switch state {
+                    case .ready: continuation.resume(returning: true)
+                    case .failed, .waiting: continuation.resume(returning: false)
+                    default: return
+                    }
+                    listener.stateUpdateHandler = nil
+                }
+                listener.start(queue: .global())
+            }
+            if isReady { return state.withLock { $0.listener = listener } }
+            listener.cancel()
+            if attempt == 40 { throw TrialServer.Problem(description: "the port \(port) is taken") }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    /// The connections die, and new ones work.
+    public func cut() {
+        let links = state.withLock { state in
+            defer { state.links.removeAll() }
+            return state.links
+        }
+        for (one, other) in links.values {
+            one.forceCancel()
+            other.forceCancel()
+        }
+    }
+
+    /// The connections stay open without a word, like those of a network that went away.
+    public func stall(_ isStalled: Bool) {
+        state.withLock { $0.isStalled = isStalled }
+    }
+
+    /// Each connection from now on dies after a random number of bytes, around this one. Null: none does.
+    public func cutConnections(after bytes: Int?) {
+        state.withLock { $0.cutsAfter = bytes }
+    }
+
+    private func accept(_ connection: NWConnection) {
+        let other = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: target)!, using: .tcp)
+        let limit = state.withLock { state in
+            state.accepted += 1
+            state.links[ObjectIdentifier(connection)] = (connection, other)
+            return state.cutsAfter.map { Int.random(in: 1...(2 * $0)) }
+        }
+        connection.start(queue: queue)
+        other.start(queue: queue)
+        pump(from: connection, to: other, limit: nil) { [weak self] in self?.end(connection) }
+        pump(from: other, to: connection, limit: limit) { [weak self] in self?.end(connection) }
+    }
+
+    private func end(_ connection: NWConnection) {
+        guard let (one, other) = state.withLock({ $0.links.removeValue(forKey: ObjectIdentifier(connection)) }) else { return }
+        one.cancel()
+        other.cancel()
+    }
+
+    private func pump(from source: NWConnection, to target: NWConnection, limit: Int?, onEnd: @escaping @Sendable () -> Void) {
+        source.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, isOver, error in
+            guard let self, error == nil else { return onEnd() }
+            if state.withLock({ $0.isStalled }) { return }  // what comes is lost, and nobody is told
+            let all = data ?? Data(), sent = all.prefix(limit ?? all.count), left = limit.map { $0 - sent.count }
+            target.send(content: sent, completion: .contentProcessed { error in
+                if error != nil || isOver || left == 0 { return onEnd() }
+                self.pump(from: source, to: target, limit: left, onEnd: onEnd)
+            })
+        }
+    }
+}

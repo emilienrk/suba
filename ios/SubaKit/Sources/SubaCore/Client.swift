@@ -1,0 +1,207 @@
+import Foundation
+import Network
+import Observation
+
+/// Everything between the app and its server. The screens read `store`, `live` and the lists below; what the user does goes
+/// through the functions of this class, or through `api` when it cannot wait for the network.
+@MainActor @Observable
+public final class Client {
+    public let api: API
+    public let store: Store
+    public let live: Live
+    public let sync: Sync
+
+    /// The first one is the default agent.
+    public private(set) var agents: [Agent] = []
+    public private(set) var tasks: [ScheduledTask] = []
+    public private(set) var devices: [Device] = []
+    public private(set) var settings: ServerSettings?
+
+    /// The stream is open: what is on the screen is what the server has.
+    public private(set) var isConnected = false
+    /// Three seconds without a connection: long enough to say it.
+    public private(set) var isOffline = false
+    /// The server does not know this device any more: everything here has to be erased.
+    public private(set) var isRemoved = false
+
+    @ObservationIgnored private let outbox: Outbox
+    @ObservationIgnored private let courier: Courier
+    @ObservationIgnored private let shared: SharedFolder?
+    @ObservationIgnored private let folder: URL?
+    @ObservationIgnored private var followers: [Task<Void, Never>] = []
+    @ObservationIgnored private var offlineSoon: Task<Void, Never>?
+    @ObservationIgnored private var isRunning = false
+
+    static let offlineAfter: Duration = .seconds(3)
+
+    /// `folder` is where the database is, and what waits to leave.
+    public convenience init(_ credentials: Credentials, folder: URL, shared: SharedFolder?) throws {
+        try self.init(api: API(credentials), store: Store(folder: folder), folder: folder, shared: shared,
+                      background: Courier.configuration)
+    }
+
+    init(api: API, store: Store, folder: URL?, shared: SharedFolder?, background: URLSessionConfiguration,
+         silence: TimeInterval = Sync.silence) throws {
+        self.api = api
+        self.store = store
+        self.folder = folder
+        self.shared = shared
+        live = Live()
+        courier = Courier(configuration: background,
+                          folder: (folder ?? .temporaryDirectory).appending(path: "Outgoing", directoryHint: .isDirectory))
+        outbox = Outbox(api: api, store: store, courier: courier)
+        // The sync outlives nothing: `close` stops it.
+        let (statuses, status) = AsyncStream.makeStream(of: Sync.Status.self)
+        sync = Sync(api: api, store: store, live: live, silence: silence) { status.yield($0) }
+        courier.listen { [outbox] in await outbox.delivered($0, $1) }
+        show(try store.catalog())
+        followers = [
+            Task { [weak self] in for await status in statuses { self?.show(status) } },
+            Task { [weak self, store] in
+                do { for try await catalog in store.catalogs() { self?.show(catalog) } } catch {}
+            },
+            Task { [store, shared] in await Self.keepSnapshot(store, shared) },
+            Task { [weak self] in await self?.followNetwork() },
+        ]
+    }
+
+    // MARK: The life of the app
+
+    /// The app is on the screen.
+    public func resume() {
+        guard !isRunning else { return }
+        isRunning = true
+        shared?.empty { try store.send($0.message, to: $0.conversation, at: $0.createdAt) }
+        show(Sync.Status.connecting)
+        Task {
+            await sync.start()
+            await outbox.open()
+        }
+    }
+
+    /// The app leaves the screen: the notifications take over from the stream, and iOS from the outbox.
+    public func pause() async {
+        guard isRunning else { return }
+        (isRunning, isConnected) = (false, false)
+        offlineSoon?.cancel()
+        offlineSoon = nil
+        await outbox.handOver()
+        await sync.stop()
+    }
+
+    /// iOS started the app because something was sent in the background.
+    public func whenDelivered(_ action: @escaping @Sendable () -> Void) {
+        courier.whenDone(action)
+    }
+
+    /// Forgets everything that came from the server, and everything that was meant for it.
+    public func erase() async {
+        await close()
+        shared?.erase()
+        if let folder { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    func close() async {
+        isRunning = false
+        offlineSoon?.cancel()
+        for follower in followers { follower.cancel() }
+        await sync.stop()
+        courier.close()
+        api.close()
+        store.close()
+    }
+
+    // MARK: What the user does
+
+    /// It is on the screen at once, and leaves when it can. It throws when there is no room left on the iPhone.
+    public func send(_ message: OutgoingMessage, to conversation: String) throws {
+        try store.send(message, to: conversation)
+        sendWaiting()
+    }
+
+    public func change(_ conversations: [String], _ changes: ConversationChanges) {
+        try? store.change(conversations, changes)
+        sendWaiting()
+    }
+
+    public func markRead(_ conversation: String, through position: Int) {
+        try? store.markRead(conversation, through: position)
+        sendWaiting()
+    }
+
+    /// Not for a secret, nor for what the iPhone was asked: these go at once, by `api.answer`.
+    public func answer(_ block: String, in conversation: String, _ answer: BlockAnswer) {
+        try? store.answer(block, in: conversation, answer)
+        sendWaiting()
+    }
+
+    /// Something that the server refused: once more, or never.
+    public func retry(_ message: String) {
+        try? store.retry(message)
+        sendWaiting()
+    }
+
+    public func discard(_ message: String) {
+        try? store.discard(message)
+    }
+
+    private func sendWaiting() {
+        Task { await outbox.send() }
+    }
+
+    public func agent(_ id: String) -> Agent? {
+        agents.first { $0.id == id }
+    }
+
+    public func changeSettings(archiveAfterDays days: Int?) async throws {
+        try await store.keep(settings: api.archive(afterDays: days))
+    }
+
+    // MARK: What it follows
+
+    private func show(_ catalog: Store.Catalog) {
+        (agents, tasks, devices) = (catalog.agents, catalog.tasks, catalog.devices)
+        settings = catalog.settings
+    }
+
+    private func show(_ status: Sync.Status) {
+        isConnected = isRunning && status == .open
+        switch status {
+        case .open:
+            offlineSoon?.cancel()
+            (offlineSoon, isOffline) = (nil, false)
+        case .connecting:
+            guard isRunning, offlineSoon == nil else { return }
+            offlineSoon = Task { [weak self] in
+                guard (try? await Task.sleep(for: Self.offlineAfter)) != nil else { return }
+                self?.isOffline = true
+            }
+        case .removed:
+            isRemoved = true
+        }
+    }
+
+    private func followNetwork() async {
+        var before: NWPath?
+        for await path in NWPathMonitor() {
+            defer { before = path }
+            // From the Wi-Fi to 5G, the old connection would look alive for a while.
+            guard isRunning, let before, path.status == .satisfied,
+                  before.status != .satisfied || before.availableInterfaces.first != path.availableInterfaces.first else { continue }
+            await sync.reconnect()
+            await outbox.send()
+        }
+    }
+
+    /// What the extensions know of the conversations. Not the locked ones: a share sheet asks for no Face ID.
+    private static func keepSnapshot(_ store: Store, _ shared: SharedFolder?) async {
+        guard let shared else { return }
+        var last = shared.snapshot()
+        do {
+            for try await snapshot in store.snapshots() where snapshot != last {
+                try? shared.write(snapshot)
+                last = snapshot
+            }
+        } catch {}
+    }
+}
