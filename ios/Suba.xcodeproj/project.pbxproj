@@ -1,0 +1,701 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1F7CB05326FE35657760A18C = {
+			isa = PBXBuildFile;
+			productRef = 671263171BC828E89B1F2AB5;
+		};
+		3691CC4AD9EF6469C62FA204 = {
+			isa = PBXBuildFile;
+			productRef = 9C82C82A66289679B1EE9727;
+		};
+		40CBC787F44049425F4740A7 = {
+			isa = PBXBuildFile;
+			productRef = 7B36ED24D97C5120D1455754;
+		};
+		552BD2BE584E43AEB1888E8D = {
+			isa = PBXBuildFile;
+			fileRef = 21E5FD90D9AA42C03F8E3F57;
+			settings = {
+				ATTRIBUTES = (
+				RemoveHeadersOnCopy,
+			);
+			};
+		};
+		C4C4B0A3DABE0E2037EB7C13 = {
+			isa = PBXBuildFile;
+			fileRef = A33DD3806CCA6F44F813CB7B;
+			settings = {
+				ATTRIBUTES = (
+				RemoveHeadersOnCopy,
+			);
+			};
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		6051446679FA937A9257D8F7 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595;
+			proxyType = 1;
+			remoteGlobalIDString = 943DA61EC22882063DBC29E7;
+			remoteInfo = SubaNotificationContent;
+		};
+		A7E8A85A2A9887CD87713C22 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595;
+			proxyType = 1;
+			remoteGlobalIDString = 87962AA2B2A53C9427908A8C;
+			remoteInfo = SubaWidgets;
+		};
+		FE892CA4179C1B7333987152 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595;
+			proxyType = 1;
+			remoteGlobalIDString = 3C98D4A9F1B7E322218606E1;
+			remoteInfo = Suba;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		425893CE4AEDF359C5F0F0D7 = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				C4C4B0A3DABE0E2037EB7C13,
+				552BD2BE584E43AEB1888E8D,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		18658046AB14A8B15C1A62E1 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = Shared.xcconfig;
+			sourceTree = "<group>";
+		};
+		2169C6C1838C23A16C1E2B24 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = Local.example.xcconfig;
+			sourceTree = "<group>";
+		};
+		21E5FD90D9AA42C03F8E3F57 = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = SubaNotificationContent.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		53BE5349B96215999AC07D8F = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = "App-Info.plist";
+			sourceTree = "<group>";
+		};
+		61905B1333DFF3F450ABDAEF = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = Suba.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		A1A011753AE4E9EE3D629BE8 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = "Widgets-Info.plist";
+			sourceTree = "<group>";
+		};
+		A33DD3806CCA6F44F813CB7B = {
+			isa = PBXFileReference;
+			explicitFileType = "wrapper.app-extension";
+			includeInIndex = 0;
+			path = SubaWidgets.appex;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		B5828F6AF3FC05554433F895 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = "NotificationContent-Info.plist";
+			sourceTree = "<group>";
+		};
+		CFD0A908306A8F4A93144F9A = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = SubaUITests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		07FC17E10DB8801601E7069E = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Widgets;
+			sourceTree = "<group>";
+		};
+		239BEA376DDCF588E86549AF = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		3DA73F3ACCDCF78523957FFA = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		3FB46D847EA41686272E5B64 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = App;
+			sourceTree = "<group>";
+		};
+		DCED213503053BCFCCD8564A = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = NotificationContent;
+			sourceTree = "<group>";
+		};
+		E83AF96A712B5117C51E407A = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = App;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0B2B7014A630743424AA2720 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3691CC4AD9EF6469C62FA204,
+				1F7CB05326FE35657760A18C,
+				40CBC787F44049425F4740A7,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		15F31B0DAC9EAF2C499A66A7 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		42627454C2F442953274C30A = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		45A02D72751A6D2470914AA7 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		178803E3E64971A4E50D93E6 = {
+			isa = PBXGroup;
+			children = (
+				E83AF96A712B5117C51E407A,
+				3DA73F3ACCDCF78523957FFA,
+			);
+			path = Probes;
+			sourceTree = "<group>";
+		};
+		2245023265AE4CF87D02C8B6 = {
+			isa = PBXGroup;
+			children = (
+				18658046AB14A8B15C1A62E1,
+				2169C6C1838C23A16C1E2B24,
+				53BE5349B96215999AC07D8F,
+				A1A011753AE4E9EE3D629BE8,
+				B5828F6AF3FC05554433F895,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		86024CAD1E83101D97359D73 = {
+			isa = PBXGroup;
+			children = (
+				61905B1333DFF3F450ABDAEF,
+				A33DD3806CCA6F44F813CB7B,
+				21E5FD90D9AA42C03F8E3F57,
+				CFD0A908306A8F4A93144F9A,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		FAD58DE7366495DB4650CFEF = {
+			isa = PBXGroup;
+			children = (
+				3FB46D847EA41686272E5B64,
+				07FC17E10DB8801601E7069E,
+				DCED213503053BCFCCD8564A,
+				178803E3E64971A4E50D93E6,
+				239BEA376DDCF588E86549AF,
+				2245023265AE4CF87D02C8B6,
+				86024CAD1E83101D97359D73,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		3C98D4A9F1B7E322218606E1 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E82466E32B957364EC9D9D3C;
+			buildPhases = (
+				38FD688D58CD9052B7006013,
+				0B2B7014A630743424AA2720,
+				CA7655D1279163AB2F0E69FA,
+				425893CE4AEDF359C5F0F0D7,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				3AE7E3AD98702FD065B44112,
+				73C6DB0BD7B277C330F90464,
+			);
+			fileSystemSynchronizedGroups = (
+				3FB46D847EA41686272E5B64,
+				E83AF96A712B5117C51E407A,
+				3DA73F3ACCDCF78523957FFA,
+			);
+			name = Suba;
+			packageProductDependencies = (
+				9C82C82A66289679B1EE9727,
+				671263171BC828E89B1F2AB5,
+				7B36ED24D97C5120D1455754,
+			);
+			productName = Suba;
+			productReference = 61905B1333DFF3F450ABDAEF;
+			productType = "com.apple.product-type.application";
+		};
+		87962AA2B2A53C9427908A8C = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5321B59E0B0AFE26ECA67785;
+			buildPhases = (
+				21F54EAF379A45DFACAD8E09,
+				42627454C2F442953274C30A,
+				C5630544B07AEA7FDC9EEB1B,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				07FC17E10DB8801601E7069E,
+				3DA73F3ACCDCF78523957FFA,
+			);
+			name = SubaWidgets;
+			packageProductDependencies = (
+			);
+			productName = SubaWidgets;
+			productReference = A33DD3806CCA6F44F813CB7B;
+			productType = "com.apple.product-type.app-extension";
+		};
+		943DA61EC22882063DBC29E7 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 21694530983A0F25A2209F32;
+			buildPhases = (
+				C621CD943AAEAA1B1EDE8886,
+				45A02D72751A6D2470914AA7,
+				0C22B5F49B6597D821ED9054,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				DCED213503053BCFCCD8564A,
+			);
+			name = SubaNotificationContent;
+			packageProductDependencies = (
+			);
+			productName = SubaNotificationContent;
+			productReference = 21E5FD90D9AA42C03F8E3F57;
+			productType = "com.apple.product-type.app-extension";
+		};
+		FBF8ABCA433F70FB4067FD03 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 81077CB91516A204DD365F12;
+			buildPhases = (
+				36AE79A02E51723DB2523A70,
+				15F31B0DAC9EAF2C499A66A7,
+				6AA16CC67A360E3C7A22D858,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0A73349A3989E4FDB4357EDD,
+			);
+			fileSystemSynchronizedGroups = (
+				239BEA376DDCF588E86549AF,
+			);
+			name = SubaUITests;
+			packageProductDependencies = (
+			);
+			productName = SubaUITests;
+			productReference = CFD0A908306A8F4A93144F9A;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2730;
+				LastUpgradeCheck = 2730;
+			};
+			buildConfigurationList = A6E60BF7E9C45DC08DD87703;
+			developmentRegion = fr;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				fr,
+				Base,
+			);
+			mainGroup = FAD58DE7366495DB4650CFEF;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				EFE90A8E604A7C840E88D03A,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 86024CAD1E83101D97359D73;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				3C98D4A9F1B7E322218606E1,
+				87962AA2B2A53C9427908A8C,
+				943DA61EC22882063DBC29E7,
+				FBF8ABCA433F70FB4067FD03,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		0C22B5F49B6597D821ED9054 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6AA16CC67A360E3C7A22D858 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C5630544B07AEA7FDC9EEB1B = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA7655D1279163AB2F0E69FA = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		21F54EAF379A45DFACAD8E09 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		36AE79A02E51723DB2523A70 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		38FD688D58CD9052B7006013 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C621CD943AAEAA1B1EDE8886 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		0A73349A3989E4FDB4357EDD = {
+			isa = PBXTargetDependency;
+			target = 3C98D4A9F1B7E322218606E1;
+			targetProxy = FE892CA4179C1B7333987152;
+		};
+		3AE7E3AD98702FD065B44112 = {
+			isa = PBXTargetDependency;
+			target = 87962AA2B2A53C9427908A8C;
+			targetProxy = A7E8A85A2A9887CD87713C22;
+		};
+		73C6DB0BD7B277C330F90464 = {
+			isa = PBXTargetDependency;
+			target = 943DA61EC22882063DBC29E7;
+			targetProxy = 6051446679FA937A9257D8F7;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		02286A31D940A0C4623A64C0 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SUBA_BUNDLE_ID).uitests";
+				TEST_TARGET_NAME = Suba;
+			};
+			name = Debug;
+		};
+		0BDB1A628C4EFE32F2CB0440 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = "Config/NotificationContent-Info.plist";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SUBA_BUNDLE_ID).notification-content";
+				OTHER_LDFLAGS = (
+				"$(inherited)",
+				"-Xlinker",
+				"-needed_framework",
+				"-Xlinker",
+				UserNotificationsUI,
+			);
+				SKIP_INSTALL = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+				"$(inherited)",
+				"@executable_path/Frameworks",
+				"@executable_path/../../Frameworks",
+			);
+			};
+			name = Debug;
+		};
+		1487A72EEE58D3C4E8CC0615 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = "Config/App-Info.plist";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SUBA_BUNDLE_ID)";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Pour dicter un message ou enregistrer un vocal.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Pour écrire ce que tu dictes, sur ton iPhone.";
+				LD_RUNPATH_SEARCH_PATHS = (
+				"$(inherited)",
+				"@executable_path/Frameworks",
+			);
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+			};
+			name = Debug;
+		};
+		55C6B032C48D34D4DD9475F7 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = "Config/NotificationContent-Info.plist";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SUBA_BUNDLE_ID).notification-content";
+				OTHER_LDFLAGS = (
+				"$(inherited)",
+				"-Xlinker",
+				"-needed_framework",
+				"-Xlinker",
+				UserNotificationsUI,
+			);
+				SKIP_INSTALL = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+				"$(inherited)",
+				"@executable_path/Frameworks",
+				"@executable_path/../../Frameworks",
+			);
+			};
+			name = Release;
+		};
+		61B4E338260C5BF36E902282 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = "Config/Widgets-Info.plist";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SUBA_BUNDLE_ID).widgets";
+				SKIP_INSTALL = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+				"$(inherited)",
+				"@executable_path/Frameworks",
+				"@executable_path/../../Frameworks",
+			);
+			};
+			name = Release;
+		};
+		919C0CEC3339E50E3E80649A = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = "Config/App-Info.plist";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SUBA_BUNDLE_ID)";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Pour dicter un message ou enregistrer un vocal.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Pour écrire ce que tu dictes, sur ton iPhone.";
+				LD_RUNPATH_SEARCH_PATHS = (
+				"$(inherited)",
+				"@executable_path/Frameworks",
+			);
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+			};
+			name = Release;
+		};
+		BA101AD13E1AFDFDB90F845C = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SUBA_BUNDLE_ID).uitests";
+				TEST_TARGET_NAME = Suba;
+			};
+			name = Release;
+		};
+		E8A2BD1E98787E3E907645AF = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				INFOPLIST_FILE = "Config/Widgets-Info.plist";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SUBA_BUNDLE_ID).widgets";
+				SKIP_INSTALL = YES;
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+				"$(inherited)",
+				"@executable_path/Frameworks",
+				"@executable_path/../../Frameworks",
+			);
+			};
+			name = Debug;
+		};
+		FA9139DD8B03E3F922556BF8 = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 18658046AB14A8B15C1A62E1;
+			name = Debug;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				ENABLE_TESTABILITY = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+			};
+		};
+		FFE2104CCFAB79205AC64460 = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 18658046AB14A8B15C1A62E1;
+			name = Release;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		21694530983A0F25A2209F32 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0BDB1A628C4EFE32F2CB0440,
+				55C6B032C48D34D4DD9475F7,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5321B59E0B0AFE26ECA67785 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E8A2BD1E98787E3E907645AF,
+				61B4E338260C5BF36E902282,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		81077CB91516A204DD365F12 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				02286A31D940A0C4623A64C0,
+				BA101AD13E1AFDFDB90F845C,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A6E60BF7E9C45DC08DD87703 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FA9139DD8B03E3F922556BF8,
+				FFE2104CCFAB79205AC64460,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E82466E32B957364EC9D9D3C = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1487A72EEE58D3C4E8CC0615,
+				919C0CEC3339E50E3E80649A,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		EFE90A8E604A7C840E88D03A = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = SubaKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		671263171BC828E89B1F2AB5 = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SubaUI;
+			package = EFE90A8E604A7C840E88D03A;
+		};
+		7B36ED24D97C5120D1455754 = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SubaSamples;
+			package = EFE90A8E604A7C840E88D03A;
+		};
+		9C82C82A66289679B1EE9727 = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SubaCore;
+			package = EFE90A8E604A7C840E88D03A;
+		};
+/* End XCSwiftPackageProductDependency section */
+
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595;
+}

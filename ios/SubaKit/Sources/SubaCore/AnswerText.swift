@@ -1,0 +1,97 @@
+import Foundation
+import Observation
+
+/// The text of an answer as the screen shows it: whole when it is read, bit by bit when it is being written.
+@MainActor @Observable
+public final class AnswerText {
+    /// Each block is observed alone, so that writing the last one leaves the others untouched.
+    @MainActor @Observable
+    public final class Block: Identifiable {
+        public nonisolated let id: Int
+        public internal(set) var content: MarkdownBlock
+
+        init(id: Int, content: MarkdownBlock) {
+            self.id = id
+            self.content = content
+        }
+    }
+
+    public private(set) var blocks: [Block]
+    public private(set) var isWriting: Bool
+    /// How many of the last characters are still fading in.
+    public private(set) var fading = 0
+
+    @ObservationIgnored private var source = ""
+    @ObservationIgnored private var pending: Substring = ""
+    @ObservationIgnored private var live = LiveMarkdown()
+    @ObservationIgnored private var settled = 0
+    @ObservationIgnored private var pace = Pace()
+    @ObservationIgnored private var isOver = false
+
+    private static let fadeLength = 12
+
+    public init(finished blocks: [MarkdownBlock]) {
+        self.blocks = blocks.enumerated().map { Block(id: $0, content: $1) }
+        isWriting = false
+    }
+
+    /// `text` is what was written before anyone looked: it is shown at once.
+    public init(writing text: String = "") {
+        blocks = []
+        isWriting = true
+        guard !text.isEmpty else { return }
+        source = text
+        live.append(text)
+        show(live.blocks, from: 0)
+        settled = live.settled.count
+    }
+
+    /// There is text that the screen does not show yet.
+    public var isBehind: Bool { isWriting && (!pace.isIdle || isOver) }
+
+    public func receive(_ text: String) {
+        source += text
+        pending = Substring(String(pending) + text)
+        pace.receive(text.count)
+    }
+
+    public func finish() {
+        isOver = true
+        pace.finish()
+    }
+
+    /// Shows what `seconds` allow. False when nothing moved.
+    @discardableResult
+    public func advance(_ seconds: Double, animated: Bool = true) -> Bool {
+        guard isWriting else { return false }
+        let count = animated ? pace.advance(seconds) : pending.count
+        if !animated { pace = Pace() }
+        if count > 0, !pending.isEmpty {
+            let end = pending.index(pending.startIndex, offsetBy: count, limitedBy: pending.endIndex) ?? pending.endIndex
+            live.append(pending[..<end])
+            pending = pending[end...]
+            show(live.settled + live.open, from: settled)
+            settled = live.settled.count
+        }
+        let fade = !animated ? 0 : count > 0 ? min(fading + count, Self.fadeLength) : pace.isIdle ? max(fading - 1, 0) : fading
+        let moved = count > 0 || fade != fading
+        if fade != fading { fading = fade }
+        if isOver, pace.isIdle, fading == 0 {
+            show(MarkdownParser.blocks(source), from: 0)  // what the end changes above, such as the address of a link
+            isWriting = false
+            return true
+        }
+        return moved
+    }
+
+    private func show(_ new: [MarkdownBlock], from start: Int) {
+        for index in start..<new.count {
+            if index == blocks.count {
+                blocks.append(Block(id: index, content: new[index]))
+            } else if blocks[index].content != new[index] {
+                blocks[index].content = new[index]
+            }
+        }
+        if blocks.count > new.count { blocks.removeLast(blocks.count - new.count) }
+    }
+}

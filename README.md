@@ -65,3 +65,14 @@ uv run python -m tests.trial                  # a server with fake agents, and a
 uv run python -m tests.client 'suba://pair#…'  # a client in the terminal
 uv run python -m tests.real claude            # the rights and the erasing, with a real CLI: uses its quota
 ```
+
+### The app
+
+It needs Xcode 27 and an iPhone with iOS 27. Copy `ios/Config/Local.example.xcconfig` to `Local.xcconfig` with your team and
+a bundle identifier of your own, open `ios/Suba.xcodeproj`, and run it.
+
+```sh
+cd ios/SubaKit && swift test   # everything without a screen, on the Mac
+```
+
+`UITests` measures how smooth the list is. Those numbers only mean something on an iPhone.

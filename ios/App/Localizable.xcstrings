@@ -1,0 +1,57 @@
+{
+  "sourceLanguage" : "fr",
+  "strings" : {
+    "Aller au dernier message" : {
+
+    },
+    "Assistant · Claude Opus" : {
+
+    },
+    "Boutons d’une notification" : {
+
+    },
+    "Dictée en français" : {
+
+    },
+    "Discussion de 2 000 messages" : {
+
+    },
+    "Envoyer" : {
+
+    },
+    "Essais" : {
+
+    },
+    "Fluidité" : {
+
+    },
+    "Message" : {
+
+    },
+    "Message reçu dans 4 secondes" : {
+
+    },
+    "Micro depuis le bouton Action" : {
+
+    },
+    "Réponse au fil de l’eau (Claude)" : {
+
+    },
+    "Réponse par gros blocs (Codex)" : {
+
+    },
+    "Réponse très longue" : {
+
+    },
+    "Sondes" : {
+
+    },
+    "Suba" : {
+
+    },
+    "Toutes les mises en forme" : {
+
+    }
+  },
+  "version" : "1.0"
+}

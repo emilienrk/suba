@@ -1,0 +1,6 @@
+// Copy this file to Local.xcconfig, next to it.
+
+// Xcode, Settings, Accounts: the ten characters of your team.
+DEVELOPMENT_TEAM = ABCDE12345
+// Yours alone. The extensions add their own name after it.
+SUBA_BUNDLE_ID = com.your-name.suba

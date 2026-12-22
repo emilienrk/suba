@@ -1,0 +1,34 @@
+{
+  "sourceLanguage" : "fr",
+  "strings" : {
+    "%@%@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$@"
+          }
+        }
+      }
+    },
+    "À faire" : {
+
+    },
+    "Code" : {
+
+    },
+    "Copié" : {
+
+    },
+    "Copier" : {
+
+    },
+    "Fait" : {
+
+    },
+    "Réfléchit…" : {
+
+    }
+  },
+  "version" : "1.0"
+}
