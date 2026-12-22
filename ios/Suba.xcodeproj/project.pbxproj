@@ -91,6 +91,10 @@
 			isa = PBXBuildFile;
 			productRef = 6C30CA9855DCDAD1532237A3;
 		};
+		41E3A4B84E6B26589EEBF920 = {
+			isa = PBXBuildFile;
+			productRef = 27846D2C73E12C197EC63BBE;
+		};
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -311,6 +315,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				3C384501BBBE05CDD8E8128F,
+				41E3A4B84E6B26589EEBF920,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -512,6 +517,7 @@
 			name = SubaUITests;
 			packageProductDependencies = (
 				6C30CA9855DCDAD1532237A3,
+				27846D2C73E12C197EC63BBE,
 			);
 			productName = SubaUITests;
 			productReference = CFD0A908306A8F4A93144F9A;
@@ -1073,6 +1079,11 @@
 		6C30CA9855DCDAD1532237A3 = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SubaTesting;
+			package = EFE90A8E604A7C840E88D03A;
+		};
+		27846D2C73E12C197EC63BBE = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SubaCore;
 			package = EFE90A8E604A7C840E88D03A;
 		};
 /* End XCSwiftPackageProductDependency section */

@@ -72,7 +72,9 @@ It needs Xcode 27 and an iPhone with iOS 27. Copy `ios/Config/Local.example.xcco
 a bundle identifier of your own, open `ios/Suba.xcodeproj`, and run it.
 
 ```sh
-cd ios/SubaKit && swift test   # everything without a screen, on the Mac
+cd ios/SubaKit && swift test   # everything without a screen, on the Mac, some of it against the real server
 ```
 
-`UITests` measures how smooth the list is. Those numbers only mean something on an iPhone.
+`UITests` goes through the app against a trial server: give it `TEST_RUNNER_SUBA_TRIAL_PORT`, and in
+`TEST_RUNNER_SUBA_TRIAL_FOLDER` the `/private/tmp/suba-…` that `tests.trial` shows. `FluidityTests` measures how smooth the list
+is: those numbers only mean something on an iPhone.

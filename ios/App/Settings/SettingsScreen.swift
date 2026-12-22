@@ -94,7 +94,6 @@ extension View {
         listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(Palette.background)
-            .listRowBackground(Palette.card)
     }
 }
 

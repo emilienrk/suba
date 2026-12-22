@@ -300,7 +300,20 @@ extension API {
         try Wire.decode(from: await call(.patch, "/settings", body: ["archive_after_days": days]))
     }
 
-    // The devices come by the stream too: `Client.devices`.
+    // The screens read `Client.devices`, which the stream keeps up to date, and change the conversations through the outbox:
+    // these two are for the extensions and the tests.
+
+    public func devices() async throws -> [Device] {
+        struct Answer: Decodable { var devices: [Device] }
+        let answer: Answer = try await get("/devices")
+        return answer.devices
+    }
+
+    public func changeConversations(_ ids: [String], _ changes: ConversationChanges) async throws {
+        var body = try Wire.decode([String: JSON].self, from: Wire.encode(changes))
+        body["ids"] = .array(ids.map(JSON.string))
+        _ = try await call(.patch, "/conversations", body: body)
+    }
 
     public func changeDevice(_ id: String, _ changes: DeviceChanges) async throws {
         _ = try await call(.patch, "/devices/\(id)", body: changes)

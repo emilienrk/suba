@@ -1,0 +1,121 @@
+import SubaCore
+import SubaTesting
+import XCTest
+
+final class JourneyTests: TrialCase {
+    /// Pair, write, see the answer come, unfold what the agent did, find it in the list.
+    func testPairWriteAndRead() throws {
+        try launchPaired()
+        startConversation()
+        let hello = "Bonjour \(Int.random(in: 0..<1_000_000))"
+        write("SAY \(hello)")
+        waitFor(hello)
+        let work = app.buttons["work"]
+        XCTAssert(work.waitForExistence(timeout: 10))
+        work.tap()
+        waitFor("ls projects")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssert(discussion(hello).waitForExistence(timeout: 5))
+    }
+
+    func testACodeThatWasUsed() async throws {
+        let link = try server.link()
+        _ = try await API.pair(XCTUnwrap(PairingLink(link)), name: "Autre")
+        try launch(link: link)
+        let problem = app.descendants(matching: .any)["problem"].firstMatch
+        XCTAssert(problem.waitForExistence(timeout: 10))
+        XCTAssert(problem.label.contains("expiré"), problem.label)
+    }
+
+    /// Five messages without a network, the app killed in between: they are there at the next opening, with what was already
+    /// read, and leave once, in order.
+    func testOffline() async throws {
+        let proxy = try await Proxy(to: server.port)
+        try launchPaired(port: proxy.port)
+        startConversation()
+        let word = "pamplemousse\(Int.random(in: 0..<1_000_000))"
+        write("SAY \(word)")
+        waitFor(word)
+        XCTAssert(app.buttons["work"].waitForExistence(timeout: 10))
+
+        proxy.close()
+        for number in 1...5 { write("SAY hors ligne \(number)") }
+        XCTAssert(app.descendants(matching: .any)["offline"].firstMatch.waitForExistence(timeout: 10))
+        relaunch()
+        XCTAssert(app.descendants(matching: .any)["offline"].firstMatch.waitForExistence(timeout: 10))
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText(word)
+        XCTAssert(app.buttons["result"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["result"].firstMatch.tap()
+        waitFor("SAY hors ligne 5")
+
+        try await proxy.open()
+        // The answers say less: a message that joins a turn at work has none of its own.
+        let api = try await otherDevice()
+        var received: [String] = []
+        for _ in 0..<120 where received.count < 5 {
+            try await Task.sleep(for: .milliseconds(500))
+            received = try await api.messages(conversation(of: word, api), around: 1).map(\.text).filter { $0.contains("hors ligne") }
+        }
+        XCTAssertEqual(received.filter { $0.hasPrefix("SAY") }, (1...5).map { "SAY hors ligne \($0)" })
+        XCTAssertFalse(app.descendants(matching: .any)["offline"].firstMatch.exists)
+        XCTAssertFalse(app.descendants(matching: .any)["delivery"].firstMatch.exists)
+    }
+
+    private func conversation(of words: String, _ api: API) async throws -> String {
+        let found = try await api.search(words)
+        return try XCTUnwrap(found.first).conversation
+    }
+
+    func testARemovedDevice() async throws {
+        try launchPaired()
+        startConversation()
+        write("SAY à effacer")
+        waitFor("à effacer")
+        let other = try await otherDevice(), device = try await otherDevices(other).first
+        try await other.removeDevice(XCTUnwrap(device))
+        waitFor("Relier cet iPhone à ton serveur")
+        XCTAssert(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'ne connaît plus'")).firstMatch.exists)
+        relaunch()
+        waitFor("Relier cet iPhone à ton serveur")
+    }
+
+    /// The iPhone of the test: the last one that was paired before the Mac.
+    private func otherDevices(_ api: API) async throws -> [String] {
+        try await api.devices().filter { $0.id != api.pairing.device && $0.name != "Le Mac" }.sorted { $0.createdAt > $1.createdAt }.map(\.id)
+    }
+
+    func testALockedConversation() async throws {
+        FaceID.enroll()
+        try launchPaired()
+        startConversation()
+        let secret = "secret \(Int.random(in: 0..<1_000_000))"
+        write("SAY \(secret)")
+        waitFor(secret)
+        let other = try await otherDevice(), conversation = try await conversation(of: secret, other)
+        let title = "Coffre \(Int.random(in: 0..<1_000_000))"
+        try await other.changeConversations([conversation], ConversationChanges(title: title, locked: true))
+        relaunch()
+        let row = discussion(title)
+        XCTAssert(row.waitForExistence(timeout: 10))
+        XCTAssert(row.label.contains("Verrouillée") && !row.label.contains(secret), row.label)
+        row.tap()
+        try await Task.sleep(for: .seconds(1.5))
+        XCTAssertFalse(text(secret).exists)
+        FaceID.match()
+        waitFor(secret)
+    }
+
+    func testTheTabs() throws {
+        try launchPaired()
+        for tab in ["Tâches", "Fichiers", "Réglages"] {
+            app.tabBars.buttons[tab].tap()
+            XCTAssert(app.staticTexts[tab].firstMatch.waitForExistence(timeout: 5), tab)
+        }
+        relaunch(page: "suba://settings/server")
+        let connection = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Connecté'")).firstMatch
+        XCTAssert(connection.waitForExistence(timeout: 10))
+        waitFor("Micro depuis le bouton Action")
+    }
+}

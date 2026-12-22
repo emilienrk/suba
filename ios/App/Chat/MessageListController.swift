@@ -190,8 +190,12 @@ final class MessageListController: UIViewController {
     /// A card unfolded, or a field in it grew. What is under it moves, not what is above.
     private func resized(_ id: RowID, _ height: CGFloat) {
         guard let known = heights[id], abs(known - height) > 0.5, path(of: id) != nil else { return }
+        guard !isHeld else {
+            changed.insert(id)
+            rowsChanged = true
+            return
+        }
         heights[id] = height
-        guard !isHeld else { return }
         if following != .nothing, table.indexPathsForVisibleRows?.last.map({ ids[$0.row] }) != id { following = .nothing }
         keepingPlace(growing: [id]) { table.performBatchUpdates(nil) }
     }
