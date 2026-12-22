@@ -31,6 +31,7 @@ public final class Client {
     @ObservationIgnored private var followers: [Task<Void, Never>] = []
     @ObservationIgnored private var offlineSoon: Task<Void, Never>?
     @ObservationIgnored private var isRunning = false
+    @ObservationIgnored private var lifecycle: Task<Void, Never>?
 
     static let offlineAfter: Duration = .seconds(3)
 
@@ -80,7 +81,7 @@ public final class Client {
         isRunning = true
         shared?.empty { try store.send($0.message, to: $0.conversation, at: $0.createdAt) }
         show(Sync.Status.connecting)
-        Task {
+        inOrder { [sync, outbox] in
             await sync.start()
             await outbox.open()
         }
@@ -92,8 +93,21 @@ public final class Client {
         (isRunning, isConnected) = (false, false)
         offlineSoon?.cancel()
         offlineSoon = nil
-        await outbox.handOver()
-        await sync.stop()
+        await inOrder { [sync, outbox] in
+            await outbox.handOver()
+            await sync.stop()
+        }.value
+    }
+
+    /// One after the other: an app that comes and goes quickly must not end with an open stream in the background.
+    @discardableResult
+    private func inOrder(_ work: @escaping @Sendable () async -> Void) -> Task<Void, Never> {
+        let next = Task { [lifecycle] in
+            await lifecycle?.value
+            await work()
+        }
+        lifecycle = next
+        return next
     }
 
     /// iOS started the app because something was sent in the background.
@@ -112,7 +126,7 @@ public final class Client {
         isRunning = false
         offlineSoon?.cancel()
         for follower in followers { follower.cancel() }
-        await sync.stop()
+        await inOrder { [sync] in await sync.stop() }.value
         courier.close()
         api.close()
         store.close()

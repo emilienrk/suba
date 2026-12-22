@@ -231,6 +231,24 @@ import Testing
         await client.close()
     }
 
+    /// It comes and goes faster than it connects.
+    @Test func anAppThatLeavesAtOnce() async throws {
+        let launched = try await launch(), proxy = try await Proxy(to: launched.server.port)
+        let client = try Client(api: API(await pair(launched.server, port: proxy.port), shelf: .none), store: Store(), folder: nil,
+                                shared: nil, background: .default)
+        for _ in 0..<5 {
+            client.resume()
+            await client.pause()
+        }
+        try await Task.sleep(for: .milliseconds(300))  // a token that was asked for still comes
+        let before = proxy.accepted
+        try await Task.sleep(for: .milliseconds(1_500))  // longer than the first waits of a loop that would go on
+        #expect(proxy.accepted == before && !client.isConnected)
+        client.resume()
+        try await until("it is back") { client.isConnected }
+        await client.close()
+    }
+
     @Test func pairingProblems() async throws {
         let launched = try await launch(), server = launched.server
         func problem(_ link: URL) async throws -> (any Error)? {

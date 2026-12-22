@@ -11,7 +11,7 @@ struct ServerPage: View {
     @State private var isUnreachable = false
 
     var body: some View {
-        Form {
+        SettingsForm {
             Section {
                 LabeledContent("Adresse", value: client.api.pairing.url.absoluteString)
                 LabeledContent("Connexion") {
@@ -37,7 +37,6 @@ struct ServerPage: View {
                     .padding(.top, 20)
             }
         }
-        .settingsStyle()
         .navigationTitle("Serveur")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: client.isConnected) { if let known = try? await client.api.status() { status = known } }

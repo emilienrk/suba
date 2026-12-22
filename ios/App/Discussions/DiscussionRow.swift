@@ -55,7 +55,14 @@ struct DiscussionRow: View {
         if conversation.locked { return Text("Verrouillée").foregroundStyle(Palette.muted) }
         if row.isRefused { return Text("Un message n’est pas parti").foregroundStyle(Palette.danger) }
         if isAtWork { return Text("Répond en ce moment").foregroundStyle(Palette.live) }
-        return Text(verbatim: conversation.preview.replacing(/[*`#]+/, with: "")).foregroundStyle(Palette.muted)  // it is Markdown
+        return Text(verbatim: conversation.preview.plain).foregroundStyle(Palette.muted)
+    }
+}
+
+extension String {
+    /// A piece of Markdown on one line, without its marks.
+    var plain: String {
+        replacing(/[*`#|]+/, with: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ").replacing(/\ ([.,])/) { $0.1 }
     }
 }
 

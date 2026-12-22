@@ -7,7 +7,7 @@ struct ApplicationPage: View {
     @AppStorage(Preferences.haptics) private var haptics = true
 
     var body: some View {
-        Form {
+        SettingsForm {
             Section {
                 Picker("Thème", selection: $theme) {
                     ForEach(Preferences.Theme.allCases, id: \.self) { Text($0.name).tag($0) }
@@ -17,7 +17,6 @@ struct ApplicationPage: View {
                 Text("Une vibration légère marque la fin d’une réponse. La taille du texte suit celle de ton iPhone.")
             }
         }
-        .settingsStyle()
         .navigationTitle("Application")
         .navigationBarTitleDisplayMode(.inline)
     }

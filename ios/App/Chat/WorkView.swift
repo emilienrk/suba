@@ -64,6 +64,7 @@ struct WorkView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(Palette.card, in: .rect(cornerRadius: 20))
+        .padding(.bottom, 14)
         .accessibilityIdentifier("steps")
     }
 }

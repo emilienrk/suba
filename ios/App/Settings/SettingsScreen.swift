@@ -26,7 +26,7 @@ struct SettingsScreen: View {
     var body: some View {
         @Bindable var router = router
         NavigationStack(path: $router.settings) {
-            List {
+            SettingsForm {
                 Section("Agents") {
                     ForEach(client.agents) { agent in
                         NavigationLink(value: SettingsPage.agent(agent.id)) {
@@ -56,7 +56,6 @@ struct SettingsScreen: View {
                 }
             }
             .foregroundStyle(Palette.text)
-            .settingsStyle()
             .offlineBanner(client)
             .navigationTitle("Réglages")
             .toolbarTitleDisplayMode(.inlineLarge)
@@ -88,10 +87,12 @@ struct SettingsScreen: View {
     }
 }
 
-extension View {
-    /// The cards of the mockup.
-    func settingsStyle() -> some View {
-        listStyle(.insetGrouped)
+/// A page of settings, with the cards of the mockup.
+struct SettingsForm<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        Form { Group { content }.listRowBackground(Palette.card) }
             .scrollContentBackground(.hidden)
             .background(Palette.background)
     }

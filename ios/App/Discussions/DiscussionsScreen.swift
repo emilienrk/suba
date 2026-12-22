@@ -20,7 +20,7 @@ struct DiscussionsScreen: View {
                     SearchResults(query: query)
                 }
             }
-            .background(Palette.background)
+            .background { Palette.background.ignoresSafeArea() }  // behind the keyboard too
             .offlineBanner(client)
             .navigationTitle("Discussions")
             .toolbarTitleDisplayMode(.inlineLarge)

@@ -53,7 +53,7 @@ struct SearchResults: View {
             if result.locked {
                 Label("Verrouillée", systemImage: "lock").font(.subheadline).foregroundStyle(Palette.muted)
             } else if !result.extract.isEmpty {
-                Text(verbatim: result.extract).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(2)
+                Text(verbatim: result.extract.plain).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(2)
             }
         }
         .foregroundStyle(Palette.text)

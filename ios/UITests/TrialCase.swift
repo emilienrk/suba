@@ -64,6 +64,12 @@ class TrialCase: XCTestCase {
         XCTAssert(self.text(text).waitForExistence(timeout: timeout), "« \(text) » is not on the screen")
     }
 
+    /// A screenshot in the folder of `TEST_RUNNER_SUBA_SHOTS`, to look at. Does nothing without it.
+    func shoot(_ name: String) throws {
+        guard let folder = ProcessInfo.processInfo.environment["SUBA_SHOTS"] else { return }
+        try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: folder).appending(path: "\(name).png"))
+    }
+
     /// Face ID in the simulator: it has to be enrolled before the app asks for it.
     enum FaceID {
         static func enroll() { post("com.apple.BiometricKit.enrollmentChanged", 1) }

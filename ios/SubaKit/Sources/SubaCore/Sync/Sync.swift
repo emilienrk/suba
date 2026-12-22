@@ -34,7 +34,10 @@ public actor Sync {
 
     func start() {
         guard work == nil else { return }
-        work = Task { await run() }
+        work = Task {
+            await patience.reset()  // the app is back: what failed before does not count
+            await run()
+        }
     }
 
     func stop() async {

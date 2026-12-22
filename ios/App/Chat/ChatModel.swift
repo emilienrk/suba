@@ -179,6 +179,7 @@ final class ChatModel {
     /// Does nothing when the beginning of the conversation is already there.
     func loadOlder() {
         guard !isLoading, !isWhole else { return }
+        isLoading = true  // now: the list asks once for each row that shows
         Task { _ = await loadPage() }
     }
 

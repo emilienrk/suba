@@ -18,7 +18,7 @@ final class MessageListController: UIViewController {
         case nothing
     }
 
-    private let model: ChatModel
+    let model: ChatModel
     private let table = FlippedTableView(frame: .zero, style: .plain)
     private let composer: UIHostingController<ComposerView>
     private lazy var composerHeight = composer.view.heightAnchor.constraint(equalToConstant: 60)
@@ -149,7 +149,7 @@ final class MessageListController: UIViewController {
 
     private func placeUnderBars() {
         let below = view.bounds.height - composer.view.frame.minY
-        let insets = UIEdgeInsets(top: below + 4, left: 0, bottom: view.safeAreaInsets.top + 8, right: 0)
+        let insets = UIEdgeInsets(top: below + 12, left: 0, bottom: view.safeAreaInsets.top + 8, right: 0)
         guard insets != table.contentInset else { return }
         // What is above the keyboard rises with it, wherever the user is reading. A finger that closes it moves the list alone.
         let offset = table.contentOffset.y + table.contentInset.top - insets.top
@@ -205,6 +205,22 @@ final class MessageListController: UIViewController {
         guard ["http", "https"].contains(link.scheme?.lowercased()) else { return .systemAction }
         present(SFSafariViewController(url: link), animated: true)
         return .handled
+    }
+
+    // For the menu of a message.
+
+    func message(at path: IndexPath) -> String? {
+        path.row < ids.count ? ids[path.row].message : nil
+    }
+
+    func visibleCells(of message: String) -> [UITableViewCell] {
+        (table.indexPathsForVisibleRows ?? []).filter { ids[$0.row].message == message }.compactMap(table.cellForRow)
+    }
+
+    /// Between the title and the field.
+    var readingArea: CGRect {
+        let top = view.safeAreaInsets.top
+        return CGRect(x: 0, y: top, width: view.bounds.width, height: composer.view.frame.minY - top)
     }
 
     private func path(of id: RowID) -> IndexPath? {
