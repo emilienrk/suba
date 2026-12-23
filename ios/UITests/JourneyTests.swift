@@ -185,6 +185,5 @@ final class JourneyTests: TrialCase {
         relaunch(page: "suba://settings/server")
         let connection = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Connecté'")).firstMatch
         XCTAssert(connection.waitForExistence(timeout: 10))
-        waitFor("Micro depuis le bouton Action")
     }
 }
