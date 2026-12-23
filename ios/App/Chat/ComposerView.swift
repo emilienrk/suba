@@ -16,6 +16,7 @@ struct ComposerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let row = model.working { ActivityLine(row: row, model: model) }
+            EngineMenu(model: model)
             field
         }
         .padding(.horizontal, 12)
