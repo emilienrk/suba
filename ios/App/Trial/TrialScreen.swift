@@ -15,6 +15,8 @@ struct TrialScreen: View {
         Group {
             if name == "rows" {
                 RowsTrial()
+            } else if name == "phone" {
+                PhoneTrial()
             } else if let server {
                 NavigationStack(path: $path) {
                     List { NavigationLink(String("Discussion de 2 000 messages"), value: FalseServer.conversation) }
@@ -30,7 +32,7 @@ struct TrialScreen: View {
             if let result = ListTour.shared.result { Text(verbatim: result).font(.caption2).accessibilityIdentifier("tour") }
         }
         .task {
-            guard name != "rows" else { return }
+            guard !["rows", "phone"].contains(name) else { return }
             server = try? await FalseServer(messages: name == "samples" ? FalseServer.samples : FalseServer.long())
             if name != "list" { path = [FalseServer.conversation] }
             guard let name = UserDefaults.standard.string(forKey: "answer"), let answer = FalseServer.Answer(rawValue: name),
