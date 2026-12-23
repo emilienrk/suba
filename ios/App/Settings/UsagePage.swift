@@ -73,7 +73,7 @@ struct UsagePage: View {
         case .outdated:
             VStack(alignment: .leading, spacing: 4) {
                 Label("Trop ancien pour Suba", systemImage: "exclamationmark.triangle").foregroundStyle(Palette.danger)
-                if let detail = backend?.detail { Text(detail).font(.footnote).foregroundStyle(Palette.muted).textSelection(.enabled) }
+                if let detail = backend?.detail { Text("Ce que dit \(backend?.label ?? "") : \(detail)").font(.footnote).foregroundStyle(Palette.muted).textSelection(.enabled) }
             }
         case .some:
             LabeledContent("Connecté") { Text(backend?.version ?? "") }

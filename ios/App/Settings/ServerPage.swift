@@ -91,12 +91,13 @@ struct ServerPage: View {
                 Text("Les moteurs d’abord, puis Suba, qui attend que tes agents aient fini avant de redémarrer.")
             }
             ForEach(results, id: \.name) { result in
+                let name = result.name == "suba" ? "Suba" : Backend.name(result.name)
                 VStack(alignment: .leading, spacing: 3) {
-                    LabeledContent(result.name == "suba" ? "Suba" : Backend.name(result.name)) {
+                    LabeledContent(name) {
                         Text(result.before == result.after ? result.after : "\(result.before) → \(result.after)").monospacedDigit()
                     }
                     if let problem = result.problem.words { Text(problem).font(.subheadline).foregroundStyle(Palette.danger) }
-                    if !result.detail.isEmpty { Text(result.detail).font(.footnote).foregroundStyle(Palette.muted).textSelection(.enabled) }
+                    if !result.detail.isEmpty { Text("Ce que dit \(name) : \(result.detail)").font(.footnote).foregroundStyle(Palette.muted).textSelection(.enabled) }
                 }
             }
         } footer: {

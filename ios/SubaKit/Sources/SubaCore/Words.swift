@@ -2,6 +2,27 @@ import Foundation
 
 // What the server says in its own words, in those of the user.
 
+extension APIError {
+    /// What its code means, whatever was asked. `message` is in English: it is for the log.
+    public var words: String {
+        switch code {
+        case .notFound: String(localized: "Il n’est plus sur le serveur.", bundle: .module)
+        case .conflict: String(localized: "Ce n’est pas possible pour l’instant.", bundle: .module)
+        case .tooLarge: String(localized: "C’est trop long pour le serveur.", bundle: .module)
+        case .unavailable: String(localized: "Il manque une partie facultative au serveur.", bundle: .module)
+        case .unreachable: String(localized: "Le service que ton serveur interroge ne répond pas. Réessaie plus tard.", bundle: .module)
+        case .noSpace: String(localized: "Le serveur n’a plus de place.", bundle: .module)
+        case .intercepted: String(localized: "Quelque chose, entre l’iPhone et ton serveur, a répondu à sa place. Réessaie plus tard.", bundle: .module)
+        case .busy: String(localized: "Le serveur a trop à faire. Réessaie dans un instant.", bundle: .module)
+        case .clock: String(localized: "L’iPhone et le serveur n’ont pas la même heure. Règle celle qui est fausse.", bundle: .module)
+        case .unauthorized, .signature, .expired, .unknownDevice:
+            String(localized: "Le serveur ne reconnaît pas cet iPhone. S’il a été retiré, relie-le de nouveau.", bundle: .module)
+        case .invalid: String(localized: "Le serveur n’accepte pas cette demande.", bundle: .module)
+        case .unknown: String(localized: "Le serveur a eu un problème. Son journal dit lequel.", bundle: .module)
+        }
+    }
+}
+
 extension Usage.Window {
     /// « 5 heures », « Gemini, semaine »: the CLIs write « 5 h », « Gemini: weekly », « Go · week ».
     public var name: String {
@@ -36,6 +57,14 @@ extension Backend {
 }
 
 extension ServerVoice {
+    /// While the server does not list its voices: « Vivienne », of `fr-FR-VivienneMultilingualNeural`, and « Google Aoede », of
+    /// `fr-FR-Chirp3-HD-Aoede`.
+    public static func shortName(of id: String) -> String {
+        if let found = id.wholeMatch(of: /[a-z]+-[A-Z]+-Chirp3-HD-(\w+)/) { return "Google \(found.1)" }
+        guard let found = id.wholeMatch(of: /[a-z]+-(?:\w+-)+?(\w+?)(?:Multilingual)?Neural/) else { return id }
+        return String(found.1)
+    }
+
     /// « Vivienne », of « Microsoft VivienneMultilingual Online (Natural) - French (France) », and « Google Aoede, voix féminine », of
     /// « Google Aoede (female) ». Another name stays as it is.
     public var shortName: String {

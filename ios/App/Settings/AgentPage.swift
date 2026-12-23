@@ -66,6 +66,7 @@ struct AgentPage: View {
             await voices.load(client.api.voices, saying: [
                 .unavailable: String(localized: "Ton serveur ne sait pas lire à voix haute."),
                 .unreachable: String(localized: "Les voix ne sont pas disponibles pour l’instant."),
+                .notFound: String(localized: "Ton serveur est trop ancien pour choisir une voix."),
             ])
         }
         .sheet(item: $sheet) { sheet in
@@ -187,7 +188,7 @@ struct AgentPage: View {
 
     private func voiceName(_ id: String?) -> String {
         guard let id else { return String(localized: "Par défaut") }
-        return voices.value?.first { $0.id == id }?.shortName ?? id
+        return voices.value?.first { $0.id == id }?.shortName ?? ServerVoice.shortName(of: id)
     }
 
     // MARK: What it may do

@@ -95,16 +95,6 @@ extension Error {
         guard let error = self as? APIError else {
             return self is URLError ? String(localized: "Le serveur est injoignable. Réessaie quand la connexion sera revenue.") : localizedDescription
         }
-        if let words = own[error.code] { return words }
-        return switch error.code {
-        case .notFound: String(localized: "Il n’est plus sur le serveur.")
-        case .conflict: String(localized: "Ce n’est pas possible pour l’instant.")
-        case .tooLarge: String(localized: "C’est trop long pour le serveur.")
-        case .unavailable: String(localized: "Il manque une partie facultative au serveur.")
-        case .unreachable: String(localized: "Le service que ton serveur interroge ne répond pas. Réessaie plus tard.")
-        case .noSpace: String(localized: "Le serveur n’a plus de place.")
-        case .intercepted: String(localized: "Quelque chose, entre l’iPhone et ton serveur, a répondu à sa place. Réessaie plus tard.")
-        default: String(localized: "Le serveur a refusé : \(error.message)")
-        }
+        return own[error.code] ?? error.words
     }
 }
