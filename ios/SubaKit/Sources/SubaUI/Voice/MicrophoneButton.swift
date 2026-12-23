@@ -25,7 +25,7 @@ public struct MicrophoneButton: View {
     private var isHeld: Bool { gesture.phase == .holding }
     private var symbol: String { gesture.isLocked ? "arrow.up" : isDictating ? "stop.fill" : "mic" }
     /// It stands out of its place, without pushing the rest.
-    private var size: CGFloat { !isHeld ? 44 : reduceMotion ? 58 : 58 + 16 * height }
+    private var size: CGFloat { isHeld ? 58 : 44 }
 
     public var body: some View {
         Image(systemName: symbol)
@@ -34,6 +34,7 @@ public struct MicrophoneButton: View {
             .frame(width: size, height: size)
             .contentShape(.circle)
             .glassEffect(.regular.tint(Palette.accent).interactive(), in: .circle)
+            .background { if isHeld || isDictating { halo } }
             .frame(width: 44, height: 44)
             .animation(.smooth(duration: 0.15), value: size)
             .overlay(alignment: .bottom) { if isHeld { lock } }
@@ -91,6 +92,16 @@ public struct MicrophoneButton: View {
 
     private func tell(_ outcome: VoiceGesture.Outcome?) {
         if let outcome { perform(outcome) }
+    }
+
+    /// It grows with the voice, or only gets brighter for those who want less motion.
+    private var halo: some View {
+        Circle()
+            .fill(Palette.accent)
+            .opacity(reduceMotion ? 0.5 * height : 0.4)
+            .frame(width: size + (reduceMotion ? 20 : 44 * height), height: size + (reduceMotion ? 20 : 44 * height))
+            .animation(.smooth(duration: 0.15), value: height)
+            .allowsHitTesting(false)
     }
 
     /// Where to slide so that the recording goes on without the finger.
