@@ -135,16 +135,63 @@ final class DictationTests: OutsideCase {
         XCTAssertFalse(text("Assistant t’écoute").exists)
     }
 
-    /// Without a model nor the right to the microphone, the background is not enough: the app comes, and says why.
-    func testItOpensTheAppWhenItCannotListenAlone() async throws {
+    /// The voice notes that came to the server since `before`.
+    private func notes(after before: [File]) async throws -> [File] {
+        for _ in 0..<100 {
+            let new = try await other.files(kind: .voice).filter { file in !before.contains { $0.id == file.id } }
+            if !new.isEmpty { return new }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return []
+    }
+
+    /// The first press waits for the answer of the user.
+    private func pressWithoutTheRight(then button: String) async throws {
+        app.resetAuthorizationStatus(for: .microphone)
         reopen([])
         try await leaveTheApp()
-        try await press()
+        // Not on the main actor, which the wait below holds.
+        let intent = intents.intents["DictateIntent"].makeIntent()
+        let pressing = Task.detached { _ = try await intent.run() }
         XCTAssert(app.wait(for: .runningForeground, timeout: 10))
+        try need(springboard.alerts.buttons[button].firstMatch, "the alert with « \(button) »").tap()
+        try await pressing.value
+    }
+
+    /// Without the right to the microphone, the background is not enough: the app comes, and says why.
+    func testItOpensTheAppWhenItCannotListenAlone() async throws {
+        try await pressWithoutTheRight(then: "Ne pas autoriser")
         waitFor("Personne ne t’écoute")
         try shoot("dictation-refused")
         app.buttons["Fermer"].tap()
         XCTAssert(text("Personne ne t’écoute").waitForNonExistence(timeout: 5))
+    }
+
+    /// The simulator has no model, like an iPhone that does not know the language.
+    func testAVoiceNoteWithoutAModel() async throws {
+        let before = try await other.files(kind: .voice)
+        try await pressWithoutTheRight(then: "Autoriser")
+        waitFor("Cet iPhone ne sait pas écrire cette langue : ce sera un vocal.")
+        waitFor("0:02")
+        try shoot("dictation-voice")
+        try await press()
+        XCTAssert(field.waitForExistence(timeout: 10), "its conversation")
+        let sent = try await notes(after: before)
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertGreaterThan(sent.first?.info.seconds ?? 0, 1.5)
+    }
+
+    /// Nothing of a voice note is lost either: the app asks when it opens.
+    func testTheAppDiesDuringAVoiceNote() async throws {
+        let before = try await other.files(kind: .voice)
+        try await pressWithoutTheRight(then: "Autoriser")
+        waitFor("0:02")
+        reopen([])
+        waitFor("Envoyer ce message ?")
+        app.buttons["Envoyer"].tap()
+        XCTAssert(field.waitForExistence(timeout: 10), "its conversation")
+        let sent = try await notes(after: before)
+        XCTAssertEqual(sent.count, 1)
     }
 
     func testTheAgentOfTheShortcut() async throws {
