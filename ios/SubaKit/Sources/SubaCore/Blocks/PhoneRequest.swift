@@ -61,6 +61,10 @@ extension Block.PhoneRequest {
         let name = list.isEmpty ? "" : " «\u{A0}\(list)\u{A0}»"
         let source = action == .listEvents ? String(localized: "ton calendrier\(name)", bundle: .module)
             : String(localized: "tes rappels\(name)", bundle: .module)
+        var (starts, ends) = (starts, ends)
+        if case .result(let result) = answer {  // without dates, the iPhone chose them
+            (starts, ends) = (result["from"]?.string.flatMap { Moment($0) } ?? starts, result["to"]?.string.flatMap { Moment($0) } ?? ends)
+        }
         let period: String? = switch (starts, ends) {
         case (let start?, let end?): words.days(start, end)
         case (let start?, nil): String(localized: "à partir du \(words.short(start.date))", bundle: .module)

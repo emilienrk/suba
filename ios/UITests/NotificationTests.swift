@@ -3,102 +3,9 @@ import SubaCore
 import SubaTesting
 import XCTest
 
-/// What is done without opening the app. The trial server needs an Apple that pushes to this simulator: see `apple.py`.
-final class NotificationTests: OutsideCase {
-    private var other: API!
-    /// The network of the app.
-    private var proxy: Proxy!
-    /// A question that nobody answered keeps one of the four places of the agents.
-    private var started: [String] = []
-
-    override func setUp() async throws {
-        try await super.setUp()
-        try XCTSkipUnless(FileManager.default.fileExists(atPath: server.folder.appending(path: "apple.jsonl").path), "no Apple: see apple.py")
-        other = try await otherDevice()
-        // The iPhones of the other tests, which are this one: each notification would come once for each.
-        for device in try await other.devices() where device.id != other.pairing.device { try await other.removeDevice(device.id) }
-        proxy = try await Proxy(to: server.port)
-        try launchPaired(port: proxy.port)
-        startConversation()
-        write("SAY premier")
-        waitFor("premier")
-        // The server has the token of this iPhone.
-        for _ in 0..<50 {
-            if try await other.devices().contains(where: \.push) { return }
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        XCTFail("the token was not sent")
-    }
-
-    override func tearDown() async throws {
-        for conversation in started { try? await other.stop(conversation) }
-        try server?.set(mode: "ok")
-        try await super.tearDown()
-    }
-
-    // MARK: What the server says
-
-    /// From another device, in a conversation with this title. Returns its id.
-    private func say(_ text: String, in title: String) async throws -> String {
-        let conversation = newID(), silence = server.folder.appending(path: "apple.off")
-        started.append(conversation)
-        let mode = (try? String(contentsOf: server.folder.appending(path: "fakes/claude.mode"), encoding: .utf8)) ?? "ok"
-        try server.set(mode: "ok")
-        try Data().write(to: silence)
-        _ = try await other.sendIncognito(OutgoingMessage(text: "SAY d’accord"), to: conversation)
-        _ = try await message(conversation) { $0.status == .done && $0.role == .agent }
-        try FileManager.default.removeItem(at: silence)
-        try server.set(mode: mode)
-        try await other.changeConversations([conversation], ConversationChanges(title: title))
-        _ = try await other.sendIncognito(OutgoingMessage(text: text), to: conversation)
-        return conversation
-    }
-
-    private func messages(_ conversation: String) async throws -> [Message] {
-        try await other.messages(conversation, around: 100)
-    }
-
-    @discardableResult
-    private func message(_ conversation: String, _ what: String = "a message", _ isIt: (Message) -> Bool) async throws -> Message {
-        for _ in 0..<200 {
-            if let found = try await messages(conversation).last(where: isIt) { return found }
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        XCTFail("\(what) never came in \(conversation): \(try await messages(conversation).map { "\($0.role) \($0.status) \($0.text)" })")
-        throw CancellationError()
-    }
-
+/// What is done without opening the app.
+final class NotificationTests: NoticeCase {
     private static let question = #"TOOL ask_user {"question": "La place est libérée. Je relance la sauvegarde quand ?", "options": ["Maintenant", "Cette nuit", "Jamais"]}"#
-
-    // MARK: What iOS shows
-
-    private func banner(_ words: String) -> XCUIElement {
-        springboard.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'NotificationShortLookView' AND label CONTAINS %@", words)).firstMatch
-    }
-
-    private func unfold(_ words: String) throws {
-        try need(banner(words), "a notification with « \(words) »", 15).press(forDuration: 0.8)
-    }
-
-    private func press(_ button: String) throws {
-        try need(springboard.buttons[button].firstMatch, "the button « \(button) »").tap()
-    }
-
-    /// The keyboard of a notification that is unfolded.
-    private func reply(_ text: String) throws {
-        let field = springboard.textViews.matching(NSPredicate(format: "placeholderValue == 'Message'")).firstMatch
-        // Our own view opens the keyboard at once, iOS's does not.
-        if !field.waitForExistence(timeout: 2) { try press("Répondre") }
-        try need(field, "the field").typeText(text)
-        try press("Envoyer")
-    }
-
-    private func leave(closed: Bool = false) {
-        XCUIDevice.shared.press(.home)
-        if closed { app.terminate() }
-    }
-
-    private var isOpen: Bool { app.state == .runningForeground }
 
     // MARK: The buttons
 
@@ -191,12 +98,6 @@ final class NotificationTests: OutsideCase {
 
     private static let reminder = #"TOOL iphone {"action": "add_reminder", "title": "Acheter du café", "start": "2026-12-24T18:00", "list": "Courses"}"#
 
-    private func allowPhone() async throws {
-        var changes = AgentChanges()
-        changes.phone = true
-        try await other.changeAgent("assistant", changes)
-    }
-
     func testRefuseWhatAnAgentAsksOfTheIPhone() async throws {
         try await allowPhone()
         leave(closed: true)
@@ -209,19 +110,6 @@ final class NotificationTests: OutsideCase {
         let answer = try await message(conversation, "the refusal") { $0.text == "The user refused." }
         XCTAssertEqual(answer.blocks.first?.answer, .refused)
         XCTAssertFalse(isOpen)
-    }
-
-    /// Until the calendar and the reminders are there, « Ajouter » sends to the app, and nothing is done.
-    func testAgreeToWhatAnAgentAsks() async throws {
-        try await allowPhone()
-        leave(closed: true)
-        let conversation = try await say(Self.reminder, in: "Courses de Noël")
-        try unfold("Courses de Noël")
-        try press("Ajouter")
-        try need(banner("Ouvre la discussion pour répondre à cette demande."), "the notification", 15)
-        try shoot("problem")
-        let asked = try await message(conversation, "the request") { !$0.blocks.isEmpty }
-        XCTAssertEqual(asked.blocks.first?.open, true)
     }
 
     // MARK: What is hidden, and what is on the screen

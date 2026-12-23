@@ -158,7 +158,7 @@ public final class Client {
         sendWaiting()
     }
 
-    /// Not for a secret, nor for what the iPhone was asked: these go at once, by `api.answer`.
+    /// Not for a secret, nor to refuse what the iPhone was asked: these go at once, by `api.answer`.
     public func answer(_ block: String, in conversation: String, _ answer: BlockAnswer) {
         try? store.answer(block, in: conversation, answer)
         sendWaiting()

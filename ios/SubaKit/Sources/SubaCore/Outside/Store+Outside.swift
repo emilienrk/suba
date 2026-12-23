@@ -29,6 +29,16 @@ public struct Turn: Equatable, Sendable {
     }
 }
 
+/// An open block of the type `phone`, and where it is.
+public struct AskedOfPhone: Equatable, Sendable, Identifiable {
+    public var block: Block
+    public var request: Block.PhoneRequest
+    public var message: String
+    public var conversation: String
+
+    public var id: String { block.id }
+}
+
 extension Store {
     public func turn(_ conversation: String) throws -> Turn {
         try database.read { try Self.turn($0, conversation) }
@@ -70,6 +80,24 @@ extension Store {
                 if let block = notice.block { return message.blocks.first { $0.id == block }?.open != true }
                 let position: Int = row["position"], read: Int = row["read"]
                 return !message.isUnderWay && position <= read
+            }
+        }
+    }
+
+    /// What the agents ask of this iPhone and that nobody has answered, the oldest first. At once, then at each change.
+    public func phoneRequests() -> some AsyncSequence<[AskedOfPhone], any Error> & Sendable {
+        ValueObservation.tracking(Self.phoneRequests).removeDuplicates().values(in: database)
+    }
+
+    @Sendable private static func phoneRequests(_ db: Database) throws -> [AskedOfPhone] {
+        let answered = try Set(String.fetchAll(db, sql: "SELECT id FROM outbox WHERE kind = 'block'"))
+        return try Row.fetchAll(db, sql: """
+            SELECT conversation_id, json FROM messages WHERE instr(json ->> '$.blocks', '"open":true') > 0 ORDER BY n
+            """).flatMap { row -> [AskedOfPhone] in
+            guard let message: Message = try? Wire.decode(from: Data((row["json"] as String).utf8)) else { return [] }
+            return message.blocks.compactMap { block in
+                guard block.open, !answered.contains(OutboxItem.id(ofBlock: block.id)), case .phone(let request) = block.content else { return nil }
+                return AskedOfPhone(block: block, request: request, message: message.id, conversation: row["conversation_id"])
             }
         }
     }

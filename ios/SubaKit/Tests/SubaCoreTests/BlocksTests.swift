@@ -33,6 +33,7 @@ import Testing
         let zone = Self.words.calendar.timeZone, date = try moment("2026-12-23T08:05").date
         #expect(Moment.day(date, timeZone: zone) == "2026-12-23" && Moment.time(date, timeZone: zone) == "08:05")
         #expect(Moment(time: "08:05", now: date, timeZone: zone)?.date == date && Moment(time: "8 h") == nil)
+        #expect(Moment("2026-12-23T08:05")?.text == "2026-12-23T08:05" && Moment("2026-12-23")?.text == "2026-12-23")
     }
 
     @Test func datesInWords() throws {
@@ -89,6 +90,8 @@ import Testing
         #expect(try phone("list_reminders", list: "Courses").reading(.notAllowed, isOpen: false, here) == "N'a pas pu lire tes rappels «\u{A0}Courses\u{A0}»")
         #expect(try phone("list_events", start: "2026-12-22T14:00").reading(.result([:]), isOpen: false, here)
             == "A lu ton calendrier, à partir du 22 décembre")
+        #expect(try phone("list_events").reading(.result(["from": "2026-12-22", "to": "2026-12-29"]), isOpen: false, here)
+            == "A lu ton calendrier, du 22 au 29 décembre")
         #expect(try phone("list_reminders", end: "2027-01-01").reading(nil, isOpen: true, here) == "Lit tes rappels, jusqu'au 1er janvier 2027")
         let reminder = try phone("add_reminder", title: "x")
         #expect(!reminder.isReading && reminder.outcome(.result([:])) == "Ajouté dans Rappels.")

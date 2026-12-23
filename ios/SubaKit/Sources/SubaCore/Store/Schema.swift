@@ -37,6 +37,7 @@ enum Schema {
         ) STRICT;
         CREATE INDEX messages_by_position ON messages (conversation_id, position);
         CREATE INDEX messages_at_work ON messages (conversation_id) WHERE json ->> '$.status' = 'running';
+        CREATE INDEX messages_asking ON messages (n) WHERE instr(json ->> '$.blocks', '"open":true') > 0;
 
         -- Cut like the server's: a search finds the same on both sides.
         CREATE VIRTUAL TABLE messages_fts USING fts5 (

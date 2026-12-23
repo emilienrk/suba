@@ -26,6 +26,9 @@ public struct Moment: Hashable, Sendable {
         self.init(date, hasTime: match.4 != nil)
     }
 
+    /// As an agent writes it.
+    public var text: String { hasTime ? "\(Self.day(date))T\(Self.time(date))" : Self.day(date) }
+
     /// `2026-12-23`, as the server's forms have it.
     public static func day(_ date: Date, timeZone: TimeZone = .current) -> String {
         date.formatted(Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day())

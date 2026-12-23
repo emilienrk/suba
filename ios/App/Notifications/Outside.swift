@@ -10,6 +10,7 @@ final class Outside {
     let client: Client
     let registration: Registration
     let activities: Activities
+    let phone: PhoneTool
     private let replies: Replies
     private var followers: [Task<Void, Never>] = []
 
@@ -18,6 +19,7 @@ final class Outside {
         registration = Registration(client)
         activities = Activities(client)
         replies = Replies(client, folder: AppModel.folder)
+        phone = PhoneTool(client, replies, folder: AppModel.folder)
         client.onSend = { conversation in
             // From a notification, there is nobody to ask, and iOS lets no activity begin.
             guard UIApplication.shared.applicationState != .background else { return }
@@ -42,6 +44,7 @@ final class Outside {
         client.onSend = nil
         registration.close()
         activities.close()
+        phone.close()
         let center = UNUserNotificationCenter.current()
         center.removeAllDeliveredNotifications()
         center.setBadgeCount(0)
@@ -116,7 +119,7 @@ final class Outside {
             } catch {
                 tell(.notRetried, notice)
             }
-        case .accept, .refuse: await PhoneRequests.settle(button == .accept, notice, client, replies) { self.tell($0, notice) }
+        case .accept, .refuse: await phone.settle(button == .accept, notice) { self.tell($0, notice) }
         case .open: break
         }
     }

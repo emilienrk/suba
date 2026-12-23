@@ -163,4 +163,20 @@ import Testing
         try await store.apply(["messages": [Wrote.message("a2", 4, rev: 2, question(false))]], 2)
         #expect(try store.settled(among: notices) == Array(notices.prefix(2)))
     }
+
+    @Test func whatIsAskedOfTheIPhone() async throws {
+        let store = try await store([Wrote.conversation("c")])
+        func asking(_ type: String, open: Bool = true) -> JSONObject {
+            let request = ["action": "list_events", "title": "", "notes": "", "list": "", "start": "2026-12-22", "end": "", "place": ""]
+            return ["status": "done", "blocks": [["id": "\(type)-\(open)", "type": type, "data": request, "state": [:], "open": open, "text": ""]]]
+        }
+        try await store.add([Wrote.message("a1", 2, asking("phone", open: false)), Wrote.message("a2", 4, asking("phone")),
+                             Wrote.message("a3", 6, asking("another"))])
+        var requests = store.phoneRequests().makeAsyncIterator()
+        let asked = try #require(try await requests.next())
+        #expect(asked.map(\.id) == ["phone-true"] && asked[0].message == "a2" && asked[0].conversation == "c" && asked[0].request.isReading)
+        // Answered, even if the server does not know it yet.
+        try store.answer("phone-true", in: "c", .result([:]))
+        #expect(try await requests.next() == [])
+    }
 }
