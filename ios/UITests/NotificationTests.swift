@@ -156,7 +156,7 @@ final class NotificationTests: NoticeCase {
         try shoot("foreground")
         banner(word).tap()
         waitFor(word)
-        XCTAssert(app.staticTexts["Ailleurs"].firstMatch.exists)
+        XCTAssert(app.navigationBars.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Ailleurs'")).firstMatch.exists)
     }
 
     /// Reading a conversation takes its notifications away, and them only.
