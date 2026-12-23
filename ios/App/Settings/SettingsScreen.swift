@@ -23,13 +23,23 @@ enum SettingsPage: Hashable {
 struct SettingsScreen: View {
     @Environment(Client.self) private var client
     @Environment(Router.self) private var router
+    /// Where the user has just dropped them, until the server says the same.
+    @State private var order: [String]?
+    @State private var deleted: Agent?
+    @State private var errand = Errand()
+    @State private var editMode = EditMode.inactive
+
+    private var agents: [Agent] {
+        guard let order else { return client.agents }
+        return client.agents.sorted { (order.firstIndex(of: $0.id) ?? .max) < (order.firstIndex(of: $1.id) ?? .max) }
+    }
 
     var body: some View {
         @Bindable var router = router
         NavigationStack(path: $router.settings) {
             SettingsForm {
-                Section("Agents") {
-                    ForEach(client.agents) { agent in
+                Section {
+                    ForEach(agents) { agent in
                         NavigationLink(value: SettingsPage.agent(agent.id)) {
                             HStack(spacing: 12) {
                                 AvatarView(agent.avatar, size: 38)
@@ -40,7 +50,14 @@ struct SettingsScreen: View {
                             }
                         }
                     }
-                    NavigationLink(value: SettingsPage.newAgent) { Label("Nouvel agent", systemImage: "plus") }
+                    .onMove(perform: move)
+                    .onDelete { places in deleted = places.first.map { agents[$0] } }
+                    .deleteDisabled(agents.count < 2)
+                    line("Nouvel agent", "plus", .newAgent)
+                } header: {
+                    Text("Agents")
+                } footer: {
+                    if agents.count > 1 { Text("Le premier répond quand tu n’en choisis pas.") }
                 }
                 Section("Cet iPhone") {
                     line("Application", "iphone", .application)
@@ -56,15 +73,32 @@ struct SettingsScreen: View {
                     line("Serveur", "server.rack", .server)
                 }
             }
-            .foregroundStyle(Palette.text)
             .navigationTitle("Réglages")
             .toolbarTitleDisplayMode(.inlineLarge)
+            .toolbar { if agents.count > 1 { EditButton() } }
+            .environment(\.editMode, $editMode)
+            .onChange(of: client.agents.map(\.id)) { order = nil }
+            .deletion(of: $deleted, errand)
+            .alert(errand)
             .navigationDestination(for: SettingsPage.self, destination: page)
         }
     }
 
+    private func move(_ from: IndexSet, _ to: Int) {
+        var ids = agents.map(\.id)
+        guard let moved = from.first.map({ ids[$0] }) else { return }
+        ids.move(fromOffsets: from, toOffset: to)
+        guard let place = ids.firstIndex(of: moved), ids != agents.map(\.id) else { return }
+        order = ids
+        errand.run {
+            var changes = AgentChanges()
+            changes.position = place
+            do { try await client.api.changeAgent(moved, changes) } catch { order = nil; throw error }
+        }
+    }
+
     private func line(_ name: LocalizedStringKey, _ symbol: String, _ page: SettingsPage) -> some View {
-        NavigationLink(value: page) { Label(name, systemImage: symbol) }
+        NavigationLink(value: page) { Label(name, systemImage: symbol).foregroundStyle(Palette.text) }
     }
 
     @ViewBuilder private func page(_ page: SettingsPage) -> some View {
