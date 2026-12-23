@@ -25,6 +25,8 @@ final class MessageListController: UIViewController {
     private lazy var composerHeight = composer.view.heightAnchor.constraint(equalToConstant: 60)
     /// Only when `keyboardLayoutGuide` missed the keyboard.
     private lazy var aboveKeyboard = composer.view.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor)
+    /// Where iOS last said that it is.
+    private var keyboard: CGRect?
     private let newestButton = UIButton(configuration: .glass())
     private let topShade = ShadeView(), bottomShade = ShadeView()
     private lazy var link = CADisplayLink(target: self, selector: #selector(tick))
@@ -120,6 +122,8 @@ final class MessageListController: UIViewController {
 
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardMoved), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(appIsBack), name: UIApplication.didBecomeActiveNotification, object: nil)
         link.add(to: .main, forMode: .common)
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.isPaused = true
@@ -133,12 +137,18 @@ final class MessageListController: UIViewController {
     /// UIKit does not move its guide for a field that is in a row of the list, nor when the keyboard comes back as a page closes.
     /// It is still the guide that follows a finger.
     @objc private func keyboardMoved(_ note: Notification) {
-        let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
-        let seconds = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
+        keyboard = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+        followKeyboard(note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25)
+    }
+
+    /// After an alert of iOS, the keyboard is there again, without a word, and the guide has gone down.
+    @objc private func appIsBack() { followKeyboard(0.25) }
+
+    private func followKeyboard(_ seconds: Double) {
         // By then the guide has moved, if it does.
         DispatchQueue.main.async { [self] in
-            guard let end, let window = view.window else { return aboveKeyboard.isActive = false }
-            let top = view.convert(end, from: window.screen.coordinateSpace).minY
+            guard let keyboard, let window = view.window else { return aboveKeyboard.isActive = false }
+            let top = view.convert(keyboard, from: window.screen.coordinateSpace).minY
             let isMissed = top < view.bounds.maxY - 1 && view.keyboardLayoutGuide.layoutFrame.minY > top + 1
             guard isMissed || aboveKeyboard.isActive else { return }
             aboveKeyboard.constant = top - view.bounds.maxY
