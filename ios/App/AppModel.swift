@@ -19,10 +19,12 @@ final class AppModel {
     var link: PairingLink?
     var isAlreadyPaired = false
 
+    /// How many things are being done with the server while the app may not be on the screen. See `wake`.
+    @ObservationIgnored var awake = 0
     @ObservationIgnored private var background = UIBackgroundTaskIdentifier.invalid
     @ObservationIgnored private let logger = Logger(subsystem: "suba", category: "app")
 
-    private static var folder: URL { .applicationSupportDirectory.appending(path: "Suba", directoryHint: .isDirectory) }
+    static var folder: URL { .applicationSupportDirectory.appending(path: "Suba", directoryHint: .isDirectory) }
 
     /// At launch, and again when the app opens: before the first unlock of the iPhone, the keychain does not answer.
     func start() {
@@ -75,7 +77,7 @@ final class AppModel {
             start()
             client?.resume()
         case .background:
-            guard let client else { return }
+            guard let client, awake == 0 else { return }  // `wake` pauses it at its end
             // Long enough to hand the outbox over to iOS.
             background = UIApplication.shared.beginBackgroundTask { self.endBackground() }
             Task {

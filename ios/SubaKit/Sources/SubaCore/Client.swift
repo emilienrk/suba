@@ -24,6 +24,9 @@ public final class Client {
     /// The server does not know this device any more: everything here has to be erased.
     public private(set) var isRemoved = false
 
+    /// The user has just sent a message, in this conversation.
+    @ObservationIgnored public var onSend: (@MainActor (String) -> Void)?
+
     @ObservationIgnored private let outbox: Outbox
     @ObservationIgnored private let courier: Courier
     @ObservationIgnored private let shared: SharedFolder?
@@ -142,6 +145,7 @@ public final class Client {
     public func send(_ message: OutgoingMessage, to conversation: String) throws {
         try store.send(message, to: conversation)
         sendWaiting()
+        onSend?(conversation)
     }
 
     public func change(_ conversations: [String], _ changes: ConversationChanges) {

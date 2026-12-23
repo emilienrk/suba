@@ -5,11 +5,12 @@ import WidgetKit
 @main
 struct SubaWidgets: WidgetBundle {
     var body: some Widget {
+        AnswerActivityWidget()
         ProbeActivityWidget()
     }
 }
 
-/// Throwaway: what iOS asks for while the microphone is open. The real activities come in A4 and A7.
+/// Throwaway: what iOS asks for while the microphone is open. The real one comes in A7.
 struct ProbeActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ProbeActivity.self) { context in

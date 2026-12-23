@@ -22,6 +22,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        Notifications.shared.registered(token)
+    }
+
     /// Something that waited in the outbox has left while the app was closed.
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String) async {
         guard let client = AppModel.shared.client else { return }
