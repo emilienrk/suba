@@ -36,7 +36,7 @@ struct ServerPage: View {
                         Text("Ce qui n’est pas encore parti sera perdu.")
                     }
             } footer: {
-                Text("Tes discussions restent sur le serveur. Elles sont effacées de cet iPhone.")
+                Text("Tes discussions restent sur le serveur. Elles sont effacées de cet iPhone.").foregroundStyle(Palette.muted)
             }
             Section {
                 NavigationLink("Micro depuis le bouton Action", value: SettingsPage.microphoneProbe)
@@ -45,7 +45,7 @@ struct ServerPage: View {
             } header: {
                 Text("Sondes")
             } footer: {
-                Text("Suba \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                Text("Suba \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 20)
             }
@@ -91,16 +91,17 @@ struct ServerPage: View {
                 Text("Les moteurs d’abord, puis Suba, qui attend que tes agents aient fini avant de redémarrer.")
             }
             ForEach(results, id: \.name) { result in
+                let name = result.name == "suba" ? "Suba" : Backend.name(result.name)
                 VStack(alignment: .leading, spacing: 3) {
-                    LabeledContent(result.name == "suba" ? "Suba" : Backend.name(result.name)) {
+                    LabeledContent(name) {
                         Text(result.before == result.after ? result.after : "\(result.before) → \(result.after)").monospacedDigit()
                     }
                     if let problem = result.problem.words { Text(problem).font(.subheadline).foregroundStyle(Palette.danger) }
-                    if !result.detail.isEmpty { Text(result.detail).font(.footnote).foregroundStyle(Palette.muted).textSelection(.enabled) }
+                    if !result.detail.isEmpty { Text("Ce que dit \(name) : \(result.detail)").font(.footnote).foregroundStyle(Palette.muted).textSelection(.enabled) }
                 }
             }
         } footer: {
-            Text(isUpdating ? "Quelques minutes. Tu peux quitter cette page." : "Tes moteurs et Suba. Chaque nouvelle version est essayée avec un vrai message.")
+            Text(isUpdating ? "Quelques minutes. Tu peux quitter cette page." : "Tes moteurs et Suba. Chaque nouvelle version est essayée avec un vrai message.").foregroundStyle(Palette.muted)
         }
     }
 
@@ -140,7 +141,7 @@ struct ServerPage: View {
                     .accessibilityIdentifier("check")
             }
         } footer: {
-            Text("Le même que `suba doctor`, dans ses mots.")
+            Text("Le même que `suba doctor`, dans ses mots.").foregroundStyle(Palette.muted)
         }
     }
 

@@ -21,11 +21,11 @@ struct ApplicationPage: View {
                 }
                 Toggle("Vibrations", isOn: $haptics)
             } footer: {
-                Text("Une vibration légère marque la fin d’une réponse. La taille du texte suit celle de ton iPhone.")
+                Text("Une vibration légère marque la fin d’une réponse. La taille du texte suit celle de ton iPhone.").foregroundStyle(Palette.muted)
             }
             Section("Voix") {
                 Picker("Langue de la dictée", selection: $language) {
-                    Text("Celle de l’iPhone").tag("")
+                    Text("iPhone").tag("")
                     ForEach(languages, id: \.identifier) { Text(Self.name($0)).tag($0.identifier) }
                 }
                 Picker("Vitesse de lecture", selection: $rate) {
@@ -35,7 +35,7 @@ struct ApplicationPage: View {
             Section {
                 Toggle("Photos et vidéos en original", isOn: $originals)
             } footer: {
-                Text("Sinon, elles sont allégées avant l’envoi : 2 048 pixels pour une photo, 1080p pour une vidéo.")
+                Text("Sinon, elles sont allégées avant l’envoi : 2 048 pixels pour une photo, 1080p pour une vidéo.").foregroundStyle(Palette.muted)
             }
         }
         .navigationTitle("Application")

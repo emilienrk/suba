@@ -161,11 +161,7 @@ final class ShareModel {
 
     private static func words(_ error: any Error) -> String {
         guard let error = error as? APIError else { return FileProblem(error).words }
-        return switch error.code {
-        case .unknownDevice: String(localized: "Cet iPhone n’est plus relié à ton serveur. Ouvre Suba pour le relier.")
-        case .tooLarge: String(localized: "C’est trop long pour le serveur.")
-        case .noSpace: String(localized: "Le serveur n’a plus de place.")
-        default: String(localized: "Le serveur a refusé : \(error.message)")
-        }
+        guard error.code != .unknownDevice else { return String(localized: "Cet iPhone n’est plus relié à ton serveur. Ouvre Suba pour le relier.") }
+        return error.words
     }
 }

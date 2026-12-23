@@ -45,6 +45,13 @@ struct RootView: View {
 
 struct TabsView: View {
     @Bindable var router: Router
+    @Environment(Client.self) private var client
+
+    /// The first thing to do on a new server. Not over a conversation: it says so itself, and has its field there.
+    private var needsEngine: Bool {
+        !client.backends.isEmpty && !client.backends.contains(where: \.isReady) && !client.isOffline
+            && (router.tab != .discussions || router.discussions.isEmpty) && router.settings != [.usage]
+    }
 
     var body: some View {
         TabView(selection: $router.tab) {
@@ -54,6 +61,35 @@ struct TabsView: View {
             Tab("Réglages", systemImage: "slider.horizontal.3", value: Router.Tab.settings) { SettingsScreen() }
         }
         .tint(Palette.link)
+        .tabViewBottomAccessory(isEnabled: needsEngine) { ConnectEngine { router.open(.usage) } }
+        .task(id: client.isConnected) { if client.isConnected { await client.loadBackends() } }
+    }
+}
+
+/// Above the tabs, while no agent can answer.
+private struct ConnectEngine: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: "powerplug").foregroundStyle(Palette.danger).accessibilityHidden(true)
+                Text("Aucun moteur n’est connecté").foregroundStyle(Palette.text)
+                Spacer(minLength: 0)
+                Text("Connecter").fontWeight(.semibold).foregroundStyle(Palette.link)
+            }
+            .font(.subheadline)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 16)
+            .frame(maxHeight: .infinity)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)  // its height is that of iOS, as for the tabs
+        .accessibilityShowsLargeContentViewer()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("connect-engine")
     }
 }
 

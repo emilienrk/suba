@@ -8,12 +8,17 @@ struct AvatarSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ScaledMetric private var cell = 48
 
-    private static let symbols = [
-        "sparkle", "star", "heart", "bolt", "flame", "leaf", "globe", "book", "newspaper", "graduationcap", "briefcase", "hammer",
-        "terminal", "chevron.left.forwardslash.chevron.right", "server.rack", "cpu", "waveform.path.ecg", "dumbbell", "figure.run",
-        "stethoscope", "fork.knife", "cart", "creditcard", "chart.bar", "chart.line.uptrend.xyaxis", "calendar", "checklist", "envelope",
-        "music.note", "film", "camera", "photo", "paintbrush", "pencil", "lightbulb", "brain", "house", "car", "airplane", "map",
-        "pawprint", "gamecontroller", "moon", "sun.max", "cloud", "shield", "key", "person",
+    private static let symbols: [(id: String, name: LocalizedStringKey)] = [
+        ("sparkle", "Étincelle"), ("star", "Étoile"), ("heart", "Cœur"), ("bolt", "Éclair"), ("flame", "Flamme"), ("leaf", "Feuille"),
+        ("globe", "Globe"), ("book", "Livre"), ("newspaper", "Journal"), ("graduationcap", "Études"), ("briefcase", "Mallette"),
+        ("hammer", "Marteau"), ("terminal", "Terminal"), ("chevron.left.forwardslash.chevron.right", "Code"), ("server.rack", "Serveur"),
+        ("cpu", "Processeur"), ("waveform.path.ecg", "Pouls"), ("dumbbell", "Haltère"), ("figure.run", "Course à pied"),
+        ("stethoscope", "Stéthoscope"), ("fork.knife", "Couverts"), ("cart", "Courses"), ("creditcard", "Carte bancaire"),
+        ("chart.bar", "Histogramme"), ("chart.line.uptrend.xyaxis", "Courbe"), ("calendar", "Calendrier"), ("checklist", "Liste à cocher"),
+        ("envelope", "Enveloppe"), ("music.note", "Musique"), ("film", "Film"), ("camera", "Appareil photo"), ("photo", "Photo"),
+        ("paintbrush", "Pinceau"), ("pencil", "Crayon"), ("lightbulb", "Ampoule"), ("brain", "Cerveau"), ("house", "Maison"),
+        ("car", "Voiture"), ("airplane", "Avion"), ("map", "Carte"), ("pawprint", "Patte"), ("gamecontroller", "Manette"), ("moon", "Lune"),
+        ("sun.max", "Soleil"), ("cloud", "Nuage"), ("shield", "Bouclier"), ("key", "Clé"), ("person", "Personne"),
     ]
     private static let colors: [(hex: String, name: LocalizedStringKey)] = [
         ("#2563c9", "Bleu"), ("#0f766e", "Turquoise"), ("#15803d", "Vert"), ("#4d7c0f", "Olive"), ("#a16207", "Ocre"), ("#a8480f", "Orange"),
@@ -31,13 +36,13 @@ struct AvatarSheet: View {
                         }
                         .accessibilityLabel(color.name)
                     }
-                    grid(Self.symbols, id: \.self) { symbol in
-                        choice(isOn: draft.symbol == symbol) { draft.symbol = symbol } label: {
-                            Image(systemName: symbol).font(.system(size: cell * 0.45)).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    grid(Self.symbols, id: \.id) { symbol in
+                        choice(isOn: draft.symbol == symbol.id) { draft.symbol = symbol.id } label: {
+                            Image(systemName: symbol.id).font(.system(size: cell * 0.45)).frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .background(Palette.card, in: .circle).padding(4)
                         }
-                        .accessibilityLabel(symbol.replacing(".", with: " "))
-                        .accessibilityIdentifier(symbol)
+                        .accessibilityLabel(symbol.name)
+                        .accessibilityIdentifier(symbol.id)
                     }
                 }
                 .padding(20)
@@ -78,9 +83,10 @@ struct VoiceSheet: View {
                     Section(group.name) { ForEach(group.voices) { line($0.shortName, $0.id) } }.listRowBackground(Palette.card)
                 }
             }
+            .foregroundStyle(Palette.text, Palette.muted)
             .scrollContentBackground(.hidden)
             .background(Palette.background)
-            .overlay { if groups.isEmpty { ContentUnavailableView.search(text: query) } }
+            .overlay { if !query.isEmpty, groups.isEmpty { ContentUnavailableView.search(text: query) } }
             .searchable(text: $query, prompt: "Langue ou prénom")
             .navigationTitle("Voix")
             .navigationBarTitleDisplayMode(.inline)

@@ -27,6 +27,24 @@ final class JourneyTests: TrialCase {
         XCTAssert(problem.label.contains("expiré"), problem.label)
     }
 
+    /// The server does not answer yet: the address is there to be checked, and the same code is tried again when the app is back.
+    func testAServerThatDoesNotAnswer() async throws {
+        let proxy = try await Proxy(to: server.port)
+        proxy.close()
+        try launch(link: server.link(port: proxy.port))
+        let problem = app.descendants(matching: .any)["problem"].firstMatch
+        XCTAssert(problem.waitForExistence(timeout: 20))
+        XCTAssert(problem.label.contains("http://127.0.0.1:\(proxy.port)"), problem.label)
+        try shoot("pairing-silent")
+        app.buttons["retry"].tap()
+        XCTAssert(problem.waitForExistence(timeout: 20))
+        XCUIDevice.shared.press(.home)
+        XCTAssert(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
+        try await proxy.open()
+        app.activate()
+        XCTAssert(app.tabBars.buttons["Discussions"].waitForExistence(timeout: 15), "the app did not try again")
+    }
+
     /// Five messages without a network, the app killed in between: they are there at the next opening, with what was already
     /// read, and leave once, in order.
     func testOffline() async throws {

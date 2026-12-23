@@ -87,4 +87,12 @@ import Testing
     func voices(name: String, short: String) {
         #expect(ServerVoice(id: "any", name: name, language: "fr-FR").shortName == short)
     }
+
+    @Test(arguments: [
+        ("fr-FR-VivienneMultilingualNeural", "Vivienne"), ("fr-FR-DeniseNeural", "Denise"), ("zh-CN-liaoning-XiaobeiNeural", "Xiaobei"),
+        ("fr-FR-Chirp3-HD-Aoede", "Google Aoede"), ("autre", "autre"),
+    ])
+    func voices(id: String, short: String) {
+        #expect(ServerVoice.shortName(of: id) == short)
+    }
 }

@@ -66,6 +66,7 @@ struct AgentPage: View {
             await voices.load(client.api.voices, saying: [
                 .unavailable: String(localized: "Ton serveur ne sait pas lire à voix haute."),
                 .unreachable: String(localized: "Les voix ne sont pas disponibles pour l’instant."),
+                .notFound: String(localized: "Ton serveur est trop ancien pour choisir une voix."),
             ])
         }
         .sheet(item: $sheet) { sheet in
@@ -73,7 +74,12 @@ struct AgentPage: View {
             case .avatar: if let draft = Binding($draft) { AvatarSheet(draft: draft) }
             case .voice: if let draft = Binding($draft) { VoiceSheet(voice: draft.voice, voices: voices.value ?? []) }
             case .login:
-                LoginSheet(backend: draft?.backend ?? "", accounts: backend?.accounts) { Task { await backends.load(client.api.backends) } }
+                LoginSheet(backend: draft?.backend ?? "", accounts: backend?.accounts) {
+                    Task {
+                        await backends.load(client.api.backends)
+                        await client.loadBackends(again: true)
+                    }
+                }
             }
         }
         .alert(errand)
@@ -127,7 +133,7 @@ struct AgentPage: View {
                         .disabled(client.agents.count < 2)
                         .deletion(of: $deleted, errand) { dismiss() }
                 } footer: {
-                    if client.agents.count < 2 { Text("Il en faut au moins un.") }
+                    if client.agents.count < 2 { Text("Il en faut au moins un.").foregroundStyle(Palette.muted) }
                 }
             }
         }
@@ -162,7 +168,7 @@ struct AgentPage: View {
                 LabeledContent("Voix") {
                     HStack(spacing: 6) {
                         Text(voiceName(draft.wrappedValue.voice))
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                        if voices.value != nil { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).accessibilityHidden(true) }
                     }
                 }
                 .contentShape(.rect)
@@ -178,16 +184,16 @@ struct AgentPage: View {
                 case .notInstalled: Text("\(backendName) n’est pas installé sur le serveur.").foregroundStyle(Palette.danger)
                 default: EmptyView()
                 }
-                if let problem = backends.problem, backends.value == nil { Text(problem) }
-                Text("Le dossier est celui du serveur où il travaille, par exemple `~/projects/site`.")
-                if voices.value == nil, let problem = voices.problem, problem != backends.problem { Text(problem) }
+                if let problem = backends.problem, backends.value == nil { Text(problem).foregroundStyle(Palette.muted) }
+                Text("Le dossier est celui du serveur où il travaille, par exemple `~/projects/site`.").foregroundStyle(Palette.muted)
+                if voices.value == nil, let problem = voices.problem, problem != backends.problem { Text(problem).foregroundStyle(Palette.muted) }
             }
         }
     }
 
     private func voiceName(_ id: String?) -> String {
         guard let id else { return String(localized: "Par défaut") }
-        return voices.value?.first { $0.id == id }?.shortName ?? id
+        return voices.value?.first { $0.id == id }?.shortName ?? ServerVoice.shortName(of: id)
     }
 
     // MARK: What it may do
@@ -225,7 +231,7 @@ struct AgentPage: View {
         } header: {
             Text("Secrets")
         } footer: {
-            Text("L’agent peut se servir de leur valeur. Pour en ajouter : Réglages, Secrets.")
+            Text("L’agent peut se servir de leur valeur. Pour en ajouter : Réglages, Secrets.").foregroundStyle(Palette.muted)
         }
     }
 
@@ -260,7 +266,7 @@ struct AgentPage: View {
         } header: {
             Text("Serveurs MCP")
         } footer: {
-            Text("Ils se déclarent sur le serveur, dans `config.yaml`.")
+            Text("Ils se déclarent sur le serveur, dans `config.yaml`.").foregroundStyle(Palette.muted)
         }
     }
 

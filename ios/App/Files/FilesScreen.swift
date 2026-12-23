@@ -96,6 +96,7 @@ struct FilesScreen: View {
                     "Ce que tu envoies et ce que tes agents préparent se retrouvera ici."))
             }
         }
+        .foregroundStyle(Palette.text, Palette.muted)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 24)
         .padding(.top, 30)

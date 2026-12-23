@@ -13,7 +13,7 @@ public struct APIError: Error, Equatable, Sendable {
     }
 
     public var code: Code
-    /// In English, for the log and for `invalid`.
+    /// In English, for the log. See `words`.
     public var message: String
     public var status: Int
     /// The server's clock, in milliseconds, with `clock`.

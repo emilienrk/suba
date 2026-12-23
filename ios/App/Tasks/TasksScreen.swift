@@ -10,7 +10,8 @@ struct TasksScreen: View {
         NavigationStack {
             Group {
                 if client.tasks.isEmpty {
-                    ContentUnavailableView("Aucune tâche", systemImage: "clock", description: Text(Self.advice)).frame(maxHeight: .infinity)
+                    ContentUnavailableView("Aucune tâche", systemImage: "clock", description: Text(Self.advice))
+                        .foregroundStyle(Palette.text, Palette.muted).frame(maxHeight: .infinity)
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 10) {

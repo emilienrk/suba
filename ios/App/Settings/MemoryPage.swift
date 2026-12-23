@@ -20,7 +20,7 @@ struct MemoryPage: View {
         SettingsForm {
             RemoteRow(remote: memory, retry: load)
             if let known = memory.value {
-                Section {} footer: { Text("Ce que tes agents savent de toi. Ils la partagent, si tu leur en donnes le droit.") }
+                Section {} footer: { Text("Ce que tes agents savent de toi. Ils la partagent, si tu leur en donnes le droit.").foregroundStyle(Palette.muted) }
                 ForEach(known.files) { file in
                     Section(Self.title(file.name)) {
                         ForEach(Array(file.known.enumerated()), id: \.offset) { _, fact in
@@ -105,7 +105,7 @@ private struct FactSheet: View {
                 Section {
                     TextField("Parle français, réponses courtes", text: $text, axis: .vertical).lineLimit(2...10).accessibilityIdentifier("text")
                 } footer: {
-                    Text("Une phrase courte. Tes agents la liront au prochain message.")
+                    Text("Une phrase courte. Tes agents la liront au prochain message.").foregroundStyle(Palette.muted)
                 }
                 if let quotes = edited.fact?.quotes, !quotes.isEmpty {
                     Section("Ce que tu avais écrit") { Text(quotes.quoted).foregroundStyle(Palette.muted).textSelection(.enabled) }
