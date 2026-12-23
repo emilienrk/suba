@@ -198,7 +198,7 @@ final class SettingsTests: TrialCase {
         XCTAssert(app.buttons["Supprimer"].waitForExistence(timeout: 5))
         try shoot("agent-delete")
         app.buttons["Supprimer"].tap()
-        XCTAssert(app.buttons["Modifier"].waitForExistence(timeout: 10))
+        XCTAssert(button("Nouvel agent").waitForExistence(timeout: 10))
         XCTAssert(button(name).waitForNonExistence(timeout: 10))
         do { _ = try await other.agent(id); XCTFail("it is still there") } catch let error as APIError { XCTAssertEqual(error.code, .notFound) }
     }
@@ -396,6 +396,24 @@ final class SettingsTests: TrialCase {
         try await eventually("the server still waits") {
             do { _ = try await other.login("codex"); return false } catch let error as APIError { return error.code == .notFound }
         }
+    }
+
+    /// opencode signs in with several kinds of accounts, and its page ends the login without a word from the app.
+    func testChooseAnAccount() async throws {
+        try launchPaired()
+        let approved = server.folder.appending(path: "fakes/approved")
+        try server.set(mode: "logged-out", of: "opencode")
+        defer {
+            try? server.set(mode: "ok", of: "opencode")
+            try? FileManager.default.removeItem(at: approved)
+        }
+        open("usage")
+        tap(app.buttons["reconnect opencode"])
+        tap(app.buttons["GitHub Copilot"])
+        XCTAssert(element("code").waitForExistence(timeout: 20))
+        XCTAssertEqual(element("code").label, "F421-CE83")
+        try Data().write(to: approved)
+        XCTAssert(app.staticTexts["opencode est connecté"].waitForExistence(timeout: 20))
     }
 
     // MARK: The server and the iPhone

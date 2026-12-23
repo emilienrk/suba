@@ -11,7 +11,7 @@ public final class LoginAttempt {
         case waiting(Login)
         case checking
         case done
-        /// `nil`: the server did not answer.
+        /// In the words of the CLI. `nil`: the server did not answer, or gave up.
         case failed(String?)
     }
 
@@ -39,7 +39,9 @@ public final class LoginAttempt {
     public func start(account: String? = nil) async {
         stage = .starting
         do {
-            show(try await api.startLogin(backend, account: account))
+            let login = try await api.startLogin(backend, account: account)
+            guard stage == .starting else { return }  // the user gave up meanwhile
+            show(login)
         } catch {
             guard !Task.isCancelled else { return }
             stage = .failed((error as? APIError)?.message)
@@ -78,7 +80,7 @@ public final class LoginAttempt {
         case .checking: .checking
         case .done: .done
         case .failed: .failed(login.problem)
-        case .cancelled: nil
+        case .cancelled: .failed(nil)
         }
     }
 }

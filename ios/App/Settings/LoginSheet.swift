@@ -163,10 +163,10 @@ struct LoginSheet: View {
 
     private func failed(_ words: String?) -> some View {
         Section {
-            Label(words == nil ? "Le serveur ne répond pas" : "\(name) n’est pas connecté", systemImage: "exclamationmark.triangle").foregroundStyle(Palette.danger)
+            Label("\(name) n’est pas connecté", systemImage: "exclamationmark.triangle").foregroundStyle(Palette.danger)
             Button("Recommencer") { start(account) }
         } footer: {
-            if let words, !words.isEmpty { Text("Ce que dit \(name) : \(words)") }
+            if let words { Text("Ce que dit \(name) : \(words)") } else { Text("Le serveur n’a pas répondu, ou il a abandonné cette demande.") }
         }
     }
 
