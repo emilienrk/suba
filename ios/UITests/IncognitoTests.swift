@@ -121,6 +121,63 @@ final class IncognitoTests: TrialCase {
         XCTAssert(discussion(word).waitForExistence(timeout: 10))
     }
 
+    /// The files are on the disk, and the place is not. The position needs `xcrun simctl location SIMULATOR set 45.764,4.8357` before.
+    func testKeepWithThePlace() async throws {
+        startIncognito()
+        write("SAY gardée \(word)")
+        waitFor("gardée \(word)")
+        app.buttons["attach"].firstMatch.tap()
+        app.buttons["Position"].firstMatch.tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Autoriser lorsque l’app est active"].firstMatch
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        let place = app.buttons["Retirer Ma position"]
+        XCTAssert(place.waitForExistence(timeout: 20), "the position")
+        app.buttons["keep"].tap()
+        XCTAssert(app.buttons["keep"].waitForNonExistence(timeout: 10))
+        XCTAssert(place.waitForExistence(timeout: 5), "it is still there")
+        write("SAY ici \(word)")
+        waitFor("ici \(word)")
+        let other = try await otherDevice(), found = try await other.search("ici \(word)")
+        let messages = try await other.messages(XCTUnwrap(found.first?.conversation), around: 100)
+        XCTAssert(messages.contains { $0.shared?.contains("45.76") == true }, "it has left with the message")
+    }
+
+    /// `/stop` for an agent that has just ended is not a message. And the iPhone reads by itself: see the log of the server.
+    func testStopAndListen() throws {
+        startIncognito()
+        write("HOLD \(word)")
+        XCTAssert(app.buttons["stop"].waitForExistence(timeout: 10))
+        try shoot("incognito-work")
+        write("/stop")
+        XCTAssert(app.buttons["stop"].waitForNonExistence(timeout: 10))
+        for _ in 0..<2 { write("/stop") }
+        XCTAssertFalse(app.buttons["send"].exists, "the field is empty")
+        write("SAY Une réponse assez longue pour avoir le temps de l’écouter, puis de la mettre en pause.")
+        XCTAssert(app.buttons["listen"].waitForExistence(timeout: 15))
+        XCTAssertFalse(text("/stop").exists)
+        app.buttons["listen"].tap()
+        wait(for: [expectation(for: NSPredicate(format: "label == 'Mettre en pause'"), evaluatedWith: app.buttons["listen"])], timeout: 20)
+        try shoot("incognito-listening")
+        app.buttons["listen"].tap()
+        leaveChat()
+    }
+
+    func testAVoiceNoteThatDoesNotLeave() async throws {
+        let proxy = try await Proxy(to: server.port)
+        try launchPaired(port: proxy.port)
+        startIncognito()
+        write("SAY avant \(word)")
+        waitFor("avant \(word)")
+        proxy.close()
+        sayVoiceNote()
+        // The words of the simulator's microphone, if it has any, are in the field.
+        let notice = app.descendants(matching: .any)["voice-notice"].firstMatch
+        XCTAssert(notice.waitForExistence(timeout: 60))
+        try shoot("incognito-voice-lost")
+        XCTAssertFalse(app.staticTexts["Ça n’a pas marché. Un vocal déjà enregistré n’est pas perdu."].exists)
+        XCTAssertFalse(app.buttons["voice-play"].exists)
+    }
+
     func testCommands() throws {
         startConversation()
         field.tap()
