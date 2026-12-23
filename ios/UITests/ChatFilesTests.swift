@@ -87,6 +87,9 @@ final class ChatFilesTests: OutsideCase {
         send.tap()
         try need(ring, "the picture that waits")
         try await proxy.open()
+        // Back on the screen, the app does not wait for its next attempt, which can be thirty seconds away.
+        XCUIDevice.shared.press(.home)
+        app.activate()
         waitFor("SAY reçue \(word)")
         // The false agent says what came with the words.
         let said = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'ECHO'")).firstMatch

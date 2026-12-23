@@ -21,6 +21,7 @@ struct TrialScreen: View {
                         .navigationDestination(for: String.self) { ChatScreen(destination: .init(id: $0)) }
                 }
                 .environment(server.client)
+                .environment(AppModel.shared.router)
             } else {
                 ProgressView()
             }
