@@ -29,6 +29,9 @@ final class RowList: UIScrollView {
     private var width: CGFloat = 0
 
     private static let guess: CGFloat = 60
+    /// SwiftUI keeps an observation of every message that a cell has shown, until that message changes: never, for an old one.
+    /// They go away with the cell.
+    private static let mostFills = 60
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -121,6 +124,7 @@ final class RowList: UIScrollView {
 
     private func recycle(_ id: RowID, _ cell: RowCell) {
         cells[id] = nil
+        guard cell.fills < Self.mostFills else { return cell.removeFromSuperview() }
         cell.isHidden = true
         pool[cell.kind, default: []].append(cell)
     }
@@ -233,6 +237,7 @@ final class RowList: UIScrollView {
 /// A row, the right way up.
 final class RowCell: UIView {
     let kind: String
+    private(set) var fills = 0
     private var content: (any UIView & UIContentView)?
 
     init(kind: String) {
@@ -246,6 +251,7 @@ final class RowCell: UIView {
     override var safeAreaInsets: UIEdgeInsets { .zero }
 
     func fill(_ configuration: some UIContentConfiguration) {
+        fills += 1
         if let content {
             content.configuration = configuration
         } else {
