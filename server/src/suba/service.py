@@ -22,6 +22,7 @@ from .rewind import Rewind, TurnAfter
 from .store import ARCHIVE_AFTER_DAYS, TITLE_CHARS, Agent, File, Found, Message, Store, announced
 
 PAGE = 40
+FOLDER_CHARS = 60
 MAX_CATCH_UP = 500  # messages: beyond that, the app starts again from bootstrap
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")  # they are also file names
 
@@ -235,8 +236,20 @@ class Service:
         file = self._file(identifier)
         return file, self._store.path_of(file)
 
-    def files(self, text: str, kind: str, before: float | None) -> list[dict[str, Any]]:
-        return self._store.find_files(text, kind, before, PAGE)
+    def files(self, text: str, kind: str, before: float | None, folder: str = "") -> dict[str, Any]:
+        return {"files": self._store.find_files(text, kind, before, PAGE, folder), "folders": self._store.folders()}
+
+    def change_files(self, identifiers: list[str], values: dict[str, Any]) -> None:
+        """The folder that they are in, or None for no folder."""
+        files = [self._file(identifier) for identifier in identifiers]
+        if "folder" not in values:
+            return
+        folder = values["folder"]
+        if folder is not None:
+            folder = " ".join(folder.split())
+            if not 0 < len(folder) <= FOLDER_CHARS:
+                raise Refused("invalid", f"folder: from 1 to {FOLDER_CHARS} characters, or null")
+        self._store.put_in_folder(files, folder)
 
     def missing_parts(self, identifier: str) -> dict[str, Any]:
         file = self._store.file(identifier)

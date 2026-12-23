@@ -121,6 +121,11 @@ class ConversationChanges:
 
 
 @dataclass
+class FileChanges:
+    folder: str | None = None
+
+
+@dataclass
 class Ids:
     ids: list[str]
 
@@ -190,6 +195,14 @@ async def _json(request: Request) -> Any:
         raise Refused("invalid", "the body is not JSON") from error
 
 
+async def _changes(request: Request, kind: Any) -> tuple[list[str], dict[str, Any]]:
+    """The `ids` of the body, and what changes for all of them."""
+    body = await _json(request)
+    if not isinstance(body, dict):
+        raise Refused("invalid", "expected a mapping")
+    return build(Ids, {"ids": body.pop("ids", None)}).ids, changes(kind, body)
+
+
 async def _body[Body](request: Request, kind: type[Body]) -> Body:
     body: Body = build(kind, await _json(request))
     return body
@@ -254,6 +267,7 @@ class Api:
             route("PUT", "/messages/{id}/activity", self.activity),
             route("POST", "/blocks/{id}", self.answer_block),
             route("GET", "/files", self.files),
+            route("PATCH", "/files", self.change_files),
             route("GET", "/files/{id}", self.file),
             route("GET", "/files/{id}/preview", self.preview),
             route("PUT", "/files/{id}/preview", self.set_preview),
@@ -326,11 +340,7 @@ class Api:
         return EventStream(subscription)  # type: ignore[return-value]  # an ASGI app, which is all that Starlette needs
 
     async def change_conversations(self, request: Request) -> Response:
-        body = await _json(request)
-        if not isinstance(body, dict):
-            raise Refused("invalid", "expected a mapping")
-        ids = build(Ids, {"ids": body.pop("ids", None)}).ids
-        values = changes(ConversationChanges, body)
+        ids, values = await _changes(request, ConversationChanges)
         for identifier in ids:  # an incognito one may choose its model too
             if private := self._incognito.service_of("conversation", identifier):
                 private.change_conversations([identifier], dict(values))
@@ -428,7 +438,12 @@ class Api:
             before = float(query["before"]) if "before" in query else None
         except ValueError as error:
             raise Refused("invalid", "before: expected a date in seconds") from error
-        return _reply(request, {"files": self._service.files(query.get("q", ""), query.get("kind", ""), before)})
+        return _reply(request, self._service.files(
+            query.get("q", ""), query.get("kind", ""), before, query.get("folder", "")))
+
+    async def change_files(self, request: Request) -> Response:
+        self._service.change_files(*await _changes(request, FileChanges))
+        return _reply(request, {})
 
     async def file(self, request: Request) -> Response:
         service, identifier = self._of(request, "file")

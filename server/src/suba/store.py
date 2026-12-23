@@ -214,10 +214,12 @@ class File:
     missing: list[int] | None  # the parts still to come. Empty while a voice note is written down.
     upload_key: str | None
     created_at: float
+    folder: str | None
 
     def view(self) -> dict[str, Any]:
         return {"id": self.id, "kind": self.kind, "name": self.name, "mime": self.mime, "size": self.size,
-                "info": self.info, "complete": self.missing is None, "created_at": self.created_at}
+                "info": self.info, "complete": self.missing is None, "created_at": self.created_at,
+                "folder": self.folder}
 
 
 @dataclass(frozen=True)
@@ -627,15 +629,29 @@ class Store:
             if missing is None or info is not None:  # the app counts the parts itself
                 self._touch("messages", file.message_id)
 
-    def find_files(self, text: str, kind: str, before: float | None, limit: int) -> list[dict[str, Any]]:
+    def put_in_folder(self, files: list[File], folder: str | None) -> None:
+        with self.write():
+            for file in files:
+                self._db.execute("UPDATE files SET folder = ? WHERE id = ?", (folder, file.id))
+                self._touch("messages", file.message_id)
+
+    def folders(self) -> list[dict[str, Any]]:
+        """Their names and how many files each has, as find_files gives them."""
+        return [dict(row) for row in self._db.execute(
+            "SELECT f.folder AS name, count(*) AS files FROM files f JOIN messages m ON m.id = f.message_id "
+            "JOIN conversations c ON c.id = m.conversation_id WHERE f.folder IS NOT NULL AND f.missing IS NULL "
+            "AND NOT c.locked GROUP BY f.folder ORDER BY f.folder COLLATE NOCASE")]
+
+    def find_files(self, text: str, kind: str, before: float | None, limit: int,
+                   folder: str = "") -> list[dict[str, Any]]:
         """The files of every conversation, the latest first, with where they are."""
         name = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         rows = self._db.execute(
             "SELECT f.id, m.id AS message, m.conversation_id AS conversation, m.role FROM files f "
             "JOIN messages m ON m.id = f.message_id JOIN conversations c ON c.id = m.conversation_id "
             "WHERE f.missing IS NULL AND NOT c.locked AND f.name LIKE ? ESCAPE '\\' AND (? = '' OR f.kind = ?) "
-            "AND f.created_at < ? ORDER BY f.created_at DESC LIMIT ?",
-            (name, kind, kind, before or 2**62, limit)).fetchall()
+            "AND (? = '' OR f.folder = ?) AND f.created_at < ? ORDER BY f.created_at DESC LIMIT ?",
+            (name, kind, kind, folder, folder, before or 2**62, limit)).fetchall()
         return [{**file.view(), "message": row["message"], "conversation": row["conversation"], "role": row["role"]}
                 for row in rows if (file := self.file(row["id"]))]
 

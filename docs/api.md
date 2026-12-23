@@ -91,7 +91,7 @@ after the messages that join it.
 `started_at`, `ended_at`.
 
 **File**: `id`, `kind` (`image`, `video`, `audio`, `voice`, `page`, `document`), `name`, `mime`, `size`, `info`,
-`complete`, `created_at`. `info` is the app's own, but `transcript`, for a voice note.
+`complete`, `created_at`, `folder` (a name, or null). `info` is the app's own, but `transcript`, for a voice note.
 
 **Block**: `id`, `type`, `data`, `state`, `open`, `text`.
 
@@ -141,7 +141,12 @@ parts, missing, key}]`. Then, for each part, from 0: `PUT /files/{id}/parts/{n}`
 token. In any order, and as often as needed, for 7 days. `attach` gives files again that are already on the server.
 
 `GET /files/{id}/parts` says what is missing. `GET /files/{id}` accepts `Range`. `GET` and `PUT /files/{id}/preview` are
-for a JPEG or a PNG. `GET /files` lists them all: `q`, `kind`, and `before`, a date.
+for a JPEG or a PNG. `GET /files` lists them all: `q`, `kind`, `folder`, and `before`, a date.
+
+`PATCH /files` `{"ids", "folder"}` puts files in a folder, and null takes them out. The name has 60 characters at most, and
+several spaces become one. A folder exists as long as a file is in it: `GET /files` also gives them all, `folders: [{name,
+files}]`, where `files` is a count. To rename a folder, put its files in another one. A file that changes comes with its
+message, in a `change`. A copy of a file, from `attach` or from a branch, begins without a folder.
 
 ## Incognito
 
