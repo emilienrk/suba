@@ -22,7 +22,7 @@ struct ChatScreen: View {
 
     var body: some View {
         let model = lazy.get { ChatModel(
-            id: destination.id, agent: destination.agent, client: client, 
+            id: destination.id, agent: destination.agent, client: client,
             attachments: destination.isIncognito
                 ? Attachments(conversation: destination.id, client: client, isIncognito: true) : router.attachments(of: destination.id, client),
             isIncognito: destination.isIncognito) }
