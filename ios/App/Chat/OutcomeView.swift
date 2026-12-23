@@ -91,7 +91,7 @@ struct OutcomeView: View {
     }
 }
 
-/// Under a finished answer. A3 adds « Continuer dans une nouvelle discussion », and A7 « Écouter ».
+/// Under a finished answer. A3 adds « Continuer dans une nouvelle discussion ».
 struct AnswerActions: View {
     let row: MessageRow
     let model: ChatModel
@@ -106,7 +106,20 @@ struct AnswerActions: View {
                 icon(isCopied ? "checkmark" : "square.on.square").contentTransition(.symbolEffect(.replace))
             }
             .accessibilityLabel(isCopied ? "Copié" : "Copier")
+            listen
             ShareLink(item: row.message.text) { icon("square.and.arrow.up") }.accessibilityLabel("Partager")
+            // At the end: the others stay under the finger.
+            if let playback {
+                Button { model.changeSpeed() } label: {
+                    Text(verbatim: playback.speedLabel)
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .accessibilityLabel("Vitesse de lecture")
+                .accessibilityValue(playback.speedLabel)
+                .accessibilityIdentifier("answer-speed")
+            }
         }
         .buttonStyle(.plain)
         .foregroundStyle(Palette.muted)
@@ -116,6 +129,20 @@ struct AnswerActions: View {
             guard isCopied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
             isCopied = false
         }
+    }
+
+    private var playback: VoiceNoteView.Playback? { model.playback(of: row.id) }
+
+    private var listen: some View {
+        Button { model.listen(to: row) } label: {
+            if playback?.isLoading == true {
+                ProgressView().controlSize(.small).frame(width: 44, height: 44)
+            } else {
+                icon(playback == nil ? "speaker.wave.2" : playback?.isPlaying == true ? "pause.fill" : "play.fill")
+            }
+        }
+        .accessibilityLabel(playback?.isLoading == true ? "Annuler la lecture" : playback?.isPlaying == true ? "Mettre en pause" : "Écouter")
+        .accessibilityIdentifier("listen")
     }
 
     private func icon(_ name: String) -> some View {

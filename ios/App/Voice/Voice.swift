@@ -5,6 +5,8 @@ import SubaCore
 @MainActor
 final class Voice {
     static let shared = Voice()
+    /// The voice notes that have not left.
+    static var folder: URL { .applicationSupportDirectory.appending(path: "Voice", directoryHint: .isDirectory) }
 
     let recorder: VoiceRecorder
     let dictation: Dictation
@@ -12,9 +14,20 @@ final class Voice {
 
     private init() {
         let desk = AudioDesk()
-        recorder = VoiceRecorder(desk: desk, folder: .applicationSupportDirectory.appending(path: "Voice", directoryHint: .isDirectory))
+        recorder = VoiceRecorder(desk: desk, folder: Self.folder)
         dictation = Dictation(desk: desk)
         player = VoicePlayer(desk: desk)
+    }
+
+    /// At launch: the notes that the app did not have the time to send when it died.
+    func sendWaiting(_ client: Client) async {
+        for note in await recorder.waiting() where (try? client.send(note)) != nil { note.discard() }
+    }
+
+    func forget() async {
+        player.forget()
+        dictation.cancel()
+        await recorder.forget()
     }
 
     /// True when the user has just been asked, and said yes.

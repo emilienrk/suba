@@ -44,6 +44,11 @@ final class ChatModel {
     }
     private(set) var isEmpty = true
     let draft: Draft
+    @ObservationIgnored private(set) lazy var voice = VoiceInput(conversation: id) { [weak self] note in
+        guard let self else { throw CancellationError() }  // never: `close` waits for it
+        justSent = note.file.id
+        do { try client.send(note, first: first) } catch { justSent = nil; throw error }
+    }
 
     /// First what can be on screen, and the rest right after: the conversation opens at once.
     private static let firstPage = 20, nextPages = 40
@@ -105,6 +110,10 @@ final class ChatModel {
         followers = []
         onChange = nil
         draft.save()
+        Task {
+            await voice.close()
+            draft.save()  // the last words that were dictated
+        }
     }
 
     private typealias Loaded = [(message: Message, blocks: [MarkdownBlock])]
@@ -275,6 +284,62 @@ final class ChatModel {
         }
     }
 
+    // MARK: Voice
+
+    /// What the player does with this answer, or with this voice note. Null when it has something else.
+    func playback(of id: String) -> VoiceNoteView.Playback? {
+        let player = Voice.shared.player
+        guard player.item?.id == id else { return nil }
+        let state: VoiceNoteView.Playback.State = switch player.state {
+        case .loading: .loading
+        case .playing: .playing
+        case .paused: .paused
+        }
+        return .init(state, progress: player.progress, speed: player.speed)
+    }
+
+    func listen(to note: File) {
+        play(note.id, speed: 1) { [client] player, item in
+            try await player.toggle(item, .file { try await client.files.whole(note) })
+        }
+    }
+
+    /// The server reads it, or the iPhone when the server cannot: without a network, above its limit, or if it has no voice.
+    func listen(to row: MessageRow) {
+        let text = row.message.text
+        play(row.id, speed: Preferences.speed) { [client] player, item in
+            guard client.isConnected, text.count <= 50_000 else { return try await player.toggle(item, .text(text)) }
+            do {
+                try await player.toggle(item, .download { try await client.api.speech(row.id) })
+            } catch let error as APIError where error.code == .unavailable {
+                try await player.play(item, .text(text))
+            }
+        }
+    }
+
+    /// `speed` is the first one: the user may change it on the way.
+    private func play(_ id: String, speed: Double, _ work: @escaping (VoicePlayer, VoicePlayer.Item) async throws -> Void) {
+        let player = Voice.shared.player, isLocked = conversation?.locked == true
+        if player.item?.id != id { player.speed = speed }
+        let title = isLocked ? nil : conversation?.title
+        let item = VoicePlayer.Item(id: id, title: title ?? "Suba", subtitle: isLocked ? nil : agent?.name)
+        Task {
+            do {
+                try await work(player, item)
+            } catch is CancellationError {
+            } catch {
+                errand.problem = error is VoiceError ? String(localized: "Le son est déjà pris, par un appel ou par le micro.") : error.words()
+            }
+        }
+    }
+
+    func changeSpeed() {
+        let player = Voice.shared.player, speeds = VoicePlayer.speeds
+        player.speed = speeds[((speeds.firstIndex(of: player.speed) ?? -1) + 1) % speeds.count]
+    }
+
+    // MARK: The conversation
+
     /// From the next turn on.
     func change(_ changes: ConversationChanges) {
         if conversation == nil { first.apply(changes) } else { client.change([id], changes) }
@@ -382,6 +447,7 @@ extension Message {
         self.init(id: pending.message.id, position: .max, role: .user, status: .waiting, text: pending.message.text)
         createdAt = pending.createdAt
         shared = pending.message.shared
+        files = (pending.message.files ?? []).map { File($0, at: pending.createdAt) }
     }
 }
 

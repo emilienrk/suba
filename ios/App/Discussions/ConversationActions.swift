@@ -80,6 +80,7 @@ private struct Deleting: ViewModifier {
                 Button("Supprimer", role: .destructive) {
                     errand.run {
                         try await client.delete(conversations.map(\.id))
+                        Voice.shared.player.forget()
                         done()
                     }
                 }

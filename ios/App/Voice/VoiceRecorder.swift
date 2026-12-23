@@ -93,6 +93,12 @@ final class VoiceRecorder {
         return notes
     }
 
+    /// This iPhone is not paired any more.
+    func forget() async {
+        cancel()
+        for note in await waiting() { note.discard() }
+    }
+
     // MARK: The microphone
 
     private func open(_ prepare: @escaping () async throws -> Void) async throws {

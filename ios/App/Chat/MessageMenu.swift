@@ -12,13 +12,22 @@ struct MessageMenu {
 
     var menu: UIMenu { UIMenu(children: actions.compactMap(\.self)) }
 
-    private var actions: [UIAction?] { [copy, share, delete] }
+    private var actions: [UIAction?] { [copy, listen, share, delete] }
 
     private var copy: UIAction? {
         guard !row.message.text.isEmpty else { return nil }
         return UIAction(title: String(localized: "Copier"), image: UIImage(systemName: "square.on.square")) { [row] _ in
             UIPasteboard.general.string = row.message.text
         }
+    }
+
+    private var listen: UIAction? {
+        guard row.message.role == .agent, row.message.status == .done, !row.message.text.isEmpty else { return nil }
+        let isPlaying = model.playback(of: row.id)?.isPlaying == true
+        return UIAction(
+            title: isPlaying ? String(localized: "Mettre en pause") : String(localized: "Écouter"),
+            image: UIImage(systemName: isPlaying ? "pause" : "speaker.wave.2")
+        ) { [row, model] _ in model.listen(to: row) }
     }
 
     private var share: UIAction? {

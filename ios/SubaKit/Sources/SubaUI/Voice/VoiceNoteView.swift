@@ -17,6 +17,10 @@ public struct VoiceNoteView: View {
             self.progress = progress
             self.speed = speed
         }
+
+        public var isPlaying: Bool { state == .playing }
+        public var isLoading: Bool { state == .loading }
+        public var speedLabel: String { "\(speed.formatted())×" }
     }
 
     public enum Action {

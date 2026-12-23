@@ -2,8 +2,7 @@ import SubaCore
 import SubaUI
 import SwiftUI
 
-/// The bar of the mockup. What comes later has its place here: the + (A5) at the left of the field, and the microphone (A7) in
-/// place of the arrow when the field is empty.
+/// The bar of the mockup. The + (A5) will come at the left of the field.
 struct ComposerView: View {
     let model: ChatModel
     /// The bar grows with the text, and the list has to make room.
@@ -17,6 +16,7 @@ struct ComposerView: View {
         VStack(alignment: .leading, spacing: 8) {
             if let row = model.working { ActivityLine(row: row, model: model) }
             EngineMenu(model: model)
+            VoiceNotice(voice: model.voice)
             field
         }
         .padding(.horizontal, 12)
@@ -29,37 +29,122 @@ struct ComposerView: View {
         }
     }
 
+    private var isRecording: Bool { model.voice.gesture.isRecording }
+    /// During a dictation too, whose words fill the field: it is what stops it. And never away from under a finger.
+    private var hasMicrophone: Bool { isEmpty || model.voice.isDictating || model.voice.gesture.phase != .idle }
+
     private var field: some View {
         @Bindable var draft = model.draft
+        @Bindable var voice = model.voice
         return GlassEffectContainer(spacing: 8) {
             HStack(alignment: .bottom, spacing: 8) {
-                TextField("Message", text: $draft.text, prompt: Text("Message").foregroundStyle(Palette.muted), axis: .vertical)
-                    .lineLimit(1...6)
-                    .focused($isFocused)
-                    .font(.body)
-                    .foregroundStyle(Palette.text)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 11)
-                    .frame(minHeight: 44)
-                    .contentShape(.rect)
-                    .onTapGesture { isFocused = true }
-                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
-                    .accessibilityIdentifier("field")
+                // Under the bar and not in its place: the keyboard would close, and take the microphone away from the finger.
+                text($draft.text)
+                    .allowsHitTesting(!isRecording)
+                    .accessibilityHidden(isRecording)
+                    .overlay(alignment: .bottom) {
+                        if isRecording {
+                            RecordingBar(voice.gesture, state: voice.state, seconds: voice.seconds, heights: voice.heights) { voice.perform($0) }
+                        }
+                    }
 
-                Button {
-                    if model.send(draft.text) { draft.text = "" } else { isFull = true }
-                } label: {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(.white.opacity(isEmpty ? 0.6 : 1))
-                        .frame(width: 44, height: 44)
-                        .contentShape(.circle)
+                if hasMicrophone {
+                    MicrophoneButton($voice.gesture, isDictating: voice.isDictating, height: voice.height) { outcome in
+                        voice.language = Preferences.dictationLocale
+                        voice.words = Vocabulary.words(model.client.agents.map(\.name))
+                        voice.perform(outcome, field: $draft.text)
+                    }
+                } else {
+                    send
                 }
-                .glassEffect(.regular.tint(Palette.accent).interactive(), in: .circle)
-                .disabled(isEmpty)
-                .accessibilityLabel("Envoyer")
-                .accessibilityIdentifier("send")
             }
+        }
+    }
+
+    private func text(_ text: Binding<String>) -> some View {
+        TextField("Message", text: text, prompt: Text(prompt).foregroundStyle(Palette.muted), axis: .vertical)
+            .lineLimit(1...6)
+            .focused($isFocused)
+            .font(.body)
+            .foregroundStyle(Palette.text)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 11)
+            .frame(minHeight: 44)
+            .opacity(isRecording ? 0 : 1)  // before the glass, which would draw the text anyway
+            .contentShape(.rect)
+            .onTapGesture { isFocused = true }
+            .glassEffect(isRecording ? .identity : .regular.interactive(), in: .rect(cornerRadius: 22))
+            .accessibilityIdentifier("field")
+    }
+
+    private var prompt: LocalizedStringKey { model.voice.isWriting ? "Ton vocal part…" : "Message" }
+
+    private var send: some View {
+        Button {
+            if model.send(model.draft.text) { model.draft.text = "" } else { isFull = true }
+        } label: {
+            Image(systemName: "arrow.up")
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .contentShape(.circle)
+        }
+        .glassEffect(.regular.tint(Palette.accent).interactive(), in: .circle)
+        .accessibilityLabel("Envoyer")
+        .accessibilityIdentifier("send")
+    }
+}
+
+/// What the microphone has to say, above the field, for a moment.
+private struct VoiceNotice: View {
+    let voice: VoiceInput
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        if let download = Voice.shared.dictation.download, voice.isDictating {
+            HStack(spacing: 10) {
+                Text("La dictée se télécharge, une seule fois")
+                ProgressView(download).labelsHidden().frame(width: 80)
+            }
+            .modifier(Card())
+        } else if let notice = voice.notice {
+            HStack(spacing: 10) {
+                Text(Self.words(notice))
+                if notice == .microphoneRefused {
+                    Button("Réglages") { if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) } }
+                        .fontWeight(.semibold)
+                        .tint(Palette.link)
+                }
+            }
+            .modifier(Card())
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("voice-notice")
+            .task(id: notice) {
+                AccessibilityNotification.Announcement(String(localized: Self.words(notice))).post()
+                guard (try? await Task.sleep(for: .seconds(notice == .microphoneRefused ? 10 : 4))) != nil else { return }
+                voice.notice = nil
+            }
+        }
+    }
+
+    private struct Card: ViewModifier {
+        func body(content: Content) -> some View {
+            content
+                .font(.footnote)
+                .foregroundStyle(Palette.text)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        }
+    }
+
+    private static func words(_ notice: VoiceInput.Notice) -> LocalizedStringResource {
+        switch notice {
+        case .holdToRecord: "Touche le micro pour dicter, maintiens-le pour un vocal."
+        case .microphoneRefused: "Suba n’a pas accès au micro."
+        case .dictationUnavailable: "Cet iPhone n’a pas la dictée dans ta langue : enregistre un vocal."
+        case .busy: "Le micro est déjà pris."
+        case .failed: "Ça n’a pas marché. Un vocal déjà enregistré n’est pas perdu."
         }
     }
 }
