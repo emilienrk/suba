@@ -199,12 +199,13 @@ async def test_the_count_stops_before_the_bill(suba: Harness, google: FakeGoogle
 
 
 async def test_two_readings_at_once_share_what_is_left(suba: Harness, google: FakeGoogle, edge: FakeEdge) -> None:
+    """Each of them had room when it began."""
     with_key(suba, monthly_characters=25)
     await suba.start()
-    client = await suba.client()
-    answer = await answered(suba, "First one.")
-    sounds = await asyncio.gather(*(heard(client, answer) for _ in range(4)))
-    assert sorted(sound[0] for sound in sounds) == ["<", "<", "[", "["] and count(suba) == 20
+    reader = suba.suba.admin._reader
+    sounds = await asyncio.gather(*(reader.speak("First one.", None) for _ in range(4)))
+    assert sorted(sound[:1] for sound in sounds) == [b"<", b"<", b"[", b"["]
+    assert count(suba) == 20 and len(google.requests) == 2
 
 
 @pytest.mark.parametrize("key", [KEY, ""])
