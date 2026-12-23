@@ -18,6 +18,7 @@ struct ComposerView: View {
         VStack(alignment: .leading, spacing: 8) {
             if let row = model.working { ActivityLine(row: row, model: model) }
             if model.isIncognito { IncognitoBar(model: model) }
+            if let start = model.commandStart { CommandList(model: model, start: start) }
             EngineMenu(model: model)
             VoiceNotice(voice: model.voice)
             AttachmentsRow(attachments: model.attachments)
@@ -92,6 +93,7 @@ struct ComposerView: View {
 
     private var send: some View {
         Button {
+            if model.run(model.draft.text) { return }
             if model.isIncognito { return model.sendIncognito() }
             if model.send(model.draft.text) { model.draft.text = "" } else { isFull = true }
         } label: {

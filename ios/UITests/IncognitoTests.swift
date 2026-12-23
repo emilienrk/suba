@@ -117,4 +117,30 @@ final class IncognitoTests: TrialCase {
         relaunch()
         XCTAssert(discussion(word).waitForExistence(timeout: 10))
     }
+
+    func testCommands() throws {
+        startConversation()
+        field.tap()
+        field.typeText("/")
+        XCTAssert(app.buttons["command-new"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["command-btw"].exists, "there is nothing to go on from")
+        let ofServer = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'command-' AND NOT identifier IN {'command-new', 'command-stop', 'command-btw'}"))
+        XCTAssert(ofServer.firstMatch.waitForExistence(timeout: 10), "those of the server")
+        try shoot("commands")
+        field.typeText(XCUIKeyboardKey.delete.rawValue)
+        write("SAY premier \(word)")
+        waitFor("premier \(word)")
+        field.tap()
+        field.typeText("/b")
+        app.buttons["command-btw"].tap()
+        field.typeText("SAY aparté")
+        app.buttons["send"].tap()
+        waitFor("aparté")
+        waitFor("premier \(word)")
+        field.tap()
+        field.typeText("/new")
+        app.buttons["command-new"].tap()
+        XCTAssert(text("aparté").waitForNonExistence(timeout: 5))
+        XCTAssertNotEqual(field.value as? String, "/new")
+    }
 }

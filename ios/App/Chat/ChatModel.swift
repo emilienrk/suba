@@ -395,6 +395,31 @@ final class ChatModel {
         }
     }
 
+    // MARK: Commands
+
+    /// The server does not continue an incognito one elsewhere.
+    var lastDone: MessageRow? {
+        isIncognito ? nil : rows.first { $0.message.role == .agent && $0.message.kind == .chat && !$0.message.isUnderWay }
+    }
+
+    /// `/btw`: a question aside. It goes on from the last answer, in a conversation of its own.
+    func askAside(_ question: String) {
+        guard let last = lastDone else { return }
+        errand.run { [self] in
+            let aside = try await client.branch(from: last.message, in: id)
+            try client.send(OutgoingMessage(text: question), to: aside)
+            draft.text = ""
+            draft.save()
+            next = Router.Chat(id: aside, agent: choice.agent)
+        }
+    }
+
+    /// `/new`: with the same agent, and as private as this one.
+    func startAnother() {
+        draft.text = ""
+        next = Router.Chat(id: newID(), agent: choice.agent, isIncognito: isIncognito)
+    }
+
     // MARK: Files
 
     func open(_ file: File) {

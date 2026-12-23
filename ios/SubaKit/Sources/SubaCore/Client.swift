@@ -38,6 +38,8 @@ public final class Client {
     /// The agent of those that are open here, by id.
     @ObservationIgnored var shownIncognito: [String: String] = [:]
     @ObservationIgnored var leftAt: ContinuousClock.Instant?
+    /// By engine and agent: see `loadCommands`.
+    var commands: [[String]: [Command]] = [:]
     @ObservationIgnored let shared: SharedFolder?
     @ObservationIgnored let folder: URL?
     /// Until the abandoned drafts are erased.
