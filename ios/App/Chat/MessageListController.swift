@@ -23,6 +23,8 @@ final class MessageListController: UIViewController {
     private let list = RowList()
     private let composer: UIHostingController<ComposerView>
     private lazy var composerHeight = composer.view.heightAnchor.constraint(equalToConstant: 60)
+    /// Only when `keyboardLayoutGuide` missed the keyboard.
+    private lazy var aboveKeyboard = composer.view.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor)
     private let newestButton = UIButton(configuration: .glass())
     private let topShade = ShadeView(), bottomShade = ShadeView()
     private lazy var link = CADisplayLink(target: self, selector: #selector(tick))
@@ -90,6 +92,8 @@ final class MessageListController: UIViewController {
             view.addSubview(child)
         }
         composer.didMove(toParent: self)
+        let restingBottom = composer.view.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+        restingBottom.priority = .defaultHigh
         NSLayoutConstraint.activate([
             list.topAnchor.constraint(equalTo: view.topAnchor),
             list.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -97,7 +101,8 @@ final class MessageListController: UIViewController {
             list.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             composer.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             composer.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            composer.view.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+            composer.view.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor),
+            restingBottom,
             composerHeight,
             topShade.topAnchor.constraint(equalTo: view.topAnchor),
             topShade.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -113,6 +118,8 @@ final class MessageListController: UIViewController {
             newestButton.bottomAnchor.constraint(equalTo: composer.view.topAnchor, constant: -8),
         ])
 
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keyboardMoved), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         link.add(to: .main, forMode: .common)
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.isPaused = true
@@ -120,6 +127,23 @@ final class MessageListController: UIViewController {
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
             self.textChanged = true
             self.resume()
+        }
+    }
+
+    /// UIKit does not move its guide for a field that is in a row of the list, nor when the keyboard comes back as a page closes.
+    /// It is still the guide that follows a finger.
+    @objc private func keyboardMoved(_ note: Notification) {
+        let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+        let seconds = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
+        // By then the guide has moved, if it does.
+        DispatchQueue.main.async { [self] in
+            guard let end, let window = view.window else { return aboveKeyboard.isActive = false }
+            let top = view.convert(end, from: window.screen.coordinateSpace).minY
+            let isMissed = top < view.bounds.maxY - 1 && view.keyboardLayoutGuide.layoutFrame.minY > top + 1
+            guard isMissed || aboveKeyboard.isActive else { return }
+            aboveKeyboard.constant = top - view.bounds.maxY
+            aboveKeyboard.isActive = isMissed
+            UIView.animate(withDuration: seconds, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { self.view.layoutIfNeeded() }
         }
     }
 
