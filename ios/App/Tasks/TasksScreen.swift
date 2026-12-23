@@ -144,6 +144,9 @@ private struct TaskCard: View {
                 choice(String(localized: "Par défaut"), isOn: task.agent == nil) { $0.agent = .some(nil) }
                 ForEach(client.agents) { agent in choice(agent.name, isOn: task.agent == agent.id) { $0.agent = agent.id } }
             }
+            if let follows = task.follows, !task.once {
+                choice(String(localized: "Une seule discussion"), isOn: follows) { $0.follows = !follows }.disabled(client.isOffline)
+            }
             Divider()
             Button("Supprimer", systemImage: "trash", role: .destructive) { isDeleting = true }.disabled(client.isOffline)
         }

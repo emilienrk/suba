@@ -85,12 +85,63 @@ final class TasksTests: TrialCase {
         confirm.tap()
         XCTAssert(card(script).waitForNonExistence(timeout: 10))
 
+        menu(name, "Supprimer")
+        app.buttons["Supprimer"].firstMatch.tap()
+        XCTAssert(card(name).waitForNonExistence(timeout: 10))
+    }
+
+    private var runs: XCUIElementQuery { app.buttons.matching(identifier: "run") }
+    private func back() { app.navigationBars.buttons.firstMatch.tap() }
+
+    /// Each run has a conversation of its own, until the task is asked to keep to one.
+    func testTheRunsOfATask() async throws {
+        try launchPaired()
+        let other = try await otherDevice(), name = "Résumé \(unique)"
+        _ = try await other.sendIncognito(OutgoingMessage(
+            text: #"TOOL task {"action": "create", "name": "\#(name)", "schedule": "0 8 * * 1-5", "prompt": "SAY Trois sujets"}"#), to: newID())
+        relaunch(page: "suba://tasks")
+        XCTAssert(card(name).waitForExistence(timeout: 15))
+        XCTAssertFalse(card(name).label.contains("Non lu"))
+        menu(name, "Lancer maintenant")
+        try await eventually("nothing to read") { card(name).label.contains("Non lu") && card(name).label.contains("Envoyée") }
         card(name).tap()
+        try await eventually("the first run is not there") { runs.count == 1 && runs.element.label.contains("Trois sujets") }
+        XCTAssert(runs.element.label.contains("Aujourd’hui") && runs.element.label.contains("Non lu"), runs.element.label)
+        back()
+        menu(name, "Lancer maintenant")
+        card(name).tap()
+        try await eventually("the second run is not there") { runs.count == 2 && runs.firstMatch.label.contains("Trois sujets") }
+        try shoot("runs")
+
+        runs.firstMatch.tap()
         waitFor("Trois sujets")
         XCTAssert(field.waitForExistence(timeout: 5))
-        app.navigationBars.buttons.firstMatch.tap()
-        app.tabBars.buttons["Tâches"].tap()
+        back()
+        try await eventually("the wrong run was read") { runs.count == 2 && !runs.firstMatch.label.contains("Non lu") && runs.element(boundBy: 1).label.contains("Non lu") }
+
+        // Archived, it goes under the other one, and stays.
+        runs.firstMatch.swipeLeft()
+        app.buttons["Archiver"].firstMatch.tap()
+        try await eventually("it is not archived") { runs.count == 2 && runs.element(boundBy: 1).value as? String == "Archivée" }
+        XCTAssert(runs.firstMatch.label.contains("Non lu"))
+        try shoot("runs-archived")
+        back()
+        XCTAssert(card(name).waitForExistence(timeout: 5) && card(name).label.contains("Non lu"))
+
+        menu(name, "Une seule discussion")
+        try await eventually("it still has several") {
+            card(name).press(forDuration: 0.8)
+            let choice = app.buttons["Une seule discussion"].firstMatch, isOn = choice.waitForExistence(timeout: 5) && choice.images["checkmark"].exists
+            if isOn { try shoot("tasks-menu") }
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+            return isOn
+        }
+        card(name).tap()
+        XCTAssert(field.waitForExistence(timeout: 10))
+        back()
+        XCTAssert(card(name).waitForExistence(timeout: 5))
         menu(name, "Supprimer")
+        XCTAssert(app.staticTexts["Sa discussion reste."].waitForExistence(timeout: 5))
         app.buttons["Supprimer"].firstMatch.tap()
         XCTAssert(card(name).waitForNonExistence(timeout: 10))
     }
