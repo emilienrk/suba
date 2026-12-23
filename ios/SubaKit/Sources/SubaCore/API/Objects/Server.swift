@@ -89,6 +89,9 @@ public struct Backend: Codable, Identifiable, Equatable, Sendable {
     public var accounts: [String]
 
     public var id: String { name }
+
+    /// It can answer: installed, and signed in.
+    public var isReady: Bool { installed && (problem == .none || problem == .outdated) }
 }
 
 /// An attempt to sign a CLI in.

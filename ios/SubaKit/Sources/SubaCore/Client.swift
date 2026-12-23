@@ -18,6 +18,8 @@ public final class Client {
     public private(set) var tasks: [ScheduledTask] = []
     public private(set) var devices: [Device] = []
     public private(set) var settings: ServerSettings?
+    /// The CLIs, once `loadBackends` has come back. Empty until then.
+    public private(set) var backends: [Backend] = []
 
     /// The stream is open: what is on the screen is what the server has.
     public private(set) var isConnected = false
@@ -44,7 +46,11 @@ public final class Client {
     @ObservationIgnored private var isClosed = false
     @ObservationIgnored private var lifecycle: Task<Void, Never>?
 
+    @ObservationIgnored private var backendsAskedAt: ContinuousClock.Instant?
+
     static let offlineAfter: Duration = .seconds(3)
+    /// The server takes seconds to ask each CLI.
+    static let backendsLast: Duration = .seconds(300)
 
     /// `folder` is where the database is, and what waits to leave.
     public convenience init(_ credentials: Credentials, folder: URL, shared: SharedFolder?) throws {
@@ -242,6 +248,18 @@ public final class Client {
 
     public func changeSettings(archiveAfterDays days: Int?) async throws {
         try await store.keep(settings: api.archive(afterDays: days))
+    }
+
+    /// Asks for the list again when it is old, or when something has just changed: a CLI that was signed in.
+    public func loadBackends(again: Bool = false) async {
+        let now = ContinuousClock.now
+        if !again, let last = backendsAskedAt, now - last < Self.backendsLast { return }
+        backendsAskedAt = now
+        do {
+            backends = try await api.backends()
+        } catch {
+            if backendsAskedAt == now { backendsAskedAt = nil }
+        }
     }
 
     // MARK: What it follows

@@ -9,6 +9,7 @@ struct MessageBubble: View {
 
     var body: some View {
         BubbleView(row.message.text)
+            .accessibilityValue(isLate ? state?.words ?? "Pas encore envoyé" : "")
             .overlay(alignment: .bottomLeading) {
                 if let state, isLate {
                     HStack(spacing: 4) {

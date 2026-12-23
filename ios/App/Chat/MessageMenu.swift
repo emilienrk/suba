@@ -12,7 +12,7 @@ struct MessageMenu {
 
     var menu: UIMenu { UIMenu(children: actions.compactMap(\.self)) }
 
-    private var actions: [UIAction?] { [copy, share] }
+    private var actions: [UIAction?] { [copy, share, delete] }
 
     private var copy: UIAction? {
         guard !row.message.text.isEmpty else { return nil }
@@ -25,6 +25,17 @@ struct MessageMenu {
         guard !row.message.text.isEmpty else { return nil }
         return UIAction(title: String(localized: "Partager"), image: UIImage(systemName: "square.and.arrow.up")) { [row, controller] _ in
             controller.present(UIActivityViewController(activityItems: [row.message.text], applicationActivities: nil), animated: true)
+        }
+    }
+
+    /// Only what no agent has had: the rest is erased by going back.
+    private var delete: UIAction? {
+        let message = row.message
+        guard message.role == .user, row.delivery == .received, message.turn == nil, [.waiting, .queued, .stopped].contains(message.status) else {
+            return nil
+        }
+        return UIAction(title: String(localized: "Supprimer"), image: UIImage(systemName: "trash"), attributes: .destructive) { [row, model] _ in
+            model.delete(row)
         }
     }
 }

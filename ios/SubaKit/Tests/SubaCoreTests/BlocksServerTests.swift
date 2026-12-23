@@ -125,11 +125,11 @@ import Testing
         }
 
         // What an agent's `send` leaves: as many messages as files.
-        try await talk.rest()
         for _ in 0..<3 {
+            try await talk.rest()  // the block of the chart came before the end of its turn
             _ = try await talk.api.sendIncognito(OutgoingMessage(text: "TOOL send {\"file\": \"\(picture.path())\"}"), to: talk.conversation)
-            try await talk.rest()
         }
+        try await talk.rest()
         let sent = try await talk.messages()
         #expect(sent.filter(\.isOnlyPictures).count == 3 && Album.groups(sent).flatMap { $0 } == sent,
                 "\(sent.map { "\($0.role) \($0.status) \($0.files.count) \($0.text.prefix(40))" })")

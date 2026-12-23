@@ -23,13 +23,24 @@ final class ChatModel {
     let client: Client
     /// Null until something is written in it.
     private(set) var conversation: Conversation?
-    /// Who will answer the first message.
-    let choice: Conversation.Choice
+    /// Who will answer the first message, and with what.
+    private var first: Conversation.Choice
     /// Newest first, as the table wants them.
     @ObservationIgnored private(set) var rows: [MessageRow] = []
     @ObservationIgnored var onChange: ((Change) -> Void)?
-    /// The answer that works, for the line above the field.
+    /// The answer that works, or that waits for its turn, for the line above the field.
     private(set) var working: MessageRow?
+    /// The only one that can be resumed.
+    private(set) var lastAnswer: String?
+    /// What a button asks of the server.
+    let errand = Errand()
+    /// A turn that failed because its CLI is signed out: the user signs it in again.
+    var reconnecting: MessageRow? {
+        didSet {
+            // A keyboard that comes back as the sheet closes hides the field: `keyboardLayoutGuide` does not see it.
+            if reconnecting != nil { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+        }
+    }
     private(set) var isEmpty = true
     let draft: Draft
 
@@ -54,7 +65,7 @@ final class ChatModel {
         opening = Self.signposter.beginInterval("Open")
         self.id = id
         self.client = client
-        choice = Conversation.Choice(agent: agent ?? client.agents.first?.id ?? "")
+        first = Conversation.Choice(agent: agent ?? client.agents.first?.id ?? "")
         draft = Draft(id, client.store)
         guard let thread = try? client.store.thread(id) else { return }
         let page = thread.messages.suffix(Self.firstPage)
@@ -151,7 +162,8 @@ final class ChatModel {
         let ids = Set(next.map(\.id))
         for id in byID.keys where !ids.contains(id) { (byID[id], contents[id]) = (nil, nil) }
         rows = next.reversed()
-        (isEmpty, working) = (rows.isEmpty, rows.first { $0.message.status == .running })
+        (isEmpty, working) = (rows.isEmpty, rows.first { $0.message.isUnderWay })
+        lastAnswer = rows.first { $0.message.role == .agent && $0.message.kind == .chat }?.id
         if let justSent, byID[justSent] != nil {
             self.justSent = nil
             onChange?(.sent)
@@ -229,7 +241,7 @@ final class ChatModel {
         guard !text.isEmpty else { return false }
         var message = OutgoingMessage(text: text)
         if conversation == nil {
-            (message.agent, message.backend, message.model, message.effort) = (choice.agent, choice.backend, choice.model, choice.effort)
+            (message.agent, message.backend, message.model, message.effort) = (first.agent, first.backend, first.model, first.effort)
         }
         justSent = message.id
         do {
@@ -238,6 +250,38 @@ final class ChatModel {
         } catch {
             justSent = nil
             return false
+        }
+    }
+
+    /// From the next turn on.
+    func change(_ changes: ConversationChanges) {
+        if conversation == nil { first.apply(changes) } else { client.change([id], changes) }
+    }
+
+    /// Also gives up on what was to run again by itself.
+    func stop() {
+        errand.run { [client, id] in try await client.api.stop(id) }
+    }
+
+    func resume(_ row: MessageRow) {
+        errand.run { [client, id] in
+            try await client.api.resume(row.id)
+            client.onSend?(id)
+        }
+    }
+
+    /// Another `backend` becomes the conversation's.
+    func retry(_ row: MessageRow, with backend: String? = nil) {
+        errand.run { [client, id] in
+            try await client.api.retry(row.id, backend: backend)
+            client.onSend?(id)
+        }
+    }
+
+    /// Takes back a message that no agent has had.
+    func delete(_ row: MessageRow) {
+        errand.run([.conflict: String(localized: "L’agent a déjà reçu ce message.")]) { [client] in
+            try await client.api.deleteMessage(row.id)
         }
     }
 
@@ -274,8 +318,11 @@ final class ChatModel {
     /// The answer whose text is coming on screen.
     var writing: MessageRow? { rows.prefix(40).first(where: \.isWriting) }
 
-    /// Who answers here: the agent of the conversation, or the one that was chosen for it.
-    var agent: Agent? { client.agent(conversation?.agent ?? choice.agent) }
+    /// Who answers the next message, and with what. Null for the agent's.
+    var choice: Conversation.Choice { conversation?.choice ?? first }
+
+    var agent: Agent? { client.agent(choice.agent) }
+    var backend: String { choice.backend ?? agent?.backend ?? "" }
 }
 
 extension Message {

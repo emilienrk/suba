@@ -84,14 +84,32 @@ extension Step {
     }
 }
 
-/// Above the field while an agent works: « ls projects · 12 s ». A3 adds « Arrêter » at its end.
+/// Above the field while an agent works: « ls projects · 12 s ».
 struct ActivityLine: View {
     let row: MessageRow
+    let model: ChatModel
 
     var body: some View {
+        HStack(spacing: 12) {
+            work
+            Button("Arrêter", action: model.stop)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.danger)
+                .buttonStyle(.plain)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+                .disabled(model.errand.isRunning || model.client.isOffline)
+                .accessibilityIdentifier("stop")
+        }
+        .font(.footnote)
+        .padding(.horizontal, 8)
+        .padding(.vertical, -8)
+    }
+
+    private var work: some View {
         HStack(spacing: 8) {
-            Circle().fill(Palette.live).frame(width: 8, height: 8)
-            Text(row.steps?.last { $0.kind != .text && $0.endedAt == nil }?.label ?? String(localized: "Répond en ce moment")).lineLimit(1)
+            Circle().fill(row.message.status == .queued ? Palette.muted : Palette.live).frame(width: 8, height: 8)
+            Text(label).lineLimit(1)
             if let start = row.message.startedAt {
                 TimelineView(.periodic(from: start, by: 1)) { context in
                     Text(verbatim: "· \(WorkView.text(max(0, context.date.timeIntervalSince(start))))").monospacedDigit()
@@ -100,10 +118,13 @@ struct ActivityLine: View {
             }
             Spacer(minLength: 0)
         }
-        .font(.footnote)
         .foregroundStyle(Palette.muted)
-        .padding(.horizontal, 8)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("activity")
+    }
+
+    private var label: String {
+        if row.message.status == .queued { return String(localized: "En attente") }
+        return row.steps?.last { $0.kind != .text && $0.endedAt == nil }?.label ?? String(localized: "Répond en ce moment")
     }
 }
