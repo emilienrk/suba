@@ -201,6 +201,18 @@ class Engine:
         finally:
             del self._turns[turn.id]
             running.over.set()
+            self._keep_skills(agent_id)
+
+    def _keep_skills(self, agent_id: str) -> None:
+        """An agent that has only some of the skills also has those that it makes."""
+        agent = self.store.agent(agent_id)
+        try:
+            made = self.agents.take_skills(agent) if agent and agent.terminal else []
+        except OSError:
+            logger.exception("the new skills of %s stay in its folder", agent_id)
+            return
+        if agent and made and agent.skills is not None:
+            self.store.update_agent(agent_id, {"skills": [*agent.skills, *made]})
 
     @property
     def idle(self) -> bool:

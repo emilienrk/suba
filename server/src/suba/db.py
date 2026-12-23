@@ -239,6 +239,9 @@ ALTER TABLE conversations ADD COLUMN effort TEXT;
 """, """\
 -- Where the user puts a file. A folder is only a name: it exists as long as a file has it.
 ALTER TABLE files ADD COLUMN folder TEXT;
+""", """\
+-- JSON list of names, NULL: all those of workspace/skills.
+ALTER TABLE agents ADD COLUMN skills TEXT;
 """)
 
 

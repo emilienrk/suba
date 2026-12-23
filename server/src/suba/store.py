@@ -48,6 +48,7 @@ class Agent:
     autonomous: int
     secrets: list[str]
     mcp_servers: list[str] | None
+    skills: list[str] | None
 
     def view(self) -> dict[str, Any]:
         """Without its instructions, which are a file."""
@@ -260,8 +261,8 @@ class Found:
     extract: str = ""  # nothing for a locked conversation
 
 
-_JSON = {"models", "avatar", "secrets", "mcp_servers", "seen", "context", "push", "notify", "data", "state", "told",
-         "info", "missing", "last"}
+_JSON = {"models", "avatar", "secrets", "mcp_servers", "skills", "seen", "context", "push", "notify", "data", "state",
+         "told", "info", "missing", "last"}
 _VIEWS = {"agents": Agent, "conversations": Conversation, "messages": Message, "tasks": Task,
           "devices": Device}
 _Row = TypeVar("_Row", Agent, Conversation, Message, Device, Task, Step, Session, Block, File)

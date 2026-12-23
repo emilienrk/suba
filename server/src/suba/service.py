@@ -12,7 +12,7 @@ from typing import Any
 from . import blocks, prompts, voice
 from .asking import Asking
 from .attachments import MAX_PREVIEW, PART_SIZE, FileProblem, NewFile, clean_name, is_late, missing_after, parts_of
-from .commands import listed
+from .commands import listed, skills
 from .config import EFFORTS
 from .conversation import new_id
 from .engine import Engine
@@ -213,8 +213,8 @@ class Service:
     def commands(self, backend: str, agent_id: str | None = None) -> list[dict[str, Any]]:
         if backend not in self._engine.backends:
             raise Refused("not_found", f"there is no backend {backend!r}")
-        folder = self._engine.agents.skills(self._existing_agent(agent_id or self._agent(None)))
-        found = listed(self._engine.backends[backend], folder) if folder else []
+        agent = self._existing_agent(agent_id or self._agent(None))
+        found = listed(self._engine.backends[backend], self._engine.agents.skills(agent)) if agent.terminal else []
         return [{"name": one.name, "description": one.description, "skill": one.skill} for one in found]
 
     def _remove_message(self, message: Message) -> None:
@@ -401,6 +401,9 @@ class Service:
         for name in values.get("mcp_servers") or []:
             if name not in self._engine.config.mcp_servers:
                 raise Refused("invalid", f"mcp_servers: {name!r} is not in config.yaml")
+        for name in values.get("skills") or []:
+            if name not in self._engine.agents.all_skills():
+                raise Refused("invalid", f"skills: there is no {name!r}")
         for name in values.get("secrets") or []:
             if name not in self._engine.vault.names:
                 raise Refused("invalid", f"secrets: there is no {name!r}")
@@ -438,6 +441,9 @@ class Service:
         return [{"name": name, "backends": [backend for backend in self._engine.backends
                                             if server.backends is None or backend in server.backends]}
                 for name, server in self._engine.config.mcp_servers.items()]
+
+    def skills(self) -> list[dict[str, Any]]:
+        return [{"name": one.name, "description": one.description} for one in skills(self._engine.agents.all_skills())]
 
     # ── secrets ──
 

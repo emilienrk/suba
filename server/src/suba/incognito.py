@@ -84,9 +84,6 @@ class _Agents(Agents):
     def environment(self, agent: Agent) -> dict[str, str]:
         return {}
 
-    def skills(self, agent: Agent) -> Path | None:
-        return None
-
     def tools(self, agent: Agent) -> list[str]:
         return ["show", "ask_user"]
 

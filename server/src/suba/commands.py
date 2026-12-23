@@ -18,31 +18,31 @@ class Listed:
     skill: bool
 
 
-def skills(folder: Path) -> list[Listed]:
+def skills(files: dict[str, Path]) -> list[Listed]:
     found = []
-    for file in sorted(folder.glob("*/SKILL.md")):
+    for name, file in files.items():
         parts = (read_text(file) or "").split("---", 2)
         try:
             header = yaml.safe_load(parts[1]) if len(parts) == 3 and not parts[0].strip() else {}
         except yaml.YAMLError:
             header = {}
         description = header.get("description") if isinstance(header, dict) else None
-        found.append(Listed(file.parent.name, " ".join(str(description or "").split()), True))
+        found.append(Listed(name, " ".join(str(description or "").split()), True))
     return found
 
 
-def listed(backend: Backend, folder: Path) -> list[Listed]:
+def listed(backend: Backend, files: dict[str, Path]) -> list[Listed]:
     names = backend.forwarded if backend.expands_commands else tuple(prompts.PLAIN_COMMANDS)
     own = [Listed(name, prompts.COMMANDS[name], False) for name in names]
-    return own + [skill for skill in skills(folder) if skill.name not in names]
+    return own + [skill for skill in skills(files) if skill.name not in names]
 
 
 class Commands:
     """Those that one agent understands, with one CLI."""
 
-    def __init__(self, backend: Backend, folder: Path | None) -> None:
+    def __init__(self, backend: Backend, skills: dict[str, Path]) -> None:
         self._backend = backend
-        self._folder = folder  # None: without its terminal, an agent cannot read a skill
+        self._skills = skills
 
     def is_own(self, text: str) -> bool:
         """The CLI runs it itself. It then goes as it is, alone in its turn."""
@@ -58,7 +58,7 @@ class Commands:
         name, rest = _split(text)
         if not self._backend.expands_commands and name in prompts.PLAIN_COMMANDS:
             return f"{prompts.PLAIN_COMMANDS[name]} {rest}".strip()
-        if self._folder is not None and name and (self._folder / name / "SKILL.md").is_file():
+        if name in self._skills:
             return prompts.USE_SKILL.format(name=name, arguments=rest).strip()
         return text  # a path, for example
 

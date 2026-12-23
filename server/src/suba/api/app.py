@@ -98,6 +98,7 @@ class AgentChanges:
     autonomous: bool = False
     secrets: list[str] = field(default_factory=list)
     mcp_servers: list[str] | None = None
+    skills: list[str] | None = None
     instructions: str = ""
     position: int = 0
 
@@ -279,6 +280,7 @@ class Api:
             route("DELETE", "/agents/{id}", self.delete_agent),
             route("GET", "/backends", self.backends),
             route("GET", "/mcp-servers", self.mcp_servers),
+            route("GET", "/skills", self.skills),
             route("GET", "/secrets", self.secrets),
             route("PUT", "/secrets/{name}", self.set_secret),
             route("DELETE", "/secrets/{name}", self.delete_secret),
@@ -492,6 +494,9 @@ class Api:
 
     async def mcp_servers(self, request: Request) -> Response:
         return _reply(request, {"servers": self._service.mcp_servers()})
+
+    async def skills(self, request: Request) -> Response:
+        return _reply(request, {"skills": self._service.skills()})
 
     async def secrets(self, request: Request) -> Response:
         return _reply(request, {"secrets": self._service.secrets()})
