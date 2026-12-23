@@ -193,14 +193,17 @@ extension Store {
             // back to what it was for an instant. Unless it did already.
             var hasCome = known["touched"] as Int > item.touched
             if item.kind == .message || item.kind == .block {
-                let message = try JSONSerialization.object(answer), position = message["position"] as? Int ?? 0
+                var message = try JSONSerialization.object(answer)
+                let position = message["position"] as? Int ?? 0
+                // Only this answer has them: the message is kept as the stream gives it.
+                let uploads = message.removeValue(forKey: "uploads") as? [JSONObject] ?? []
                 // The stream may be further than this answer. If it did not bring the message, it is because it was erased since.
                 let told = try Int.fetchOne(db, sql: "SELECT rev FROM sync") ?? 0
                 // A run that is not filled is replaced by its page anyway: until then, the message stays on the screen.
                 if !run.isFilled || (message["rev"] as? Int ?? 0 > told && position >= run.first ?? 0) {
                     try Self.put(db, message: message)
                 }
-                for upload in message["uploads"] as? [JSONObject] ?? [] {
+                for upload in uploads {
                     try db.execute(sql: "UPDATE uploads SET upload_key = ? WHERE file_id = ?",
                                    arguments: [upload["key"] as? String, upload["id"] as? String])
                 }

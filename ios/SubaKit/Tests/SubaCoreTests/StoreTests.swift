@@ -153,6 +153,19 @@ extension Store {
         #expect(try store.ids() == ["a"] && store.thread("c").pending.isEmpty)
     }
 
+    /// The answer to a message says more than the stream: the copy has to be the same, whichever comes first.
+    @Test(arguments: [true, false]) func theCopyIsWhatTheStreamSays(streamFirst: Bool) async throws {
+        let store = try await store()
+        try await store.add([])
+        try store.send(OutgoingMessage(id: "m", text: "Salut"), to: "c")
+        let leaving = try #require(try store.next(in: "c")), message = Wrote.message("m", 1, rev: 2)
+        let answer = Wrote.data(message.merging(["uploads": []]) { $1 })
+        if streamFirst { try await store.apply(["messages": [message], "conversations": [Wrote.conversation("c", rev: 2)]], 2) }
+        try await store.acknowledge(leaving, answer)
+        let kept = try await store.database.read { try String.fetchOne($0, sql: "SELECT json FROM messages WHERE id = 'm'") }
+        #expect(try kept == JSONSerialization.text(message))
+    }
+
     /// The same with the whole conversation, which came and went while the stream was cut.
     @Test func aLateAnswerDoesNotMakeAConversation() async throws {
         let store = try await store([])

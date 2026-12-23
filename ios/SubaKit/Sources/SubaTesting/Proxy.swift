@@ -10,6 +10,8 @@ public final class Proxy: Sendable {
         var isStalled = false
         /// How many bytes each connection lives for. The last one repeats.
         var cuts: [Int] = []
+        /// How late what comes to each connection is, in milliseconds. The last one repeats.
+        var delays: [Int] = []
         var accepted = 0
     }
 
@@ -108,17 +110,28 @@ public final class Proxy: Sendable {
         state.withLock { $0.cuts = cuts ?? [] }
     }
 
+    /// Some connections are slower than others: the answer to a request may come after what the stream says of it.
+    public func slowConnections(upTo milliseconds: Int, seed: UInt64) {
+        var number = seed &+ 1
+        let delays = (0..<1_000).map { _ in
+            number = number &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Int((number >> 33) % UInt64(milliseconds))
+        }
+        state.withLock { $0.delays = delays }
+    }
+
     private func accept(_ connection: NWConnection) {
         let other = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: target)!, using: .tcp)
-        let limit = state.withLock { state in
+        let (limit, delay) = state.withLock { state in
             state.accepted += 1
             state.links[ObjectIdentifier(connection)] = (connection, other)
-            return state.cuts.count > 1 ? state.cuts.removeFirst() : state.cuts.first
+            return (state.cuts.count > 1 ? state.cuts.removeFirst() : state.cuts.first,
+                    (state.delays.count > 1 ? state.delays.removeFirst() : state.delays.first) ?? 0)
         }
         connection.start(queue: queue)
         other.start(queue: queue)
-        pump(from: connection, to: other, limit: nil) { [weak self] in self?.end(connection) }
-        pump(from: other, to: connection, limit: limit) { [weak self] in self?.end(connection) }
+        pump(from: connection, to: other, limit: nil, delay: 0) { [weak self] in self?.end(connection) }
+        pump(from: other, to: connection, limit: limit, delay: delay) { [weak self] in self?.end(connection) }
     }
 
     private func end(_ connection: NWConnection) {
@@ -127,15 +140,17 @@ public final class Proxy: Sendable {
         other.cancel()
     }
 
-    private func pump(from source: NWConnection, to target: NWConnection, limit: Int?, onEnd: @escaping @Sendable () -> Void) {
+    private func pump(from source: NWConnection, to target: NWConnection, limit: Int?, delay: Int, onEnd: @escaping @Sendable () -> Void) {
         source.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, isOver, error in
             guard let self, error == nil else { return onEnd() }
             if state.withLock({ $0.isStalled }) { return }  // what comes is lost, and nobody is told
             let all = data ?? Data(), sent = all.prefix(limit ?? all.count), left = limit.map { $0 - sent.count }
-            target.send(content: sent, completion: .contentProcessed { error in
-                if error != nil || isOver || left == 0 { return onEnd() }
-                self.pump(from: source, to: target, limit: left, onEnd: onEnd)
-            })
+            queue.asyncAfter(deadline: .now() + .milliseconds(delay)) {
+                target.send(content: sent, completion: .contentProcessed { error in
+                    if error != nil || isOver || left == 0 { return onEnd() }
+                    self.pump(from: source, to: target, limit: left, delay: delay, onEnd: onEnd)
+                })
+            }
         }
     }
 }

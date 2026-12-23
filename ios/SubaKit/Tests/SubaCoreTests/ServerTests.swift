@@ -97,6 +97,7 @@ import Testing
         let client = try client(await pair(server, port: proxy.port), folder: folder)
         let other = API(try await pair(server), shelf: .none)
         proxy.cutConnections(after: 6_000, seed: seed)
+        proxy.slowConnections(upTo: 400, seed: seed)
         client.resume()
 
         let mine = "mine-\(seed)"
@@ -158,6 +159,7 @@ import Testing
         }
         note("the network is good again")
         proxy.cutConnections(after: nil)
+        proxy.slowConnections(upTo: 1, seed: seed)
         proxy.cut()
 
         let database = try DatabaseQueue(path: server.database.path(percentEncoded: false))
