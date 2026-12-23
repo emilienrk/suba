@@ -71,7 +71,8 @@ final class ShareTests: OutsideCase {
         app.terminate()
         photos.launch()
         // Its first opening ever.
-        let refuse = springboard.alerts.buttons["Refuser"]
+        let welcome = photos.buttons["Continuer"].firstMatch, refuse = springboard.alerts.buttons["Refuser"]
+        if welcome.waitForExistence(timeout: 3) { welcome.tap() }
         if refuse.waitForExistence(timeout: 3) { refuse.tap() }
         // It opens again on the photo of the last time.
         let share = photos.buttons["Partager"].firstMatch
