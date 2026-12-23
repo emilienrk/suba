@@ -180,7 +180,8 @@ public actor Files {
     }
 
     private func trim(except kept: FilePlace) {
-        let places = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        let places = (try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.contentModificationDateKey], options: .skipsHiddenFiles)) ?? []
         if used == nil { used = places.reduce(0) { $0 + Self.size(of: $1) } }
         guard let used, used > limit else { return }
         let dated = places.map { place in
@@ -196,5 +197,33 @@ public actor Files {
     private static func size(of place: URL) -> Int {
         let files = (try? FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: [.fileSizeKey])) ?? []
         return files.reduce(0) { $0 + ($1.fileSize ?? 0) }
+    }
+}
+
+// MARK: For an album
+
+extension Files {
+    /// A copy on the disk, for `AlbumView`. Without a preview, the whole picture.
+    public func picture(_ file: File, isWhole: Bool) async throws -> URL {
+        if isWhole { return try await whole(file) }
+        do {
+            return try await preview(file)
+        } catch FileProblem.unreadable {
+            return try await whole(file)
+        }
+    }
+
+    // MARK: The latest ones, for the tab
+
+    private var list: URL { folder.appending(path: ".latest.json") }
+
+    /// To have something to show without a network.
+    public func remember(_ latest: [File]) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(latest).write(to: list, options: .atomic)
+    }
+
+    public func remembered() -> [File] {
+        (try? Data(contentsOf: list)).flatMap { try? JSONDecoder().decode([File].self, from: $0) } ?? []
     }
 }

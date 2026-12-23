@@ -37,7 +37,7 @@ public enum FileProblem: Error, Equatable, Sendable {
     /// The network, or the server. Another attempt may pass.
     case network
 
-    init(_ error: any Error) {
+    public init(_ error: any Error) {
         let cocoa = error as? CocoaError
         self = switch error {
         case let problem as FileProblem: problem
