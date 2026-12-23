@@ -212,8 +212,8 @@ final class MessageListController: UIViewController {
             unfitted.append(id)
             return
         }
-        // Unfolded by the user, it is what they look at. A height that settles by a point is not.
-        if abs(known - height) > 8 { following = .nothing }
+        // Unfolded by the user, it is what they look at. A height that settles by a point is not, nor a card that was answered.
+        if id.part == .work, abs(known - height) > 8 { following = .nothing }
         list.keepingPlace(growing: [id]) { list.setHeight(height, of: id) }
         resume()
     }
@@ -227,8 +227,11 @@ final class MessageListController: UIViewController {
 
     // For the menu of a message.
 
+    /// Not on a card, whose fields have a menu of their own.
     func message(at point: CGPoint) -> String? {
-        list.visible.first { list.rect(at: $0).contains(point) }.map { list.ids[$0].message }
+        guard let id = list.visible.first(where: { list.rect(at: $0).contains(point) }).map({ list.ids[$0] }) else { return nil }
+        if case .block = id.part { return nil }
+        return id.message
     }
 
     func visibleCells(of message: String) -> [UIView] {

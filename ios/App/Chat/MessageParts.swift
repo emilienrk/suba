@@ -118,25 +118,20 @@ struct FileRow: View {
     }
 }
 
-/// The only place where a block is drawn. Until its card is there, it shows what the server says of it in words.
+/// The only place where a block is drawn.
 struct BlockRow: View {
     let block: Block
     let row: MessageRow
     let model: ChatModel
 
     var body: some View {
-        Text(shown.text)
-            .font(.callout)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(Palette.card, in: .rect(cornerRadius: 20))
-            .padding(.top, 12)
-            .accessibilityIdentifier("block")
-    }
-
-    /// With the answer that is on its way. One that was refused is not an answer: its card has to say so.
-    private var shown: Block {
-        guard let pending = row.pendingAnswers[block.id], pending.error == nil, let answer = pending.answer else { return block }
-        return block.answered(answer)
+        let pending = row.pendingAnswers[block.id]
+        // Also with an answer that was refused: the user has to know what « Réessayer » would send.
+        MessageBlockView(
+            pending?.answer.map(block.answered) ?? block, files: row.message.files,
+            delivery: pending.map { $0.error == nil ? .waiting : .refused } ?? .settled,
+            isConnected: model.client.isConnected, actions: model.actions(of: row.id)
+        )
+        .padding(.top, 12)
     }
 }
