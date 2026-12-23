@@ -42,6 +42,23 @@ import Testing
         #expect(try block("checklist", #"{"items": 3}"#).content == .unknown)
     }
 
+    @Test func wordsOfTheServer() throws {
+        func answered(_ text: String, kind: String, id: String = "b-answer") throws -> String {
+            var message = Message(id: id, position: 1, role: .user, status: .done, text: text)
+            message.kind = try #require(Message.Kind(rawValue: kind))
+            return message.words
+        }
+        let secret = "(The user gave the secret MAIL_PASSWORD. It is in your environment from now on.)"
+        #expect(try answered(secret, kind: "event") == "Secret MAIL_PASSWORD enregistré")
+        #expect(try answered("Done. The iPhone answered: {}", kind: "event") == "L’iPhone a répondu")
+        #expect(try answered("Form filled in:\n- Nom : Camille", kind: "chat") == "Formulaire rempli :\n- Nom : Camille")
+        #expect(try answered("The user refused.", kind: "chat", id: "m") == "The user refused.", "the user wrote it")
+
+        func name(_ title: String) -> String { Conversation(id: "c", choice: .init(agent: "a"), title: title, at: .now).name }
+        #expect(name("Vocal 2026-12-05 14h07.aac").wholeMatch(of: /Vocal du .*5.* à .*07.*/) != nil)
+        #expect(name("Vocal de Camille.aac") == "Vocal de Camille.aac")
+    }
+
     /// The server wants whole numbers, and refuses `1.0`.
     @Test func answersToBlocks() throws {
         #expect(try json(BlockAnswer.option(1).body) == #"{"option":1}"#)

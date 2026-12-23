@@ -149,10 +149,13 @@ final class ChatModel {
 
     private func followRoom() -> Task<Void, Never> {
         entering = Task { [client, id, first] in try? await client.openIncognito(id, agent: first.agent) }  // each message tries again
-        return Task { [weak self, id, live = client.live] in
-            var wasThere = false
-            for await room in Observations({ live.rooms[id] }) {
+        return Task { [weak self, id, client] in
+            // Without a network there is no room, and the conversation ends all the same when the app was away for too long.
+            var wasShown = false, wasThere = false
+            for await (isShown, room) in Observations({ (client.isShown(incognito: id), client.live.rooms[id]) }) {
                 guard let self else { return }
+                if wasShown, !isShown, !self.isKept { return self.isOver = true }
+                wasShown = isShown
                 if let room {
                     wasThere = true
                     self.show(room.thread, await Self.parseAside(room.messages.filter { self.contents[$0.id]?.message.rev != $0.rev }))
@@ -380,7 +383,7 @@ final class ChatModel {
     }
 
     /// The server refuses while an agent works.
-    var canKeep: Bool { !isEmpty && !errand.isRunning && working == nil }
+    var canKeep: Bool { !isEmpty && !errand.isRunning && working == nil && !attachments.isPreparing }
 
     func keep() {
         errand.run([.conflict: String(localized: "L’agent travaille encore. Garde la discussion quand il a fini.")]) { [self] in
@@ -479,7 +482,7 @@ final class ChatModel {
     private func play(_ id: String, speed: Double, _ work: @escaping (VoicePlayer, VoicePlayer.Item) async throws -> Void) {
         let player = Voice.shared.player, isLocked = isIncognito || conversation?.locked == true
         if player.item?.id != id { player.speed = speed }
-        let title = isLocked ? nil : conversation?.title
+        let title = isLocked ? nil : conversation?.name
         let item = VoicePlayer.Item(id: id, title: title ?? "Suba", subtitle: isLocked ? nil : agent?.name)
         Task {
             do {

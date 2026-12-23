@@ -7,7 +7,7 @@ struct MessageBubble: View {
     let row: MessageRow
 
     var body: some View {
-        BubbleView(row.message.text).modifier(DeliveryMark(row: row))
+        BubbleView(row.message.words).modifier(DeliveryMark(row: row))
     }
 }
 

@@ -76,3 +76,33 @@ extension ServerVoice {
         return found.2 == nil ? String(found.1) : String(localized: "\(String(found.1)), toutes les langues", bundle: .module)
     }
 }
+
+extension String {
+    /// What the server tells the agent when the user answers a card, and the file name that a conversation born of a voice note
+    /// has for a title.
+    public var inUserWords: String {
+        if let secret = prefixMatch(of: /\(The user gave the secret (\S+)\. It is in/) {
+            return String(localized: "Secret \(String(secret.1)) enregistré", bundle: .module)
+        }
+        if self == "The user refused." { return String(localized: "Tu as refusé", bundle: .module) }
+        if hasPrefix("The iPhone could not do it: ") { return String(localized: "L’iPhone n’a pas pu le faire", bundle: .module) }
+        if hasPrefix("Done. The iPhone answered: ") { return String(localized: "L’iPhone a répondu", bundle: .module) }
+        let form = "Form filled in:"
+        if hasPrefix(form) { return String(localized: "Formulaire rempli :", bundle: .module) + dropFirst(form.count) }
+        guard let voice = wholeMatch(of: /Vocal (\d{4})-(\d\d)-(\d\d) (\d\d)h(\d\d)\.aac/)?.output,
+              let date = Calendar(identifier: .gregorian).date(from: DateComponents(
+                  year: Int(voice.1), month: Int(voice.2), day: Int(voice.3), hour: Int(voice.4), minute: Int(voice.5))) else { return self }
+        let day = date.formatted(.dateTime.day().month(.abbreviated)), hour = date.formatted(date: .omitted, time: .shortened)
+        return String(localized: "Vocal du \(day) à \(hour)", bundle: .module)
+    }
+}
+
+extension Message {
+    /// Its text, as the user reads it.
+    public var words: String { kind == .event || id.hasSuffix("-answer") ? text.inUserWords : text }
+}
+
+extension Conversation {
+    /// Its title, as the user reads it.
+    public var name: String { title.inUserWords }
+}

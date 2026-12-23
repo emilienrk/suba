@@ -47,11 +47,13 @@ struct ChatView: View {
             .ignoresSafeArea()
             .overlay { if model.isIncognito, model.isEmpty { IncognitoWelcome().allowsHitTesting(false) } }
             .offlineBanner(model.client)
-            .navigationTitle(model.isIncognito ? String(localized: "Incognito") : model.conversation?.title ?? String(localized: "Nouvelle discussion"))
+            .navigationTitle(model.isIncognito ? String(localized: "Incognito") : model.conversation?.name ?? String(localized: "Nouvelle discussion"))
             .navigationSubtitle(subtitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { AvatarView(model.agent?.avatar) }.sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .topBarTrailing) {
+                    if model.isIncognito { IncognitoAvatar() } else { AvatarView(model.agent?.avatar) }
+                }.sharedBackgroundVisibility(.hidden)
             }
             .modifier(OwnMenu(model: model))
             .toolbarVisibility(.hidden, for: .tabBar)
@@ -93,6 +95,7 @@ struct ChatView: View {
             .onChange(of: model.next) {
                 guard let next = model.next else { return }
                 model.next = nil
+                if next.id == model.id { router.coming = model.attachments.kept() }
                 router.discussions = [next]
             }
             .onChange(of: model.isOver) { if model.isOver, router.discussions.last?.id == model.id { router.discussions = [] } }
@@ -121,6 +124,7 @@ extension Backend {
 private struct OwnMenu: ViewModifier {
     let model: ChatModel
     @Environment(Router.self) private var router
+    @State private var renamed: Conversation?
 
     func body(content: Content) -> some View {
         if model.isIncognito {
@@ -134,7 +138,10 @@ private struct OwnMenu: ViewModifier {
                     model.isSearching = true
                 }
                 .disabled(model.isEmpty)
+                RenameButton(conversation: model.conversation, renamed: $renamed)
+                HandOverMenu(agent: model.choice.agent) { model.change(ConversationChanges(agent: $0)) }
             }
+            .renaming($renamed)
         }
     }
 }

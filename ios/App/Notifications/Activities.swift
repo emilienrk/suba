@@ -190,7 +190,7 @@ final class Activities {
         defer { starting.remove(conversation) }
         let state = state(look, nil), agent = client.agent(found.agent)
         let attributes = AnswerActivity(
-            conversation: conversation, title: state.hidden ? "" : found.title, agent: state.hidden ? "" : agent?.name ?? "",
+            conversation: conversation, title: state.hidden ? "" : found.name, agent: state.hidden ? "" : agent?.name ?? "",
             avatar: state.hidden ? nil : agent?.avatar)
         do {
             watch(try await Self.request(attributes, content(state), .token), conversation)

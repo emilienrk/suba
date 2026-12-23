@@ -160,6 +160,9 @@ private struct VoiceNotice: View {
         case .dictationUnavailable: "Cet iPhone n’a pas la dictée dans ta langue : enregistre un vocal."
         case .busy: "Le micro est déjà pris."
         case .failed: "Ça n’a pas marché. Un vocal déjà enregistré n’est pas perdu."
+        case .failedIncognito: "Ça n’a pas marché. Réessaie."
+        case .lost: "Ton vocal n’est pas parti. En incognito, il n’est pas gardé."
+        case .leftAsWords: "Ton vocal n’est pas parti. Ses mots sont dans le champ."
         }
     }
 }

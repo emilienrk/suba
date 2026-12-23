@@ -235,7 +235,7 @@ extension Store {
                 ORDER BY at DESC LIMIT ?3
                 """, arguments: [query, agent, limit - titles.count, conversation])
             return (titles + messages).map { row in
-                Found(conversation: row["id"], title: row["title"], at: Date(timeIntervalSince1970: row["at"] ?? 0), locked: row["locked"],
+                Found(conversation: row["id"], title: (row["title"] as String).inUserWords, at: Date(timeIntervalSince1970: row["at"] ?? 0), locked: row["locked"],
                       message: row["message"], extract: row["extract"], n: row["n"])
             }
         }
@@ -253,7 +253,7 @@ extension Store {
                 """)
             return SharedFolder.Snapshot(
                 agents: agents.map { .init(id: $0.id, name: $0.name, description: $0.description, avatar: $0.avatar) },
-                conversations: recent.map { .init(id: $0["id"], title: $0["title"], agent: $0["agent_id"]) })
+                conversations: recent.map { .init(id: $0["id"], title: ($0["title"] as String).inUserWords, agent: $0["agent_id"]) })
         }.removeDuplicates().values(in: database)
     }
 }

@@ -92,7 +92,7 @@ final class MessageRow: Identifiable {
     /// Its text is still coming on screen.
     var isWriting: Bool { answer?.isWriting == true }
     /// As they are read, without the marks of an answer.
-    var words: String { answer?.blocks.map(\.content).words ?? message.text }
+    var words: String { answer?.blocks.map(\.content).words ?? message.words }
 
     /// Says whether they changed.
     func show(_ pictures: [File]) -> Bool {
@@ -200,6 +200,7 @@ struct MessageRowView: View {
         content
             .foregroundStyle(Palette.text)
             .environment(\.contentWidth, width - 2 * Self.margin)
+            .environment(\.isIncognito, model.isIncognito)
             .environment(\.openURL, OpenURLAction(handler: openLink))
             .environment(model.client)
             .padding(.horizontal, Self.margin)
@@ -226,7 +227,7 @@ struct MessageRowView: View {
     @ViewBuilder private var partView: some View {
         switch part {
         case .shared: SharedTextView(text: row.message.shared ?? "")
-        case .event: EventLine(text: row.message.text)
+        case .event: EventLine(text: row.message.words)
         case .refusal: RefusalView(row: row, model: model)
         case .work: WorkView(row: row, model: model)
         case .outcome: OutcomeView(row: row, model: model)

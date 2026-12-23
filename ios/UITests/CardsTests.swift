@@ -14,6 +14,21 @@ final class CardsTests: TrialCase {
         other = try await otherDevice()
     }
 
+    /// The server tells the agent in English, in a message of the conversation.
+    func testASecretInOurWords() async throws {
+        try await show(#"{"type": "secret", "name": "MAIL_PASSWORD", "why": "Pour lire tes messages"}"#)
+        try launchPaired()
+        relaunch(page: "suba://conversation/\(conversation)")
+        let secret = app.secureTextFields.firstMatch
+        XCTAssert(secret.waitForExistence(timeout: 10))
+        secret.tap()
+        secret.typeText("ouistiti")
+        app.buttons["Enregistrer"].firstMatch.tap()
+        waitFor("Secret MAIL_PASSWORD enregistré")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '(The user gave'")).firstMatch.exists)
+        try shoot("secret-given")
+    }
+
     func testAnswerCards() async throws {
         try await show(#"{"type": "checklist", "title": "Avant de partir", "items": ["Fermer le gaz", "Arroser", "Couper l’eau"]}"#)
         try await show(#"{"type": "secret", "name": "MAIL_PASSWORD", "why": "Pour lire tes messages"}"#)

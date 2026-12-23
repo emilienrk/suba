@@ -52,6 +52,18 @@ final class Attachments {
         !isLocating && items.allSatisfy { if case .ready = $0.state { true } else { false } }
     }
 
+    /// Something is still to come.
+    var isPreparing: Bool {
+        isLocating || items.contains { if case .preparing = $0.state { true } else { false } }
+    }
+
+    /// Those of an incognito conversation that became one like the others: its files have moved, and the place is only here.
+    func kept() -> Attachments {
+        let kept = Attachments(conversation: conversation, client: client)
+        kept.place = place
+        return kept
+    }
+
     private static func item(_ draft: AttachmentDrafts.Draft, id: UUID = UUID()) -> Item {
         switch draft {
         case .ready(let attachment): Item(id: id, name: attachment.file.name, state: .ready(draft), preview: attachment.preview)

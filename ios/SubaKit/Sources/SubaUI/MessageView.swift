@@ -4,6 +4,9 @@ import SwiftUI
 extension EnvironmentValues {
     /// The width between the margins of the conversation.
     @Entry public var contentWidth: CGFloat = 358
+    /// What the user says is not in the blue of the others.
+    @Entry public var isIncognito = false
+    var bubble: (fill: Color, words: Color) { isIncognito ? (Palette.text, Palette.incognito) : (Palette.accent, .white) }
     /// How far a wide table or a long line of code may run over the margins.
     @Entry var bleed: CGFloat = 0
 }
@@ -11,6 +14,7 @@ extension EnvironmentValues {
 /// What the user wrote.
 public struct BubbleView: View {
     @Environment(\.contentWidth) private var width
+    @Environment(\.bubble) private var bubble
     private let text: String
 
     public init(_ text: String) {
@@ -21,10 +25,10 @@ public struct BubbleView: View {
         Text(text)
             .font(.body)
             .lineHeight(.multiple(factor: 1.45))
-            .foregroundStyle(.white)
+            .foregroundStyle(bubble.words)
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .background(Palette.accent, in: .rect(
+            .background(bubble.fill, in: .rect(
                 topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
             .frame(maxWidth: width * 0.81, alignment: .trailing)
             .frame(maxWidth: .infinity, alignment: .trailing)
