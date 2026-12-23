@@ -291,6 +291,8 @@ extension Store {
         #expect(found.first { $0.id == "s" }?.extract == "")
         #expect(try store.search("long vel").map(\.id) == ["a"])
         #expect(try store.search("\"*(").isEmpty && store.search("velo", agent: "coach").isEmpty)
+        let inside = try store.search("velo", in: "l")
+        #expect(inside.map(\.id) == ["s"] && inside.first?.extract == "un velo secret")
         try await store.apply(["messages": [Wrote.message("a", 1, rev: 2, ["text": "Autre chose"])]], 2)
         #expect(try store.search("longtail").isEmpty)
     }

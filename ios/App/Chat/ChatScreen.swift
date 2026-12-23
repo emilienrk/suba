@@ -49,6 +49,13 @@ struct ChatView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { AvatarView(model.agent?.avatar) }.sharedBackgroundVisibility(.hidden)
             }
+            .toolbarTitleMenu {
+                Button("Rechercher dans la discussion", systemImage: "magnifyingglass") {
+                    UIApplication.shared.closeKeyboard()
+                    model.isSearching = true
+                }
+                .disabled(model.isEmpty)
+            }
             .toolbarVisibility(.hidden, for: .tabBar)
             .onAppear { isShown = true }
             .onDisappear { isShown = false; model.draft.save() }
@@ -75,6 +82,7 @@ struct ChatView: View {
                     hasQuoted = true
                 }
             }
+            .sheet(isPresented: $model.isSearching) { ChatSearch(model: model) }
             // Here and not in the row, which may leave the screen while the page of the CLI is open.
             .sheet(item: $model.reconnecting) { row in
                 LoginSheet(backend: row.message.backend ?? model.backend) {

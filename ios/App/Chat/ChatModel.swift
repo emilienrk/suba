@@ -49,6 +49,7 @@ final class ChatModel {
     let opener = FileOpener()
     /// The message whose text is in a sheet, to choose a passage of.
     var selecting: MessageRow?
+    var isSearching = false
     /// The keyboard is wanted, with the cursor after what is in the field.
     var isAsking = false
     /// A file of the user that cannot leave: once more, or never?

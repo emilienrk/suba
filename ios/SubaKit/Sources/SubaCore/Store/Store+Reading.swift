@@ -206,23 +206,24 @@ extension Store {
     // MARK: Search
 
     /// The same search as the server's, among what is here: titles first, then messages, the latest first. Each word is the
-    /// beginning of one.
-    public func search(_ text: String, agent: String? = nil, limit: Int = 50) throws -> [Found] {
+    /// beginning of one. In a `conversation`, which is open, only its messages, and what they say even if it is locked.
+    public func search(_ text: String, agent: String? = nil, in conversation: String? = nil, limit: Int = 50) throws -> [Found] {
         let words = text.precomposedStringWithCanonicalMapping.matches(of: /\w+/).map(\.output)
         guard !words.isEmpty else { return [] }
         let query = words.map { "\"\($0)\"*" }.joined(separator: " ")
         return try database.read { db in
-            let titles = try Row.fetchAll(db, sql: """
+            let titles = conversation != nil ? [] : try Row.fetchAll(db, sql: """
                 SELECT c.id, c.title, c.active_at AS at, c.locked, NULL AS message, '' AS extract, 0 AS n
                 FROM titles_fts JOIN conversations c ON c.n = titles_fts.rowid
                 WHERE titles_fts MATCH ?1 AND (?2 IS NULL OR c.agent_id = ?2) ORDER BY c.active_at DESC LIMIT ?3
                 """, arguments: [query, agent, limit])
             let messages = try Row.fetchAll(db, sql: """
                 SELECT c.id, c.title, m.json ->> '$.created_at' AS at, c.locked, m.id AS message, m.n,
-                    iif(c.locked, '', snippet(messages_fts, 0, '', '', '…', 24)) AS extract
+                    iif(c.locked AND ?4 IS NULL, '', snippet(messages_fts, 0, '', '', '…', 24)) AS extract
                 FROM messages_fts JOIN messages m ON m.n = messages_fts.rowid JOIN conversations c ON c.id = m.conversation_id
-                WHERE messages_fts MATCH ?1 AND (?2 IS NULL OR c.agent_id = ?2) ORDER BY at DESC LIMIT ?3
-                """, arguments: [query, agent, limit - titles.count])
+                WHERE messages_fts MATCH ?1 AND (?2 IS NULL OR c.agent_id = ?2) AND (?4 IS NULL OR c.id = ?4)
+                ORDER BY at DESC LIMIT ?3
+                """, arguments: [query, agent, limit - titles.count, conversation])
             return (titles + messages).map { row in
                 Found(conversation: row["id"], title: row["title"], at: Date(timeIntervalSince1970: row["at"] ?? 0), locked: row["locked"],
                       message: row["message"], extract: row["extract"], n: row["n"])
