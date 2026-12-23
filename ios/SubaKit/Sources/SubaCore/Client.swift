@@ -36,7 +36,7 @@ public final class Client {
     @ObservationIgnored let uploads: Uploads
     @ObservationIgnored var hideouts: [String: Hideout] = [:]
     /// The agent of those that are open here, by id.
-    @ObservationIgnored var shownIncognito: [String: String] = [:]
+    var shownIncognito: [String: String] = [:]
     @ObservationIgnored var leftAt: ContinuousClock.Instant?
     /// By engine and agent: see `loadCommands`.
     var commands: [[String]: [Command]] = [:]

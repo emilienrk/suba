@@ -13,6 +13,9 @@ extension Client {
         try await api.openIncognito(id, agent: agent)
     }
 
+    /// Until it is closed or kept, whether the server has it yet or not.
+    public func isShown(incognito id: String) -> Bool { shownIncognito[id] != nil }
+
     /// Nothing is left here at once, nor on the server as soon as it answers.
     public func closeIncognito(_ id: String) async {
         shownIncognito[id] = nil

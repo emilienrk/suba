@@ -373,10 +373,17 @@ typealias Attachment = SubaCore.Attachment
         try await client.openIncognito(id, agent: "assistant")
         try await until("it is open") { client.live.rooms[id] != nil }
         client.closeOldIncognito(since: .now - .seconds(14 * 60))
-        #expect(client.shownIncognito[id] != nil)
+        #expect(client.isShown(incognito: id))
         client.closeOldIncognito(since: .now - .seconds(16 * 60))
         try await until("it is closed") { await isGone(id, client.api) }
         #expect(client.live.rooms[id] == nil)
+
+        // Opened without a network, it has no room, and it ends too.
+        await client.pause()
+        let unknown = newID()
+        client.shownIncognito[unknown] = "assistant"
+        client.closeOldIncognito(since: .now - .seconds(16 * 60))
+        try await until("it is over") { !client.isShown(incognito: unknown) }
         await client.close()
     }
 
