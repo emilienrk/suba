@@ -25,6 +25,8 @@ actor Uploads {
     private var progress: [String: Progress] = [:]
     /// There was no room for all their parts: the next one waits for another to leave.
     private var starving: Set<String> = []
+    /// The part that is being written, by file.
+    private var cuts: [String: Task<Void, any Error>] = [:]
     private var refusals: [String: Int] = [:]
     /// Their preview is on the server.
     private var shown: Set<String> = []
@@ -81,11 +83,13 @@ actor Uploads {
         isOpen = false
     }
 
-    func close() {
+    /// Nothing touches the folder any more once this returns: another client may take it over.
+    func close() async {
         (isOpen, isClosed) = (false, true)
         watcher?.cancel()
         sender.close()
         for patience in patiences.values { Task { await patience.wake() } }
+        for cut in cuts.values { _ = await cut.result }
     }
 
     /// Not in the tests.
@@ -166,6 +170,7 @@ actor Uploads {
             shown.insert(file)
         }
         let state = try await api.parts(file)
+        guard !isClosed else { return }
         guard !state.missing.isEmpty, let key = state.key else { return await finish(file) }
         guard let content = place.content, let size = content.fileSize else { throw FileProblem.gone }
         let progress = Progress(size: size, partSize: state.partSize, left: Set(state.missing))
@@ -180,8 +185,11 @@ actor Uploads {
             var url = content
             if state.parts > 1 {
                 url = place.part(part)
+                let cut = Task { [url] in try await Self.cut(content, from: part * state.partSize, size: progress.bytes(part), into: url) }
+                cuts[file] = cut
+                defer { cuts[file] = nil }
                 do {
-                    try await Self.cut(content, from: part * state.partSize, size: progress.bytes(part), into: url)
+                    try await cut.value
                 } catch where isMoving && FileProblem(error) == .noRoom {
                     starving.insert(file)
                     return
