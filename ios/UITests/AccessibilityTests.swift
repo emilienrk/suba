@@ -87,7 +87,7 @@ final class AccessibilityTests: TrialCase {
     }
 
     func testTasks() throws { try audit(page: "tasks", ready: "Mises à jour des moteurs") }
-    func testFiles() throws { try audit(page: "files", ready: "Vidéos") }
+    func testFiles() throws { try audit(page: "files", ready: "Options") }
     func testSettings() throws { try audit(page: "settings", ready: "Rangement") }
     func testApplication() throws { try audit(page: "settings/application", ready: "Thème") }
     func testNotifications() throws { try audit(page: "settings/notifications", ready: "Notifications") }

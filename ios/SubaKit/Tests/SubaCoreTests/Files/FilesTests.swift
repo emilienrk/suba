@@ -140,4 +140,56 @@ import Testing
         drafts.removeAll()
         #expect(drafts.waiting().isEmpty)
     }
+
+    // MARK: Folders
+
+    @Test func aFolder() async throws {
+        let launched = try await launch(), server = launched.server
+        let api = API(try await pair(server), shelf: .none)
+        let paths = ["a.txt", "b.txt"].map { server.folder.appending(path: $0) }
+        for path in paths { try Data("x".utf8).write(to: path) }
+        _ = try await api.sendIncognito(OutgoingMessage(text: "SAY Voici" + paths.map { "\\nMEDIA:\($0.path())" }.joined()), to: "c")
+        var page = FilePage()
+        let end = ContinuousClock.now + .seconds(20)
+        while page.files.count < 2, ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(50))
+            page = try await api.filePage()
+        }
+        #expect(page.files.count == 2 && page.folders == [])
+        let file = try #require(page.files.first { $0.name == "a.txt" }), name = try #require(FilePage.Folder.name("  Été   2026 "))
+        try await api.put([file.id], in: name)
+        page = try await api.filePage(FileQuery(folder: name))
+        #expect(page.files.map(\.id) == [file.id] && page.files.first?.folder == "Été 2026" && page.folders == [.init(name: name, files: 1)])
+        try await api.put([file.id], in: nil)
+        page = try await api.filePage()
+        #expect(page.files.count == 2 && page.files.allSatisfy { $0.folder == nil } && page.folders == [])
+    }
+
+    @Test func theNameOfAFolder() {
+        #expect(FilePage.Folder.name(" \n ") == nil)
+        #expect(FilePage.Folder.name(" Notes  de\tfrais ") == "Notes de frais")
+        #expect(FilePage.Folder.name(String(repeating: "a", count: 59) + " bc") == String(repeating: "a", count: 59))
+    }
+
+    @Test func whatIsPicked() {
+        var a = file("a", "Note 10.txt", 3), b = file("b", "note 2.txt", 9), c = file("c", "Carte.png", 5, .image)
+        (a.conversation, b.conversation, c.conversation, b.folder) = ("x", "y", "x", "Frais")
+        func ids(_ query: FileQuery) -> String { query.pick(from: [a, b, c]) { $0.conversation == "x" ? "coach" : "cook" }.map(\.id).joined() }
+        #expect(ids(FileQuery()) == "ac" && ids(FileQuery(folder: "Frais")) == "b")
+        #expect(ids(FileQuery(text: "note")) == "ab" && ids(FileQuery(text: "note", folder: "Frais")) == "b", "a search goes through the folders")
+        #expect(ids(FileQuery(text: "note", order: .name)) == "ba" && ids(FileQuery(kind: .image)) == "c" && ids(FileQuery(order: .size)) == "ca")
+        #expect(ids(FileQuery(agent: "cook")) == "b" && ids(FileQuery(conversation: "x")) == "ac")
+        #expect(!FileQuery(text: "note", kind: .image).needsAll && FileQuery(order: .size).needsAll && FileQuery(agent: "cook").needsAll)
+    }
+
+    @Test func theLatestOnesStay() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = files()
+        #expect(await files.remembered() == FilePage())
+        var kept = file("a", "a.txt", 1)
+        (kept.folder, kept.createdAt) = ("Frais", Date(timeIntervalSince1970: 300))
+        let page = FilePage(files: [kept], folders: [.init(name: "Frais", files: 1)])
+        await files.remember(page)
+        #expect(await files.remembered() == page)
+    }
 }

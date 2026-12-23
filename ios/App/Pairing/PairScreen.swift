@@ -24,28 +24,24 @@ struct PairScreen: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Relier cet iPhone à ton serveur").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                Text(app.goodbye == .removed ? "Le serveur ne connaît plus cet iPhone. Ses données ont été effacées d’ici." : "Une seule fois, à la première ouverture.")
-                    .foregroundStyle(Palette.muted)
-                    .padding(.top, 8)
-                if let problem {
-                    card(problem).padding(.vertical, 24)
-                } else {
-                    Image(systemName: "qrcode")
-                        .font(.system(size: 92, weight: .light))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 40)
-                        .background(Palette.card, in: .rect(cornerRadius: 28))
-                        .padding(.vertical, 28)
-                        .accessibilityHidden(true)
+            VStack(spacing: 0) {
+                if problem == nil { Logo(size: 96, isBusy: isPairing).padding(.top, typeSize.isAccessibilitySize ? 8 : 56).padding(.bottom, 32) }
+                Text("Relier cet iPhone à ton serveur").font(.title.bold()).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                if app.goodbye == .removed {
+                    Text("Le serveur ne connaît plus cet iPhone. Ses données ont été effacées d’ici.")
+                        .foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 8)
                 }
-                VStack(alignment: .leading, spacing: 18) {
-                    step(1, "Sur le serveur, tu tapes `suba pair`. Un QR code s’affiche.")
-                    step(2, "Tu le scannes ici. Il contient l’adresse du serveur et un code valable 5 minutes.")
-                    step(3, "L’iPhone crée sa clé et la garde. Le serveur ne reconnaît plus que lui.")
+                if let problem { card(problem).padding(.top, 24) }
+                VStack(alignment: .leading, spacing: 16) {
+                    step(1, "Lance `suba pair` sur ton serveur.")
+                    step(2, "Scanne le QR code, valable 5 minutes.")
+                    step(3, "La clé reste sur ton iPhone.")
                 }
+                .padding(.top, 32)
             }
+            .frame(maxWidth: .infinity)
             .padding(24)
         }
         .foregroundStyle(Palette.text)
@@ -60,9 +56,7 @@ struct PairScreen: View {
                 .buttonStyle(.glassProminent)
                 .tint(Palette.accent)
                 .disabled(isPairing)
-                if isPairing || !typeSize.isAccessibilitySize {
-                    Text(isPairing ? "Connexion à \(address)…" : "Pas de mot de passe à retenir").font(.footnote).foregroundStyle(Palette.muted)
-                }
+                if isPairing { Text("Connexion à \(address)…").font(.footnote).foregroundStyle(Palette.muted) }
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 8)
@@ -128,7 +122,7 @@ struct PairScreen: View {
 
     private func step(_ number: Int, _ text: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text(number, format: .number).font(.headline).frame(width: 20)
+            Text(number, format: .number).font(.headline).foregroundStyle(Palette.muted).frame(minWidth: 20)
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)

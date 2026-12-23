@@ -13,22 +13,37 @@ struct ScannerSheet: View {
         NavigationStack {
             Group {
                 if DataScannerViewController.isSupported, DataScannerViewController.isAvailable {
-                    Scanner(onLink: onLink).ignoresSafeArea(edges: .bottom)
+                    VStack(spacing: 36) {
+                        Logo(size: 56)
+                        Scanner(onLink: onLink)
+                            .aspectRatio(1, contentMode: .fit)
+                            .clipShape(.rect(cornerRadius: 36))
+                            .frame(maxWidth: 400)
+                            .accessibilityLabel("Scanner le QR code")
+                    }
+                    .padding(24)
                 } else {
-                    ContentUnavailableView {
-                        Label("L’appareil photo n’est pas disponible", systemImage: "camera")
-                    } description: {
-                        Text("Autorise-le dans les réglages de ton iPhone, ou scanne le code avec l’app Appareil photo : il ouvrira Suba.")
-                    } actions: {
-                        if AVCaptureDevice.authorizationStatus(for: .video) == .denied, let settings = URL(string: UIApplication.openSettingsURLString) {
-                            Link("Ouvrir les réglages", destination: settings)
-                        }
+                    ViewThatFits(in: .vertical) {
+                        unavailable
+                        ScrollView { unavailable }
                     }
                 }
             }
-            .navigationTitle("Scanner le QR code")
-            .navigationBarTitleDisplayMode(.inline)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { Palette.background.ignoresSafeArea() }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer", systemImage: "xmark") { dismiss() } } }
+        }
+    }
+
+    private var unavailable: some View {
+        ContentUnavailableView {
+            Label("L’appareil photo n’est pas disponible", systemImage: "camera")
+        } description: {
+            Text("Autorise-le dans les réglages de ton iPhone, ou scanne le code avec l’app Appareil photo : il ouvrira Suba.")
+        } actions: {
+            if AVCaptureDevice.authorizationStatus(for: .video) == .denied, let settings = URL(string: UIApplication.openSettingsURLString) {
+                Link("Ouvrir les réglages", destination: settings)
+            }
         }
     }
 }
@@ -39,7 +54,7 @@ private struct Scanner: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(onLink) }
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
-        let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], isHighlightingEnabled: true)
+        let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])])
         scanner.delegate = context.coordinator
         try? scanner.startScanning()
         return scanner

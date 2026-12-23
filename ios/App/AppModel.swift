@@ -31,6 +31,7 @@ final class AppModel {
         // For the tests: as on a new iPhone.
         if UserDefaults.standard.bool(forKey: "unpair"), client == nil {
             Credentials.erase()
+            Preferences.forgetFiles()
             for folder in [Self.folder, Voice.folder, Voice.spokenFolder] { try? FileManager.default.removeItem(at: folder) }
         }
         guard client == nil, let credentials = Credentials.load() else { return }
@@ -63,6 +64,7 @@ final class AppModel {
         (router.tab, router.discussions, router.settings, router.coming) = (.discussions, [], [], nil)
         await SpokenMessage.shared.cancel()
         await Voice.shared.forget()
+        Preferences.forgetFiles()
         Credentials.erase()
         await client.erase()
     }

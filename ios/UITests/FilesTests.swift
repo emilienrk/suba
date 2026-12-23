@@ -55,16 +55,88 @@ final class FilesTests: TrialCase {
         app.buttons.matching(NSPredicate(format: "identifier == 'tile' AND label BEGINSWITH %@", name)).firstMatch
     }
 
+    /// In the menu, one after the other.
+    private func choose(_ names: String...) {
+        for name in ["Options"] + names {
+            let button = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", name, "\(name),")).firstMatch
+            XCTAssert(button.waitForExistence(timeout: 5), name)
+            button.tap()
+        }
+    }
+
+    private var tiles: [String] { app.buttons.matching(identifier: "tile").allElementsBoundByIndex.map(\.label) }
+
+    /// What the menu says is still there after a new launch.
+    func testTheChoices() async throws {
+        try await openTab()
+        choose("Liste")
+        choose("Trier par", "Taille")
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText(word)
+        try await eventually("sorted by size") { app.buttons.matching(identifier: "tile").count == 3 && tiles.map { $0.prefix(6) } == ["Carte ", "Relevé", "Notes "] }
+        XCTAssert(tiles.first?.hasSuffix("ko") == true, "its size: \(tiles)")
+        relaunch(page: "suba://files")
+        let picture = tile("Carte \(word).png")
+        XCTAssert(picture.waitForExistence(timeout: 10) && picture.label.hasSuffix("ko"), picture.label)
+        choose("Trier par", "Date")
+        try await eventually("its date") { !picture.label.hasSuffix("ko") }
+    }
+
+    func testAFolder() async throws {
+        try await openTab()
+        let folder = app.buttons.matching(NSPredicate(format: "identifier == 'folder-link' AND label BEGINSWITH %@", "Frais \(word)")).firstMatch
+        let picture = tile("Carte \(word).png"), notes = tile("Notes \(word).txt"), create = app.buttons["Créer"]
+        choose("Nouveau dossier")
+        let name = app.alerts.textFields.firstMatch
+        XCTAssert(name.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.alerts.buttons["Continuer"].isEnabled)
+        name.typeText("Frais \(word)")
+        app.alerts.buttons["Continuer"].tap()
+        XCTAssert(create.waitForExistence(timeout: 5) && !create.isEnabled, "there is no empty folder")
+        picture.tap()
+        notes.tap()
+        XCTAssert(picture.isSelected && notes.isSelected)
+        create.tap()
+        XCTAssert(folder.waitForExistence(timeout: 10) && folder.label.contains("2 fichiers"), folder.label)
+        XCTAssert(picture.waitForNonExistence(timeout: 5) && tile("Relevé \(word)").exists)
+        folder.tap()
+        XCTAssert(app.navigationBars["Frais \(word)"].waitForExistence(timeout: 5) && picture.waitForExistence(timeout: 5))
+        XCTAssertEqual(tiles.count, 2)
+        // One goes out by its own menu, and the other one with a selection: nothing is left of the folder.
+        picture.press(forDuration: 1)
+        app.buttons["Ranger"].firstMatch.tap()
+        app.buttons["Sortir du dossier"].firstMatch.tap()
+        XCTAssert(picture.waitForNonExistence(timeout: 10) && notes.exists)
+        choose("Sélectionner")
+        notes.tap()
+        app.buttons["Ranger"].firstMatch.tap()
+        app.buttons["Sortir du dossier"].firstMatch.tap()
+        XCTAssert(app.navigationBars["Fichiers"].waitForExistence(timeout: 10))
+        XCTAssert(picture.waitForExistence(timeout: 10) && notes.waitForExistence(timeout: 5) && folder.waitForNonExistence(timeout: 5))
+    }
+
+    func testTheSelection() async throws {
+        try await openTab()
+        choose("Sélectionner")
+        XCTAssert(app.buttons["Partager"].waitForExistence(timeout: 5) && !app.buttons["Partager"].isEnabled)
+        tile("Carte \(word).png").tap()
+        tile("Notes \(word).txt").tap()
+        app.buttons["Partager 2"].tap()
+        XCTAssert(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "the sheet of iOS")
+        try shoot("files-share")
+    }
+
     func testTheTab() async throws {
         try await openTab()
         let page = tile("Relevé \(word)"), picture = tile("Carte \(word).png"), notes = tile("Notes \(word).txt")
         XCTAssertEqual(page.label, "Relevé \(word), Page · Assistant")
-        app.buttons["Pages"].tap()
+        choose("Filtrer", "Pages")
         XCTAssert(picture.waitForNonExistence(timeout: 5) && page.exists && !notes.exists)
-        app.buttons["Images"].tap()
+        choose("Filtrer", "Images")
         XCTAssert(picture.waitForExistence(timeout: 5) && page.waitForNonExistence(timeout: 5))
-        app.buttons["Tout"].tap()
-        XCTAssert(notes.waitForExistence(timeout: 5))
+        app.buttons["filter"].tap()
+        XCTAssert(notes.waitForExistence(timeout: 5) && app.buttons["filter"].waitForNonExistence(timeout: 5))
         notes.tap()
         let title = app.navigationBars.matching(NSPredicate(format: "identifier CONTAINS %@", "Notes \(word)")).firstMatch
         XCTAssert(title.waitForExistence(timeout: 10))
