@@ -53,6 +53,7 @@ struct SettingsScreen: View {
                             // Neither `onDelete` nor a destructive role: the list would take the row away before the answer, and crash.
                             if agents.count > 1 { Button("Supprimer", systemImage: "trash") { deleted = agent }.tint(.red) }
                         }
+                        .deletion(of: Binding { deleted?.id == agent.id ? deleted : nil } set: { deleted = $0 }, errand)
                     }
                     .onMove(perform: move)
                     line("Nouvel agent", "plus", .newAgent)
@@ -80,7 +81,6 @@ struct SettingsScreen: View {
             .toolbar { if agents.count > 1 { EditButton() } }
             .environment(\.editMode, $editMode)
             .onChange(of: client.agents.map(\.id)) { order = nil }
-            .deletion(of: $deleted, errand)
             .alert(errand)
             .navigationDestination(for: SettingsPage.self, destination: page)
         }

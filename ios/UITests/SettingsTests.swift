@@ -101,8 +101,10 @@ final class SettingsTests: TrialCase {
         addTeardownBlock { try? await other.deleteAgent(id) }
         open("")
         tap(button(name))
-        XCTAssert(button("Opus 5.5").waitForExistence(timeout: 15))
+        XCTAssert(element("instructions").waitForExistence(timeout: 10))
+        try await Task.sleep(for: .seconds(2))  // the engines take a moment to answer
         try shoot("agent")
+        reach(button("Opus 5.5"), file: #filePath, line: #line)
 
         choose("Effort", "Élevé")
         flip("terminal")
@@ -402,12 +404,12 @@ final class SettingsTests: TrialCase {
         try launchPaired()
         open("tidying")
         waitFor("Encore libre")
-        choose("Archiver", "Après 90 jours")
-        XCTAssert(button("Archiver, Après 90 jours").waitForExistence(timeout: 5))
+        choose("Archiver", "90 jours")
+        XCTAssert(button("Archiver après, 90 jours").waitForExistence(timeout: 5))
         try shoot("tidying")
         open("tidying")
-        XCTAssert(button("Archiver, Après 90 jours").waitForExistence(timeout: 5), "the server has not kept it")
-        choose("Archiver", "Après 30 jours")
+        XCTAssert(button("Archiver après, 90 jours").waitForExistence(timeout: 5), "the server has not kept it")
+        choose("Archiver", "30 jours")
         tap(button("Tout exporter"))
         let name = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'suba-'")).firstMatch
         XCTAssert(name.waitForExistence(timeout: 30))

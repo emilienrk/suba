@@ -21,10 +21,10 @@ struct TidyingPage: View {
     var body: some View {
         SettingsForm {
             Section {
-                Picker("Archiver", selection: Binding { wanted ?? client.settings?.archiveAfterDays } set: { archive(after: $0) }) {
+                Picker("Archiver après", selection: Binding { wanted ?? client.settings?.archiveAfterDays } set: { archive(after: $0) }) {
                     Text("Jamais").tag(Int?.none)
                     ForEach(Set(Self.choices + [client.settings?.archiveAfterDays].compactMap(\.self)).sorted(), id: \.self) {
-                        Text("Après \($0) jours").tag(Int?($0))
+                        Text("\($0) jours").tag(Int?($0))
                     }
                 }
                 .disabled(client.settings == nil || client.isOffline || errand.isRunning)

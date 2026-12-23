@@ -86,14 +86,14 @@ struct AgentPage: View {
                     Button { sheet = .avatar } label: {
                         AvatarView(symbol: draft.wrappedValue.symbol, color: Color(hex: draft.wrappedValue.color) ?? Palette.accent, size: 84)
                             .overlay(alignment: .bottomTrailing) {
-                                Image(systemName: "pencil").font(.footnote.bold()).foregroundStyle(Palette.text)
+                                Image(systemName: "pencil").font(.system(size: 13, weight: .bold)).foregroundStyle(Palette.text)
                                     .frame(width: 30, height: 30)
                                     .background(Palette.field, in: .circle)
                                     .overlay { Circle().stroke(Palette.background, lineWidth: 3) }
                             }
                     }
                     .accessibilityLabel("Changer l’avatar")
-                    TextField("Nom", text: draft.name).font(.title.bold()).multilineTextAlignment(.center).accessibilityIdentifier("name")
+                    TextField("Nom", text: draft.name).font(.title.bold()).minimumScaleFactor(0.5).multilineTextAlignment(.center).accessibilityIdentifier("name")
                     TextField("À quoi il sert", text: draft.description, axis: .vertical)
                         .foregroundStyle(Palette.muted).multilineTextAlignment(.center).accessibilityIdentifier("description")
                 }
