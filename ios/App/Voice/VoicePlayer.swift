@@ -17,8 +17,8 @@ final class VoicePlayer {
     }
 
     enum Source {
-        /// A voice note.
-        case file(URL)
+        /// A voice note, downloaded first if it is not here.
+        case file(() async throws -> URL)
         /// An answer, read by the server. The file is the player's from then on.
         case download(() async throws -> URL)
         /// An answer in Markdown, read by the iPhone: the server would send an incognito one to Microsoft.
@@ -153,7 +153,7 @@ final class VoicePlayer {
 
     private func load(_ source: Source, for item: Item) async throws -> any Reading {
         switch source {
-        case .file(let url): return try FileReading(url)
+        case .file(let find): return try FileReading(await find())
         case .text(let markdown):
             guard let reading = TextReading(SpokenText.passages(markdown)) else { throw VoiceError.failed }
             return reading

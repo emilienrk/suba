@@ -31,7 +31,7 @@ final class AppModel {
         // For the tests: as on a new iPhone.
         if UserDefaults.standard.bool(forKey: "unpair"), client == nil {
             Credentials.erase()
-            try? FileManager.default.removeItem(at: Self.folder)
+            for folder in [Self.folder, Voice.folder, Voice.spokenFolder] { try? FileManager.default.removeItem(at: folder) }
         }
         guard client == nil, let credentials = Credentials.load() else { return }
         open(credentials)
@@ -41,6 +41,7 @@ final class AppModel {
         do {
             client = try Client(credentials, folder: Self.folder, shared: .group)
             SpokenMessage.shared.recover()
+            if let client { Task { await Voice.shared.sendWaiting(client) } }
         } catch {
             logger.error("the database does not open: \(error)")
         }
@@ -61,6 +62,7 @@ final class AppModel {
         self.goodbye = goodbye
         (router.tab, router.discussions, router.settings, router.coming) = (.discussions, [], [], nil)
         await SpokenMessage.shared.cancel()
+        await Voice.shared.forget()
         Credentials.erase()
         await client.erase()
     }

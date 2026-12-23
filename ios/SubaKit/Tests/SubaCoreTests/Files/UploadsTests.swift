@@ -155,6 +155,31 @@ typealias Attachment = SubaCore.Attachment
     }
 
     /// While a message waits here, then while its files leave.
+    /// The app dies after the note has left, and before it is discarded: it is sent again at the next launch.
+    @Test func aVoiceNoteThatIsSentTwice() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let launched = try await launch(), credentials = try await pair(launched.server), client = try client(credentials)
+        client.resume()
+        try await until("the agents") { !client.agents.isEmpty }
+        let attachment = try file("Vocal.aac", size: 5_000), conversation = newID()
+        var new = attachment.file
+        (new.kind, new.mime, new.info) = (.voice, "audio/aac", File.Info(seconds: 2, waveform: [0.1, 0.9], transcript: "SAY bien reçu"))
+        let note = VoiceNote(conversation: conversation, url: attachment.url, file: new)
+        try client.store.keep(draft: "à finir", of: conversation)
+        try client.send(note)
+        #expect(try client.store.draft(conversation) == "à finir")
+
+        let api = API(credentials, shelf: .none)
+        try await until("the sound on the server") { try await api.messages(conversation, around: 1).first?.files.first?.complete == true }
+        try client.send(note)
+        try await until("the outbox to be empty") { try client.store.thread(conversation).pending.isEmpty }
+        let said = try await api.messages(conversation, around: 1).filter { $0.role == .user }
+        #expect(said.map(\.id) == [note.file.id])
+        #expect(said.first?.files.map(\.info.transcript) == ["SAY bien reçu"])
+        let kept = try #require(said.first?.files.first)
+        #expect(await client.files.local(kept) != nil)
+    }
+
     @Test func aMessageThatIsTakenBack() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let launched = try await launch(), server = launched.server, proxy = try await Proxy(to: server.port)

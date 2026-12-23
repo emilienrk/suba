@@ -32,6 +32,7 @@ final class VoiceInput {
     @ObservationIgnored private let isIncognito: Bool
     @ObservationIgnored private let send: (VoiceNote) throws -> Void
     @ObservationIgnored private let voice = Voice.shared
+    @ObservationIgnored private var sending: Task<Void, Never>?
 
     /// `send` copies the note where it waits to leave. The original is then erased, or kept if it throws: see `VoiceRecorder.waiting`.
     init(conversation: String, isIncognito: Bool = false, send: @escaping (VoiceNote) throws -> Void) {
@@ -70,7 +71,7 @@ final class VoiceInput {
         case .start: Task { await record() }
         case .lock: break
         case .cancel: voice.recorder.cancel()
-        case .send: Task { await finish() }
+        case .send: sending = Task { await finish() }
         }
     }
 
@@ -84,14 +85,15 @@ final class VoiceInput {
         }
     }
 
-    /// The conversation leaves the screen. What was dictated stays in the field, and what was recorded on the disk:
-    /// `VoiceRecorder.waiting` gives it back.
+    /// The conversation leaves the screen. What was dictated stays in the field, and what was recorded leaves: only the user
+    /// erases a voice note.
     func close() async {
         if isDictating { _ = await voice.dictation.stop() }
         if gesture.isRecording {
-            if isIncognito { voice.recorder.cancel() } else { _ = try? await voice.recorder.finish() }
+            if isIncognito { voice.recorder.cancel() } else { sending = Task { await finish() } }
         }
         gesture.end()
+        await sending?.value
     }
 
     // MARK: Voice notes

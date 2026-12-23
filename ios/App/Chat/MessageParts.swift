@@ -2,13 +2,41 @@ import SubaCore
 import SubaUI
 import SwiftUI
 
-/// What the user wrote. A clock shows beside it while it has not left, without moving anything.
+/// What the user wrote.
 struct MessageBubble: View {
+    let row: MessageRow
+
+    var body: some View {
+        BubbleView(row.message.text).modifier(DeliveryMark(row: row))
+    }
+}
+
+/// What the user said.
+struct VoiceNoteRow: View {
+    let file: File
+    @Bindable var row: MessageRow
+    let model: ChatModel
+
+    var body: some View {
+        VoiceNoteView(file.info, playback: model.playback(of: file.id), isUnfolded: $row.isUnfolded) { action in
+            switch action {
+            case .toggle: model.listen(to: file)
+            case .seek(let progress): Voice.shared.player.seek(to: progress)
+            case .changeSpeed: model.changeSpeed()
+            }
+        }
+        .modifier(DeliveryMark(row: row))
+        .padding(.top, row.ids.last?.part == .file(file.id) ? 0 : 8)
+    }
+}
+
+/// A clock beside what has not left yet, without moving anything.
+private struct DeliveryMark: ViewModifier {
     let row: MessageRow
     @State private var isLate = false
 
-    var body: some View {
-        BubbleView(row.message.text)
+    func body(content: Content) -> some View {
+        content
             .accessibilityValue(isLate ? state?.words ?? "Pas encore envoyé" : "")
             .overlay(alignment: .bottomLeading) {
                 if let state, isLate {

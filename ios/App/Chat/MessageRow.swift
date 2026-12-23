@@ -55,6 +55,8 @@ final class MessageRow: Identifiable {
     var steps: [Step]?
     /// The steps are unfolded.
     var isExpanded = false
+    /// The words of its voice note are unfolded.
+    var isUnfolded = false
 
     /// `blocks` were parsed away from the main thread.
     init(_ content: Content, blocks: [MarkdownBlock]) {
@@ -229,7 +231,13 @@ struct MessageRowView: View {
         case .actions: AnswerActions(row: row, model: model)
         case .album: PicturesRow(row: row, model: model)
         case .file(let id):
-            if let file = row.message.files.first(where: { $0.id == id }) { FileRow(file: file, row: row) }
+            if let file = row.message.files.first(where: { $0.id == id }) {
+                if file.kind == .voice, row.message.role == .user {
+                    VoiceNoteRow(file: file, row: row, model: model)
+                } else {
+                    FileRow(file: file, row: row)
+                }
+            }
         case .block(let id):
             if let block = row.message.blocks.first(where: { $0.id == id }) { BlockRow(block: block, row: row, model: model) }
         case .bubble, .text: EmptyView()
