@@ -49,10 +49,12 @@ struct SettingsScreen: View {
                                 }
                             }
                         }
+                        .swipeActions {
+                            // Neither `onDelete` nor a destructive role: the list would take the row away before the answer, and crash.
+                            if agents.count > 1 { Button("Supprimer", systemImage: "trash") { deleted = agent }.tint(.red) }
+                        }
                     }
                     .onMove(perform: move)
-                    .onDelete { places in deleted = places.first.map { agents[$0] } }
-                    .deleteDisabled(agents.count < 2)
                     line("Nouvel agent", "plus", .newAgent)
                 } header: {
                     Text("Agents")

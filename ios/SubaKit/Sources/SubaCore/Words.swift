@@ -36,8 +36,13 @@ extension Backend {
 }
 
 extension Voice {
-    /// « Vivienne », of « Microsoft VivienneMultilingual Online (Natural) - French (France) ». Another name stays as it is.
+    /// « Vivienne », of « Microsoft VivienneMultilingual Online (Natural) - French (France) », and « Google Aoede, voix féminine », of
+    /// « Google Aoede (female) ». Another name stays as it is.
     public var shortName: String {
+        if let found = name.wholeMatch(of: /(Google \w+) \((female|male)\)/) {
+            return found.2 == "female" ? String(localized: "\(String(found.1)), voix féminine", bundle: .module)
+                : String(localized: "\(String(found.1)), voix masculine", bundle: .module)
+        }
         guard let found = name.wholeMatch(of: /Microsoft (\w+?)(Multilingual)? Online \(Natural\).*/) else { return name }
         return found.2 == nil ? String(found.1) : String(localized: "\(String(found.1)), toutes les langues", bundle: .module)
     }

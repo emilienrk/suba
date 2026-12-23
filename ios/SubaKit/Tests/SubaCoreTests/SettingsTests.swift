@@ -80,7 +80,9 @@ import Testing
     @Test(arguments: [
         ("Microsoft Denise Online (Natural) - French (France)", "Denise"),
         ("Microsoft VivienneMultilingual Online (Natural) - French (France)", "Vivienne, toutes les langues"),
-        ("Aoede (Chirp 3 HD)", "Aoede (Chirp 3 HD)"),
+        ("Google Aoede (female)", "Google Aoede, voix féminine"),
+        ("Google Puck (male)", "Google Puck, voix masculine"),
+        ("Une autre (3)", "Une autre (3)"),
     ])
     func voices(name: String, short: String) {
         #expect(Voice(id: "any", name: name, language: "fr-FR").shortName == short)

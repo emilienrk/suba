@@ -63,7 +63,10 @@ struct AgentPage: View {
         .task(id: client.isConnected) { await secrets.load(client.api.secrets) }
         .task(id: client.isConnected) { await servers.load(client.api.mcpServers) }
         .task(id: client.isConnected) {
-            await voices.load(client.api.voices, saying: [.unavailable: String(localized: "Ton serveur ne sait pas lire à voix haute.")])
+            await voices.load(client.api.voices, saying: [
+                .unavailable: String(localized: "Ton serveur ne sait pas lire à voix haute."),
+                .unreachable: String(localized: "Les voix ne sont pas disponibles pour l’instant."),
+            ])
         }
         .sheet(item: $sheet) { sheet in
             switch sheet {

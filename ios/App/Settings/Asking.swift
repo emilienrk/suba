@@ -101,6 +101,7 @@ extension Error {
         case .conflict: String(localized: "Ce n’est pas possible pour l’instant.")
         case .tooLarge: String(localized: "C’est trop long pour le serveur.")
         case .unavailable: String(localized: "Il manque une partie facultative au serveur.")
+        case .unreachable: String(localized: "Le service que ton serveur interroge ne répond pas. Réessaie plus tard.")
         case .noSpace: String(localized: "Le serveur n’a plus de place.")
         case .intercepted: String(localized: "Quelque chose, entre l’iPhone et ton serveur, a répondu à sa place. Réessaie plus tard.")
         default: String(localized: "Le serveur a refusé : \(error.message)")

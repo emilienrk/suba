@@ -415,7 +415,23 @@ final class SettingsTests: TrialCase {
         try shoot("export")
     }
 
-    /// The update itself is not run: it would update the repository that the trial server comes from.
+    /// Only against `tests.trial`, which pretends: any other trial server would really pull the repository that it runs from.
+    func testAnUpdate() async throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["SUBA_PRETENDS_TO_UPDATE"] == nil, "SUBA_PRETENDS_TO_UPDATE is not set")
+        try launchPaired()
+        open("server")
+        tap(button("Mettre à jour"))
+        try server.release("velos")  // an update waits for the agents at work, such as the one of `suba fill`
+        waitFor("Mettre à jour le serveur ?")
+        let yes = app.buttons.matching(NSPredicate(format: "label == 'Mettre à jour'")).allElementsBoundByIndex.last { $0.isHittable }
+        try XCTUnwrap(yes).tap()
+        XCTAssert(app.staticTexts["Quelques minutes. Tu peux quitter cette page."].waitForExistence(timeout: 10))
+        let done = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '1a2b3c4d → 5e6f7a8b'")).firstMatch
+        XCTAssert(app.staticTexts["Quelques minutes. Tu peux quitter cette page."].waitForNonExistence(timeout: 60))
+        reach(done, file: #filePath, line: #line)
+        try shoot("server-updated")
+    }
+
     func testTheServer() async throws {
         try launchPaired()
         open("server")
