@@ -107,6 +107,21 @@ final class JourneyTests: TrialCase {
         waitFor(secret)
     }
 
+    /// Locked from another device while it is read here: it hides at once, and asks for Face ID.
+    func testLockedWhileOpen() async throws {
+        FaceID.enroll()
+        try launchPaired()
+        startConversation()
+        let secret = "secret \(Int.random(in: 0..<1_000_000))"
+        write("SAY \(secret)")
+        waitFor(secret)
+        let other = try await otherDevice()
+        try await other.changeConversations([conversation(of: secret, other)], ConversationChanges(title: "Coffre", locked: true))
+        XCTAssert(text(secret).waitForNonExistence(timeout: 10))
+        FaceID.match()
+        waitFor(secret)
+    }
+
     /// An answer that came while it was looked at ends exactly like the same one opened later: no row too short, nothing cut.
     func testWrittenLikeRead() async throws {
         try launchPaired()

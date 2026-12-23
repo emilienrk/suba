@@ -20,8 +20,10 @@ struct ChatScreen: View {
     }
 
     var body: some View {
-        LockGate(isLocked: (try? client.store.conversation(destination.id))?.locked == true) {
-            ChatView(model: lazy.get { ChatModel(id: destination.id, agent: destination.agent, client: client) }, reveal: destination.message)
+        let model = lazy.get { ChatModel(id: destination.id, agent: destination.agent, client: client) }
+        // Followed while it is open: another device may lock it in the middle of a reading.
+        LockGate(isLocked: model.conversation?.locked == true) {
+            ChatView(model: model, reveal: destination.message)
         }
     }
 }
