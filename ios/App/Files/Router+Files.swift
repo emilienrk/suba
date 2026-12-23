@@ -1,4 +1,6 @@
+import PhotosUI
 import SubaCore
+import SwiftUI
 
 extension Router {
     /// Puts words in the field of a conversation and goes there. Nothing is sent, and what the user was writing stays.
@@ -25,5 +27,20 @@ extension Router {
         newConversation(with: agent)
         guard let conversation = discussions.last?.id else { return }
         try? client.attachmentDrafts(conversation).keep(.known(file))
+    }
+
+    /// The same with pictures. They are in its `attachmentDrafts` once they are prepared, which may end after it opens.
+    func newConversation(with agent: String, attaching photos: [PhotosPickerItem], _ client: Client) {
+        newConversation(with: agent)
+        guard let conversation = discussions.last?.id else { return }
+        let attachments = Attachments(conversation: conversation, client: client)
+        attachments.add(photos)
+        coming = attachments
+    }
+
+    /// What waits above the field of a conversation. Its screen asks for it here: some of it may still be being prepared.
+    func attachments(of conversation: String, _ client: Client) -> Attachments {
+        if let coming, coming.conversation == conversation, coming.client === client { return coming }
+        return Attachments(conversation: conversation, client: client)
     }
 }

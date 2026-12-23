@@ -52,6 +52,33 @@
 	<string>group.$(SUBA_BUNDLE_ID)</string>
 	<key>SubaKeychainGroup</key>
 	<string>$(AppIdentifierPrefix)$(SUBA_BUNDLE_ID)</string>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>conversation</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Nouvelle discussion</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>square.and.pencil</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>dictation</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Dicter</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>mic</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>photo</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Envoyer une photo</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>photo</string>
+		</dict>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

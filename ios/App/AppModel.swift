@@ -59,7 +59,7 @@ final class AppModel {
         guard let client else { return }
         self.client = nil
         self.goodbye = goodbye
-        (router.tab, router.discussions, router.settings) = (.discussions, [], [])
+        (router.tab, router.discussions, router.settings, router.coming) = (.discussions, [], [], nil)
         await SpokenMessage.shared.cancel()
         Credentials.erase()
         await client.erase()
