@@ -85,8 +85,10 @@ final class FluidityTests: XCTestCase {
     /// What waited below the screen is all there once the user goes to it, down to the last word.
     func testGoesToTheEndOfALongAnswer() {
         open(answer: "burst")
+        // The button is there from the start, transparent: the answer has to have come first.
+        XCTAssert(app.staticTexts["puis, plus bas :"].waitForExistence(timeout: 15))
         let newest = app.buttons["Aller au dernier message"]
-        XCTAssert(newest.waitForExistence(timeout: 15))
+        wait(for: [expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: newest)], timeout: 10)
         XCTAssertFalse(app.staticTexts["Voilà, c’est tout."].exists)
         newest.tap()
         XCTAssert(app.staticTexts["Voilà, c’est tout."].waitForExistence(timeout: 10))

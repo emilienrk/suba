@@ -33,11 +33,14 @@ final class MessageListController: UIViewController {
     private var unfitted: [RowID] = []
     /// An answer is over, and its last heights are still to come: only then is it known where the list stays.
     private var isEnding = false
+    /// The last message that the list knows of.
+    private var newest: String?
     /// The end of an answer was felt.
     private var ended: String?
 
     init(model: ChatModel) {
         self.model = model
+        newest = model.rows.first?.id
         composer = UIHostingController(rootView: ComposerView(model: model) { _ in })
         super.init(nibName: nil, bundle: nil)
         composer.rootView = ComposerView(model: model) { [weak self] in self?.resizeComposer($0) }
@@ -273,16 +276,18 @@ final class MessageListController: UIViewController {
             }
             rowsChanged = true
         case .rows(let changed):
-            if following == .newest { following = .answer }
+            // Only for a message that has just come: the user may have gone to the bottom to see the end of the last one.
+            if following == .newest, model.rows.first?.id != newest { following = .answer }
             fitLater(list.ids.filter(changed.contains))
             rowsChanged = true
         case .older:
             return applyOlderRows()
         case .text:
-            break
+            return resume()
         case .reveal(let message):
             return reveal(message)
         }
+        newest = model.rows.first?.id
         resume()
     }
 
