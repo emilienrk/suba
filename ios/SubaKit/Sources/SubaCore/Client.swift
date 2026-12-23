@@ -35,6 +35,11 @@ public final class Client {
     @ObservationIgnored private let courier: Courier
     @ObservationIgnored let uploads: Uploads
     @ObservationIgnored var hideouts: [String: Hideout] = [:]
+    /// The agent of those that are open here, by id.
+    @ObservationIgnored var shownIncognito: [String: String] = [:]
+    @ObservationIgnored var leftAt: ContinuousClock.Instant?
+    /// By engine and agent: see `loadCommands`.
+    var commands: [[String]: [Command]] = [:]
     @ObservationIgnored let shared: SharedFolder?
     @ObservationIgnored let folder: URL?
     /// Until the abandoned drafts are erased.
@@ -102,6 +107,7 @@ public final class Client {
     public func resume() {
         guard !isRunning, !isClosed else { return }
         isRunning = true
+        if let leftAt { closeOldIncognito(since: leftAt) }
         adoptShares()
         show(Sync.Status.connecting)
         inOrder { [sync, outbox] in
@@ -116,7 +122,7 @@ public final class Client {
     /// The app leaves the screen: the notifications take over from the stream, and iOS from the outbox.
     public func pause() async {
         guard isRunning else { return }
-        (isRunning, isConnected) = (false, false)
+        (isRunning, isConnected, leftAt) = (false, false, .now)
         offlineSoon?.cancel()
         offlineSoon = nil
         await inOrder { [sync, outbox, uploads] in
@@ -284,6 +290,7 @@ public final class Client {
             offlineSoon?.cancel()
             (offlineSoon, isOffline) = (nil, false)
             sweepDrafts()
+            Task { await closeLeftIncognito() }
         case .connecting:
             guard isRunning, offlineSoon == nil else { return }
             offlineSoon = Task { [weak self] in

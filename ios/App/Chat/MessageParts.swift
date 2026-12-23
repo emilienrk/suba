@@ -134,7 +134,7 @@ struct FileRow: View {
 
     var body: some View {
         let isMine = row.message.role == .user
-        MessageFileView(file, in: model.client.files, isMine: isMine, stop: isMine ? { model.takeBack(file) } : nil) { model.open(file) }
+        MessageFileView(file, in: model.files, isMine: isMine, stop: isMine ? { model.takeBack(file) } : nil) { model.open(file) }
             .padding(.top, 8)
     }
 }
@@ -156,8 +156,8 @@ struct PicturesRow: View {
 
     /// The first one that has not left. A picture that comes shows it in its own place.
     @ViewBuilder private var leaving: some View {
-        if let file = row.album.first(where: { !$0.complete && model.client.files.transfer($0.id).state != .idle }) {
-            let state = model.client.files.transfer(file.id).state
+        if let file = row.album.first(where: { !$0.complete && model.files.transfer($0.id).state != .idle }) {
+            let state = model.files.transfer(file.id).state
             if case .failed = state {
                 Button { model.stuck = file } label: { TransferRing(state) }
                     .buttonStyle(.plain)

@@ -112,6 +112,10 @@ public struct Command: Codable, Identifiable, Equatable, Sendable {
     public var description: String
     public var skill: Bool
 
+    public init(name: String, description: String, skill: Bool) {
+        (self.name, self.description, self.skill) = (name, description, skill)
+    }
+
     public var id: String { name }
 }
 

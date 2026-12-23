@@ -1,0 +1,149 @@
+import SubaCore
+import SubaTesting
+import XCTest
+
+/// What `/` offers, and a conversation that leaves nothing. The proof that nothing is left on the disk needs to read the disk of
+/// the simulator: it is made from the Mac, after `testNothingStays` and `testWitness`, with the word of `TEST_RUNNER_SUBA_WORD`.
+final class IncognitoTests: TrialCase {
+    private let word = ProcessInfo.processInfo.environment["SUBA_WORD"] ?? "fantome\(Int.random(in: 0..<1_000_000))"
+
+    override func setUp() async throws {
+        try await super.setUp()
+        try server.set(mode: "ok")
+        try launchPaired()
+        // Of the pairing: the list has no agent before the first connection.
+        XCTAssert(app.buttons["Nouvelle discussion incognito"].waitForExistence(timeout: 10))
+    }
+
+    private func startIncognito() {
+        app.buttons["Nouvelle discussion incognito"].tap()
+        let choice = app.buttons.containing(.staticText, identifier: "Assistant").element(boundBy: 0)
+        if app.staticTexts["Parler à qui ?"].waitForExistence(timeout: 2) { choice.tap() }
+        XCTAssert(app.staticTexts["Rien n’est gardé"].waitForExistence(timeout: 5))
+    }
+
+    private func leaveChat() {
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssert(app.tabBars.buttons["Discussions"].waitForExistence(timeout: 5))
+    }
+
+    /// Long enough for iOS to take its picture of the app.
+    private func lookElsewhere() {
+        XCUIDevice.shared.press(.home)
+        XCTAssert(app.wait(for: .runningBackgroundSuspended, timeout: 20) || app.state == .runningBackground)
+    }
+
+    private func attachPhoto() {
+        app.buttons["attach"].firstMatch.tap()
+        app.buttons["Photo ou vidéo"].firstMatch.tap()
+        let photo = app.scrollViews.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info'")).firstMatch
+        XCTAssert(photo.waitForExistence(timeout: 15), "a photo to choose")
+        photo.tap()
+        app.buttons.matching(NSPredicate(format: "identifier == 'Add' OR label IN {'Ajouter', 'Terminé'}")).firstMatch.tap()
+    }
+
+    private func sayVoiceNote() {
+        let microphone = app.descendants(matching: .any)["microphone"].firstMatch
+        XCTAssert(microphone.waitForExistence(timeout: 5))
+        microphone.press(forDuration: 3)
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Autoriser"]
+        if allow.waitForExistence(timeout: 2) {
+            allow.tap()
+            microphone.press(forDuration: 3)
+        }
+    }
+
+    /// The same words, the same photo and the same voice, in a conversation of each kind.
+    private func talk() throws {
+        write("SAY réponse \(word)")
+        waitFor("réponse \(word)")
+        attachPhoto()
+        let send = app.buttons["send"]
+        wait(for: [expectation(for: NSPredicate(format: "exists == true AND isEnabled == true"), evaluatedWith: send)], timeout: 20)  // it is prepared
+        send.tap()
+        XCTAssert(app.buttons["send"].waitForNonExistence(timeout: 20), "the photo has not left")
+        sayVoiceNote()
+        XCTAssert(app.buttons["voice-play"].firstMatch.waitForExistence(timeout: 20), "the voice note")
+    }
+
+    func testNothingStays() throws {
+        startIncognito()
+        try shoot("incognito-empty")
+        XCTAssertFalse(app.buttons["keep"].isEnabled)
+        try talk()
+        try shoot("incognito")
+        field.tap()
+        field.typeText("brouillon \(word)")
+        lookElsewhere()
+        app.activate()
+        XCTAssert(app.buttons["voice-play"].firstMatch.waitForExistence(timeout: 10), "it is still there after another app")
+        XCTAssertEqual(field.value as? String, "brouillon \(word)")
+        leaveChat()
+        XCTAssertFalse(discussion(word).exists)
+        app.terminate()
+    }
+
+    func testWitness() throws {
+        startConversation()
+        try talk()
+        lookElsewhere()
+        app.terminate()
+    }
+
+    /// Killed in the middle: neither the disk nor the server has it after the next launch.
+    func testKilled() async throws {
+        startIncognito()
+        write("SAY réponse \(word)")
+        waitFor("réponse \(word)")
+        app.terminate()
+        relaunch()
+        XCTAssert(app.buttons["Nouvelle discussion incognito"].waitForExistence(timeout: 10))
+        XCTAssertFalse(discussion(word).exists)
+    }
+
+    func testKeep() throws {
+        startIncognito()
+        write("SAY gardée \(word)")
+        waitFor("gardée \(word)")
+        field.tap()
+        field.typeText("la suite")
+        app.buttons["keep"].tap()
+        XCTAssert(app.buttons["keep"].waitForNonExistence(timeout: 10))
+        waitFor("gardée \(word)")
+        XCTAssertEqual(field.value as? String, "la suite")
+        // A title with a menu is a button.
+        let title = app.navigationBars.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "SAY gardée \(word)")).firstMatch
+        XCTAssert(title.waitForExistence(timeout: 5), "its title")
+        try shoot("kept")
+        leaveChat()
+        XCTAssert(discussion(word).waitForExistence(timeout: 5))
+        relaunch()
+        XCTAssert(discussion(word).waitForExistence(timeout: 10))
+    }
+
+    func testCommands() throws {
+        startConversation()
+        field.tap()
+        field.typeText("/")
+        XCTAssert(app.buttons["command-new"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["command-btw"].exists, "there is nothing to go on from")
+        let ofServer = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'command-' AND NOT identifier IN {'command-new', 'command-stop', 'command-btw'}"))
+        XCTAssert(ofServer.firstMatch.waitForExistence(timeout: 10), "those of the server")
+        try shoot("commands")
+        field.typeText(XCUIKeyboardKey.delete.rawValue)
+        write("SAY premier \(word)")
+        waitFor("premier \(word)")
+        field.tap()
+        field.typeText("/b")
+        app.buttons["command-btw"].tap()
+        field.typeText("SAY aparté")
+        app.buttons["send"].tap()
+        waitFor("aparté")
+        waitFor("premier \(word)")
+        field.tap()
+        field.typeText("/new")
+        app.buttons["command-new"].tap()
+        XCTAssert(text("aparté").waitForNonExistence(timeout: 5))
+        XCTAssertNotEqual(field.value as? String, "/new")
+    }
+}

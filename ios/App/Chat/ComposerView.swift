@@ -17,6 +17,8 @@ struct ComposerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let row = model.working { ActivityLine(row: row, model: model) }
+            if model.isIncognito { IncognitoBar(model: model) }
+            if let start = model.commandStart { CommandList(model: model, start: start) }
             EngineMenu(model: model)
             VoiceNotice(voice: model.voice)
             AttachmentsRow(attachments: model.attachments)
@@ -91,6 +93,8 @@ struct ComposerView: View {
 
     private var send: some View {
         Button {
+            if model.run(model.draft.text) { return }
+            if model.isIncognito { return model.sendIncognito() }
             if model.send(model.draft.text) { model.draft.text = "" } else { isFull = true }
         } label: {
             Image(systemName: "arrow.up")
@@ -100,7 +104,7 @@ struct ComposerView: View {
                 .contentShape(.circle)
         }
         .glassEffect(.regular.tint(Palette.accent.opacity(model.attachments.isReady ? 1 : 0.4)).interactive(), in: .circle)
-        .disabled(!model.attachments.isReady)
+        .disabled(!model.attachments.isReady || (model.isIncognito && model.errand.isRunning))
         .accessibilityLabel("Envoyer")
         .accessibilityIdentifier("send")
     }

@@ -14,6 +14,7 @@ final class Router {
         var agent: String?
         /// A message to go to.
         var message: String?
+        var isIncognito = false
     }
 
     /// Words for the field of a conversation that is open, from one of its pages. Its screen puts them there, then forgets them.
@@ -39,9 +40,9 @@ final class Router {
         if discussions.last?.id != conversation || message != nil { discussions = [chat] }
     }
 
-    func newConversation(with agent: String) {
+    func newConversation(with agent: String, isIncognito: Bool = false) {
         tab = .discussions
-        discussions = [Chat(id: newID(), agent: agent)]
+        discussions = [Chat(id: newID(), agent: agent, isIncognito: isIncognito)]
     }
 
     func open(_ page: SettingsPage) {
