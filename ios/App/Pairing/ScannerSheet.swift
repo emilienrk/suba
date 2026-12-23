@@ -1,3 +1,4 @@
+import AVFoundation
 import SubaCore
 import SubaUI
 import SwiftUI
@@ -14,8 +15,15 @@ struct ScannerSheet: View {
                 if DataScannerViewController.isSupported, DataScannerViewController.isAvailable {
                     Scanner(onLink: onLink).ignoresSafeArea(edges: .bottom)
                 } else {
-                    ContentUnavailableView("L’appareil photo n’est pas disponible", systemImage: "camera", description: Text(
-                        "Autorise-le dans les réglages de ton iPhone, ou scanne le code avec l’app Appareil photo : il ouvrira Suba."))
+                    ContentUnavailableView {
+                        Label("L’appareil photo n’est pas disponible", systemImage: "camera")
+                    } description: {
+                        Text("Autorise-le dans les réglages de ton iPhone, ou scanne le code avec l’app Appareil photo : il ouvrira Suba.")
+                    } actions: {
+                        if AVCaptureDevice.authorizationStatus(for: .video) == .denied, let settings = URL(string: UIApplication.openSettingsURLString) {
+                            Link("Ouvrir les réglages", destination: settings)
+                        }
+                    }
                 }
             }
             .navigationTitle("Scanner le QR code")

@@ -19,7 +19,7 @@ struct UsagePage: View {
         SettingsForm {
             RemoteRow(remote: usage, retry: load)
             if let usage = usage.value {
-                Section {} footer: { Text("Un bloc par abonnement, avec ses propres limites. Rien n’est additionné.") }
+                Section {} footer: { Text("Un bloc par abonnement, avec ses propres limites. Rien n’est additionné.").foregroundStyle(Palette.muted) }
                 ForEach(usage.backends) { block($0) }
                 if usage.backends.isEmpty { Text("Aucun moteur n’est installé sur le serveur.").foregroundStyle(Palette.muted) }
             }
@@ -34,7 +34,12 @@ struct UsagePage: View {
         .task(id: client.isConnected) { await load() }
         .task(id: client.isConnected) { await backends.load(client.api.backends) }
         .sheet(item: $login) { login in
-            LoginSheet(backend: login.id, accounts: login.accounts) { Task { await backends.load(client.api.backends) } }
+            LoginSheet(backend: login.id, accounts: login.accounts) {
+                Task {
+                    await backends.load(client.api.backends)
+                    await client.loadBackends(again: true)
+                }
+            }
         }
     }
 
@@ -52,7 +57,7 @@ struct UsagePage: View {
                 VStack(alignment: .leading, spacing: 2) { title(subscription); date(subscription) }
             }
         } footer: {
-            if subscription.name == "claude" { Text("Claude ne dit son quota que pendant une réponse.") }
+            if subscription.name == "claude" { Text("Claude ne dit son quota que pendant une réponse.").foregroundStyle(Palette.muted) }
         }
     }
 
