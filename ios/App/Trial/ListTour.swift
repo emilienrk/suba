@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// `-tour YES`: from the bottom to the first message and back, twice, a screen at each frame. Says what the app
+/// `-tour 2`: from the bottom to the first message and back, twice, a screen at each frame. Says what the app
 /// weighs each time that it is back at the bottom: it must settle.
 @MainActor @Observable
 final class ListTour {
@@ -13,7 +13,7 @@ final class ListTour {
         guard let list = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first.flatMap(FrameMeter.findList)
         else { return }
         var lines = ["start \(Self.weight) MB, \(list.cellCount) cells"]
-        for _ in 0..<2 {
+        for _ in 0..<max(2, UserDefaults.standard.integer(forKey: "tour")) {
             let start = ContinuousClock.now
             list.delegate?.scrollViewWillBeginDragging?(list)
             var still = 0

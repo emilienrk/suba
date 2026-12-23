@@ -63,7 +63,7 @@ final class ListTests: XCTestCase {
 
     /// Up to the first message and back, twice: the app weighs no more the second time.
     func testMemorySettles() throws {
-        open("-trial", "long", "-tour", "YES")
+        open("-trial", "long", "-tour", "2")
         let result = app.staticTexts["tour"]
         XCTAssert(result.waitForExistence(timeout: 280))
         print("tour: \(result.label)")

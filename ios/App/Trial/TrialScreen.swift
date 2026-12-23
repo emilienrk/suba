@@ -46,7 +46,7 @@ struct TrialScreen: View {
                 .traitOverrides.preferredContentSizeCategory = .accessibilityMedium
         }
         .task(id: path) {
-            if UserDefaults.standard.bool(forKey: "tour"), !path.isEmpty { await ListTour.shared.run() }
+            if UserDefaults.standard.integer(forKey: "tour") > 0, !path.isEmpty { await ListTour.shared.run() }
         }
     }
 }
