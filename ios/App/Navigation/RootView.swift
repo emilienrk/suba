@@ -11,9 +11,10 @@ struct RootView: View {
         Group {
             if let client = app.client {
                 TabsView(router: app.router)
+                    .startsWithPhotos(app.router, client)
                     .environment(client)
                     .environment(app.router)
-                    .onChange(of: client.agents.map(\.name), initial: true) { SubaShortcuts.updateAppShortcutParameters() }
+                    .onChange(of: client.agents.map(\.name), initial: true) { SubaShortcuts.refresh(client.agents) }
                     .onChange(of: client.isRemoved) { if client.isRemoved { Task { await app.unpair(.removed) } } }
                     .id(ObjectIdentifier(client))
             } else {

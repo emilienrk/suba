@@ -5,7 +5,7 @@ import SwiftUI
 /// « Assistant t'écoute »: what the Action button dictates, while the app is on the screen.
 struct ListeningScreen: View {
     private let message = SpokenMessage.shared
-    private let dictation = Voice.shared.dictation
+    private let dictation = Voice.shared.dictation  // for its download
     @State private var heights = Array(repeating: 0.0, count: 24)
     @Environment(\.openURL) private var openURL
 
@@ -15,7 +15,7 @@ struct ListeningScreen: View {
             Text(title).font(.title2.weight(.bold)).padding(.top, 18).accessibilityIdentifier("listening")
             details.font(.subheadline).foregroundStyle(Palette.muted).padding(.top, 4)
             ScrollView {
-                Text(message.draft?.text ?? "").font(.title.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 24)
+                Text(message.isVoice ? Self.time(message.seconds) : message.draft?.text ?? "").monospacedDigit().font(.title.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 24)
             }
             .defaultScrollAnchor(.bottom, for: .sizeChanges)
             .scrollBounceBehavior(.basedOnSize)
@@ -33,8 +33,10 @@ struct ListeningScreen: View {
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.background)
-        .onChange(of: dictation.height) { heights = heights.dropFirst() + [dictation.height] }
+        .onChange(of: message.height) { heights = heights.dropFirst() + [message.height] }
     }
+
+    private static func time(_ seconds: Double) -> String { Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)) }
 
     private var title: LocalizedStringKey {
         switch message.state {
@@ -51,9 +53,9 @@ struct ListeningScreen: View {
             if let download = dictation.download { ProgressView(download).padding(.horizontal, 30) } else { Text("Un instant…") }
         case .waiting: Text("Je n’écoute plus. Rien n’est encore parti.")
         case .failed(.notAllowed): Text("Suba n’a pas le droit d’utiliser le micro.")
-        case .failed(.unavailable): Text("Cet iPhone ne sait pas écrire ce que tu dis dans cette langue.")
         case .failed(.busy): Text("Le micro est déjà pris.")
         case .failed(.other): Text("Le micro n’a pas démarré.")
+        case .listening where message.isVoice: Text("Cet iPhone ne sait pas écrire cette langue : ce sera un vocal.")
         case .idle, .listening, .sending: Text("Dans une nouvelle discussion")
         }
     }

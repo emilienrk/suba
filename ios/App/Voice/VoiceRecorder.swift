@@ -93,6 +93,23 @@ final class VoiceRecorder {
         return notes
     }
 
+    /// Whether the app died, or failed, before the end of a note. Without a look inside.
+    func hasLeft(in conversation: String) -> Bool { !left(in: conversation).isEmpty }
+
+    /// The same, once it is ready. Null when nothing was said.
+    func note(leftIn conversation: String) async throws -> VoiceNote? {
+        guard let first = left(in: conversation).first else { return nil }
+        return try await Recordings(folder: folder).note(of: first)
+    }
+
+    func discard(leftIn conversation: String) {
+        for old in left(in: conversation) { try? Recordings(folder: folder).discard(old) }
+    }
+
+    private func left(in conversation: String) -> [Recordings.Recording] {
+        ((try? Recordings(folder: folder))?.waiting() ?? []).filter { $0.conversation == conversation }
+    }
+
     // MARK: The microphone
 
     private func open(_ prepare: @escaping () async throws -> Void) async throws {

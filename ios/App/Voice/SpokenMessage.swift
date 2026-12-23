@@ -20,14 +20,13 @@ final class SpokenMessage {
 
     enum Failure {
         case notAllowed, busy, other
-        /// This iPhone has no model for this language.
-        case unavailable
     }
 
     private(set) var state = State.idle
     private(set) var draft: SpokenDraft?
 
     @ObservationIgnored private let dictation = Voice.shared.dictation
+    @ObservationIgnored private let recorder = Voice.shared.spoken
     @ObservationIgnored private let logger = Logger(subsystem: "suba", category: "dictation")
     @ObservationIgnored private var following: Task<Void, Never>?
     @ObservationIgnored private var tidying: Task<Void, Never>?
@@ -37,6 +36,13 @@ final class SpokenMessage {
         let client = AppModel.shared.client
         return draft?.agent.flatMap { client?.agent($0) } ?? client?.agents.first
     }
+
+    /// This iPhone cannot write the language: a voice note leaves instead.
+    var isVoice: Bool { draft?.isVoice ?? false }
+    /// How loud the voice is, between 0 and 1.
+    var height: Double { isVoice ? recorder.heights.last ?? 0 : dictation.height }
+    /// Of the voice note.
+    var seconds: Double { recorder.seconds }
 
     private init() {
         DictationAction.perform = { action in
@@ -51,10 +57,14 @@ final class SpokenMessage {
     func recover() {
         guard state == .idle else { return }
         draft = SpokenDraft.left(in: AppModel.folder)
+        if let draft, draft.isVoice, !recorder.hasLeft(in: draft.conversation) {
+            self.draft = nil
+            SpokenDraft.forget(in: AppModel.folder)
+        }
         guard let draft else { return tidying = Task { await Self.end(nil) } }
         state = draft.isLeaving ? .sending : .waiting
         tidying = Task {
-            if draft.isLeaving { await deliver() } else { await Self.update(.waiting, draft.text) }
+            if draft.isLeaving { await deliver() } else { await Self.update(.waiting, shownText) }
         }
     }
 
@@ -97,8 +107,11 @@ final class SpokenMessage {
         state = .sending
         draft?.isLeaving = true
         keep()
-        await Self.update(.sending, draft?.text ?? "")
-        if isHearing {
+        await Self.update(.sending, shownText)
+        if isVoice {
+            // Whatever happens, it is on the disk: see `leave`.
+            _ = try? await recorder.finish()
+        } else if isHearing {
             let text = await dictation.stop()
             if !text.isEmpty { draft?.text = text }
             keep()
@@ -109,6 +122,10 @@ final class SpokenMessage {
     func cancel() async {
         guard state != .idle, state != .sending else { return }
         if state == .opening || state == .listening { dictation.cancel() }
+        if let draft, draft.isVoice {
+            recorder.cancel()
+            recorder.discard(leftIn: draft.conversation)
+        }
         forget()
         SpokenDraft.forget(in: AppModel.folder)
         await Self.end(nil)
@@ -130,12 +147,19 @@ final class SpokenMessage {
                 try await Self.show(DictationActivity(agent: self.agent?.name ?? "", avatar: self.agent?.avatar, startedAt: draft.startedAt))
             } catch where UIApplication.shared.applicationState != .background {}  // the screen is enough
             if isOurs() {
-                try await dictation.start(language: Preferences.dictationLocale, words: Vocabulary.words(client.agents.map(\.name)))
+                do {
+                    try await dictation.start(language: Preferences.dictationLocale, words: Vocabulary.words(client.agents.map(\.name)))
+                } catch is Transcriber.Unavailable where isOurs() {
+                    self.draft?.isVoice = true
+                    keep()
+                    try await record(in: draft.conversation)
+                }
             }
         } catch {
             guard isOurs() else { return true }
             logger.notice("it does not listen: \(error)")
             forget()
+            SpokenDraft.forget(in: AppModel.folder)
             state = .failed(Failure(error))
             await Self.end(nil)
             return false
@@ -145,8 +169,27 @@ final class SpokenMessage {
             return true
         }
         state = .listening
-        following = Task { await follow() }
+        following = Task { if isVoice { await followVoice() } else { await follow() } }
         return true
+    }
+
+    private func record(in conversation: String) async throws {
+        guard ![.starting, .recording].contains(Voice.shared.recorder.state) else { throw VoiceError.busy }
+        do {
+            try await recorder.start(in: conversation)
+        } catch VoiceError.justAllowed {
+            try await recorder.start(in: conversation)
+        }
+    }
+
+    private func followVoice() async {
+        let limiting = Task { [recorder] in if (try? await Task.sleep(for: Dictation.limit)) != nil { recorder.pause() } }
+        defer { limiting.cancel() }
+        for await now in Observations({ [recorder] in recorder.state }) where now != .recording { break }
+        // It stopped by itself, or with a call.
+        guard !Task.isCancelled, state == .listening else { return }
+        state = .waiting
+        await Self.update(.waiting, shownText, isLoud: true)
     }
 
     private func follow() async {
@@ -177,14 +220,22 @@ final class SpokenMessage {
         state = .waiting  // there is no room left on the iPhone
         draft?.isLeaving = false
         keep()
-        await Self.update(.waiting, draft?.text ?? "")
+        await Self.update(.waiting, shownText)
     }
 
     private func leave(by client: Client) async {
-        guard let draft, (try? client.send(draft, from: AppModel.folder)) != nil else { return }
+        guard let draft else { return }
+        var note: VoiceNote?
+        do {
+            if draft.isVoice { note = try await recorder.note(leftIn: draft.conversation) }
+            try client.send(draft, with: note, from: AppModel.folder)
+        } catch {
+            return logger.error("it does not leave: \(error)")
+        }
+        let isSilent = draft.text.isEmpty && note == nil
         forget()
-        await Self.end(draft.text.isEmpty ? .silent : .sent)
-        if !draft.text.isEmpty, UIApplication.shared.applicationState == .active {
+        await Self.end(isSilent ? .silent : .sent)
+        if !isSilent, UIApplication.shared.applicationState == .active {
             AppModel.shared.router.open(conversation: draft.conversation)
         }
     }
@@ -201,6 +252,8 @@ final class SpokenMessage {
     // MARK: ActivityKit
 
     private typealias Phase = DictationActivity.ContentState.Phase
+
+    private var shownText: String { isVoice ? String(localized: "Un vocal, sans texte") : draft?.text ?? "" }
 
     /// What fits on three lines.
     private nonisolated static let shown = 130
@@ -243,7 +296,6 @@ extension SpokenMessage.Failure {
         self = switch error {
         case VoiceError.notAllowed: .notAllowed
         case VoiceError.busy: .busy
-        case is Transcriber.Unavailable: .unavailable
         default: .other
         }
     }

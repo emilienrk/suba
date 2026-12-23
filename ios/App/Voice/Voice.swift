@@ -7,12 +7,15 @@ final class Voice {
     static let shared = Voice()
 
     let recorder: VoiceRecorder
+    /// Of the Action button, when it cannot write. Apart: the notes of `recorder` belong to conversations that exist.
+    let spoken: VoiceRecorder
     let dictation: Dictation
     let player: VoicePlayer
 
     private init() {
         let desk = AudioDesk()
         recorder = VoiceRecorder(desk: desk, folder: .applicationSupportDirectory.appending(path: "Voice", directoryHint: .isDirectory))
+        spoken = VoiceRecorder(desk: desk, folder: .applicationSupportDirectory.appending(path: "Spoken", directoryHint: .isDirectory))
         dictation = Dictation(desk: desk)
         player = VoicePlayer(desk: desk)
     }

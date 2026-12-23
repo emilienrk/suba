@@ -27,6 +27,12 @@ final class Router {
     var discussions: [Chat] = []
     var settings: [SettingsPage] = []
 
+    /// « Envoyer une photo », from out of the app: see `startsWithPhotos`.
+    var isChoosingPhotos = false
+    @ObservationIgnored var photoAgent: String?
+    /// For the conversation that has just been opened with them: see `attachments(of:_:)`.
+    @ObservationIgnored var coming: Attachments?
+
     func open(conversation: String, at message: String? = nil) {
         tab = .discussions
         let chat = Chat(id: conversation, message: message)
