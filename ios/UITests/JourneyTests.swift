@@ -149,10 +149,11 @@ final class JourneyTests: TrialCase {
         }
     }
 
-    /// Between the title and the field, without the edge where the scroll indicator fades out.
+    /// Between the title and the choice of the engine, whose glass is never twice the same, without the edge where the scroll
+    /// indicator fades out.
     private func messages() throws -> Data {
         let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
-        let area = CGRect(x: 0, y: image.height / 6, width: image.width * 19 / 20, height: image.height * 7 / 10)
+        let area = CGRect(x: 0, y: image.height / 6, width: image.width * 19 / 20, height: image.height * 2 / 3)
         return try XCTUnwrap(image.cropping(to: area).flatMap { UIImage(cgImage: $0).pngData() })
     }
 
