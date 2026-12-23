@@ -149,7 +149,8 @@ final class MessageListController: UIViewController {
         DispatchQueue.main.async { [self] in
             guard let keyboard, let window = view.window else { return aboveKeyboard.isActive = false }
             let top = view.convert(keyboard, from: window.screen.coordinateSpace).minY
-            let isMissed = top < view.bounds.maxY - 1 && view.keyboardLayoutGuide.layoutFrame.minY > top + 1
+            // Once `aboveKeyboard` holds the field, the guide seems right: it is only let go when the keyboard leaves.
+            let isMissed = top < view.bounds.maxY - 1 && (aboveKeyboard.isActive || view.keyboardLayoutGuide.layoutFrame.minY > top + 1)
             guard isMissed || aboveKeyboard.isActive else { return }
             aboveKeyboard.constant = top - view.bounds.maxY
             aboveKeyboard.isActive = isMissed
