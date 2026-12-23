@@ -155,7 +155,7 @@ conversation like the others. `DELETE /incognito/{id}` forgets it, as do 15 minu
 | `GET /secrets`, `PUT`, `DELETE /secrets/{name}` | `{"value", "agents"}`. Values never come back. |
 | `PATCH`, `DELETE /tasks/{id}`, `POST /tasks/{id}/run` | `paused`, `ring`, `name`, `schedule`, `prompt`, `command`, `agent`. |
 | `GET /memory`, `PATCH /memory` | `{"file", "text"}`. `POST /memory/changes/{id}/undo`. |
-| `GET /usage` | The last statement of each quota. `refreshing`: ask again in a few seconds. |
+| `GET /usage` | The last statement of each quota. `refreshing`: a new one is on its way, ask again every few seconds until this is false. |
 | `GET /voices` | |
 | `GET /status` | Version, room used, last update. `?checks=1` adds the checks of `suba doctor`. |
 | `PATCH /settings` | `archive_after_days`, or null. |

@@ -1,5 +1,6 @@
 """The server itself: its memory, its quotas, the logins of its CLIs, its updates, its voice and its archive."""
 
+import asyncio
 import io
 import json
 import sqlite3
@@ -10,7 +11,8 @@ from typing import Any
 
 import pytest
 
-from suba import login, review, updates, voice
+from suba import login, quotas, review, updates, voice
+from suba.usage import Window
 
 from .conftest import Harness
 from .test_api import refused
@@ -122,6 +124,34 @@ async def test_quotas(suba: Harness) -> None:
     assert found["agy"]["windows"] == [{"label": "Gemini: weekly", "used": 27.0, "resets_at": None}]
     assert found["opencode"]["windows"] == [{"label": "Go · week", "used": 35.0, "resets_at": 1893456000.0}]
     assert [window["used"] for window in found["codex"]["windows"]] == [68.0, 0.0]
+
+
+async def test_quotas_that_take_their_time(suba: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    await suba.start()
+    client = await suba.client()
+    ready, calls = asyncio.Event(), []
+
+    async def usage(reported: object) -> list[Window]:
+        calls.append(reported)
+        await ready.wait()
+        raise RuntimeError("no such window")
+
+    monkeypatch.setattr(suba.engine.backends["claude"], "usage", usage)
+    for _ in range(3):
+        assert (await client.call("GET", "/usage"))["refreshing"]
+    await suba.until(lambda: calls)
+    monkeypatch.setattr(quotas, "_FRESH_S", 0)
+    assert (await client.call("GET", "/usage"))["refreshing"] and len(calls) == 1
+    monkeypatch.setattr(quotas, "_FRESH_S", 60)
+    ready.set()
+    await suba.until(lambda: not suba.suba.admin._quotas._refreshing)
+    found = await client.call("GET", "/usage")
+    windows = {one["name"]: one["windows"] for one in found["backends"]}
+    assert not found["refreshing"] and windows["claude"] == [] and windows["agy"]  # the others are not lost
+    monkeypatch.setattr(suba.store, "set_setting", lambda *_: 1 / 0)
+    monkeypatch.setattr(quotas, "_FRESH_S", 0)
+    assert (await client.call("GET", "/usage"))["refreshing"]
+    await suba.until(lambda: not suba.suba.admin._quotas._refreshing)
 
 
 # ── logins ──

@@ -19,31 +19,35 @@ class Quotas:
     def __init__(self, store: Store, engine: Engine) -> None:
         self._store = store
         self._engine = engine
-        self._asked = 0.0
+        self._asked: float | None = None  # when the last answer came
+        self._refreshing = False
 
     def view(self) -> dict[str, Any]:
         """The last statement, while a new one is asked for if it is more than a minute old."""
-        if refreshing := time.monotonic() - self._asked > _FRESH_S or not self._asked:
-            self._asked = time.monotonic()
+        if not self._refreshing and (self._asked is None or time.monotonic() - self._asked > _FRESH_S):
+            self._refreshing = True
             self._engine.spawn(self._ask_all())
         known = self._store.setting("quotas", {})
-        return {"refreshing": refreshing, "backends": [
+        return {"refreshing": self._refreshing, "backends": [
             {"name": name, "label": self._engine.backends[name].label, **known.get(name, {"at": None, "windows": []})}
             for name in self._engine.installed]}
 
     async def _ask_all(self) -> None:
-        names = self._engine.installed
-        found = await asyncio.gather(*(self._ask(self._engine.backends[name]) for name in names))
-        known = self._store.setting("quotas", {})
-        fresh = {name: one for name, one in zip(names, found, strict=True) if one}
-        self._store.set_setting("quotas", {**known, **fresh})
+        try:
+            names = self._engine.installed
+            found = await asyncio.gather(*(self._ask(self._engine.backends[name]) for name in names))
+            known = self._store.setting("quotas", {})
+            fresh = {name: one for name, one in zip(names, found, strict=True) if one}
+            self._store.set_setting("quotas", {**known, **fresh})
+        finally:
+            self._asked, self._refreshing = time.monotonic(), False
 
     async def _ask(self, backend: Backend) -> dict[str, Any] | None:
         # Claude only tells it during its turns.
         reported = self._store.setting(f"quota_reported:{backend.name}")
         try:
             windows = await backend.usage(reported)
-        except (OSError, TimeoutError, ValueError, TypeError, AttributeError, KeyError):
+        except Exception:  # one CLI must not lose the answers of the others
             logger.warning("the quota of %s cannot be read", backend.name, exc_info=True)
             return None
         return {"at": reported["observed_at"] if reported else time.time(), "windows": [
