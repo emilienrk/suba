@@ -4,6 +4,14 @@ import SwiftUI
 enum Preferences {
     static let theme = "theme"
     static let haptics = "haptics"
+    /// The language of the dictation and of the voice notes: `fr_FR`, or empty for the iPhone's.
+    static let dictationLanguage = "dictationLanguage"
+    /// How fast an answer is read aloud: 1 is the normal speed.
+    static let speechRate = "speechRate"
+    /// Photos and videos leave as they are, instead of lighter.
+    static let originalPhotos = "originalPhotos"
+    /// The conversations born from a task or a webhook leave « Tous » for a filter of their own.
+    static let automaticApart = "automaticApart"
 
     enum Theme: String, CaseIterable {
         case system, light, dark
@@ -26,4 +34,11 @@ enum Preferences {
     }
 
     static var hasHaptics: Bool { UserDefaults.standard.object(forKey: haptics) as? Bool ?? true }
+    static var keepsAutomaticApart: Bool { UserDefaults.standard.object(forKey: automaticApart) as? Bool ?? true }
+    static var sendsOriginals: Bool { UserDefaults.standard.bool(forKey: originalPhotos) }
+    static var speed: Double { UserDefaults.standard.object(forKey: speechRate) as? Double ?? 1 }
+    static var dictationLocale: Locale {
+        let chosen = UserDefaults.standard.string(forKey: dictationLanguage) ?? ""
+        return chosen.isEmpty ? .current : Locale(identifier: chosen)
+    }
 }

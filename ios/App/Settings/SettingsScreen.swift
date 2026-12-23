@@ -56,7 +56,6 @@ struct SettingsScreen: View {
                 }
             }
             .foregroundStyle(Palette.text)
-            .offlineBanner(client)
             .navigationTitle("Réglages")
             .toolbarTitleDisplayMode(.inlineLarge)
             .navigationDestination(for: SettingsPage.self, destination: page)
@@ -90,12 +89,20 @@ struct SettingsScreen: View {
 /// A page of settings, with the cards of the mockup.
 struct SettingsForm<Content: View>: View {
     @ViewBuilder let content: Content
+    @Environment(Client.self) private var client
 
     var body: some View {
         Form { Group { content }.listRowBackground(Palette.card) }
             .scrollContentBackground(.hidden)
-            .background(Palette.background)
+            .background { Palette.background.ignoresSafeArea() }  // behind the keyboard too
+            .switches()
+            .offlineBanner(client)
     }
+}
+
+extension View {
+    /// The green of the mockup: the blue of the buttons is too close to white in the dark theme.
+    func switches() -> some View { toggleStyle(SwitchToggleStyle(tint: Color(hex: "#1f8a4c") ?? Palette.accent)) }
 }
 
 /// A page that is still to come.
