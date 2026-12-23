@@ -60,10 +60,13 @@ extension Store {
         return Turn(conversation: try conversation(db, id), last: last, leaving: leaving)
     }
 
-    /// For the badge of the app: the conversations with something new, counted like the server does.
+    /// For the badge of the app: the conversations with something new, counted like the server does. All the runs of a task
+    /// count for one.
     public func unread() throws -> Int {
         try database.read { db in
-            try Int.fetchOne(db, sql: "SELECT count(*) FROM conversations WHERE NOT archived AND coalesce(edited, json) ->> '$.unread' > 0") ?? 0
+            try Int.fetchOne(db, sql: """
+                SELECT count(DISTINCT coalesce(task, id)) FROM conversations WHERE NOT archived AND coalesce(edited, json) ->> '$.unread' > 0
+                """) ?? 0
         }
     }
 

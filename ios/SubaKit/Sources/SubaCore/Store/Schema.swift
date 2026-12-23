@@ -15,6 +15,7 @@ enum Schema {
             agent_id  TEXT NOT NULL,
             title     TEXT NOT NULL,
             origin    TEXT NOT NULL,
+            task      TEXT,
             pinned    INTEGER NOT NULL,
             locked    INTEGER NOT NULL,
             archived  INTEGER NOT NULL,
@@ -26,6 +27,7 @@ enum Schema {
             touched   INTEGER NOT NULL             -- the last revision that changed it, or one of its messages
         ) STRICT;
         CREATE INDEX conversations_by_date ON conversations (archived, pinned, active_at);
+        CREATE INDEX conversations_by_task ON conversations (task) WHERE task IS NOT NULL;
         CREATE TABLE messages (
             n               INTEGER PRIMARY KEY,
             id              TEXT NOT NULL UNIQUE,

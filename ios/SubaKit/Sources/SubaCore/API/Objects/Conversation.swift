@@ -12,6 +12,8 @@ public struct Conversation: Codable, Identifiable, Equatable, Sendable {
     public var title: String
     /// `app`, `task` or `webhook:<name>`.
     public var origin: String
+    /// The task that it is a run of, which may be gone.
+    public var task: String?
     /// The message that it continues from.
     public var parent: String?
     public var pinned: Bool

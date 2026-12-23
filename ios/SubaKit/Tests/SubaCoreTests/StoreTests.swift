@@ -348,6 +348,51 @@ extension Store {
         #expect(try ids(.archived) == ["old"])
     }
 
+    private func run(_ id: String, _ day: Double, _ more: JSONObject = [:]) -> JSONObject {
+        Wrote.conversation(id, ["origin": "task", "task": "t", "created_at": day, "active_at": day].merging(more) { $1 })
+    }
+
+    @Test func theRunsOfATaskShareALine() async throws {
+        let store = try Store()
+        try await store.restart(from: Wrote.everything([
+            run("mon", 1, ["unread": 1, "pinned": true]), run("tue", 2, ["unread": 2]), run("wed", 3), run("old", 0, ["unread": 4, "archived": true]),
+            Wrote.conversation("hook", ["origin": "webhook:ci", "active_at": 9]), Wrote.conversation("mine", ["active_at": 8]),
+        ]))
+        let lines = try store.conversations(.automatic)
+        #expect(lines.map(\.id) == ["wed", "hook"])
+        #expect(lines[0].others == ["tue", "mon"] && lines[0].conversation.unread == 3 && lines[0].conversation.pinned)
+        #expect(try store.conversations(.all).map(\.id) == ["wed", "hook", "mine"])
+        #expect(try store.conversations(.archived).map(\.id) == ["old"])
+    }
+
+    /// Writing in an old run does not move it, nor does pinning it.
+    @Test func theRunsOfATask() async throws {
+        let store = try Store()
+        try await store.restart(from: Wrote.everything([
+            run("mon", 1, ["pinned": true, "active_at": 9]), run("tue", 2), run("wed", 3), run("old", 0, ["archived": true]),
+            Wrote.conversation("other", ["task": "u"]), Wrote.conversation("mine"),
+        ]))
+        #expect(try store.conversations(.runs(of: "t")).map(\.id) == ["wed", "tue", "mon", "old"])
+        try store.change(["wed"], ConversationChanges(archived: true))
+        #expect(try store.conversations(.runs(of: "t")).map(\.id) == ["tue", "mon", "wed", "old"])
+        #expect(try store.conversations(.automatic).first?.id == "mon")
+    }
+
+    @Test func theTasksToRead() async throws {
+        func task(_ id: String, _ conversation: String, follows: Any) -> JSONObject { ["id": id, "conversation": conversation, "follows": follows] }
+        let store = try Store()
+        try await store.restart(from: Wrote.everything([
+            run("mon", 1, ["unread": 1]), run("tue", 2), run("then", 1, ["task": "shares", "unread": 1]), run("now", 2, ["task": "shares"]),
+            run("gone", 1, ["task": "quiet", "unread": 1, "archived": true]), Wrote.conversation("before", ["unread": 1]),
+        ]))
+        try await store.apply(["tasks": [
+            task("t", "tue", follows: false), task("shares", "now", follows: true), task("quiet", "gone", follows: false),
+            task("old server", "before", follows: NSNull()),
+        ]], 2)
+        let unread = try await store.database.read(Store.unreadTasks)
+        #expect(unread == ["t", "old server"])
+    }
+
     /// A message that was refused, or that waits, must not make it again.
     @Test func nothingBringsBackADeletedConversation() async throws {
         let store = try Store()
