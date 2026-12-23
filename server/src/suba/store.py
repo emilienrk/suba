@@ -678,8 +678,11 @@ class Store:
     # ── live activities ──
 
     def set_activity(self, message_id: str, device_id: str, token: str) -> None:
-        self._db.execute("INSERT INTO activities VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET token = excluded.token",
-                         (message_id, device_id, token))
+        """A token is that of one activity: it leaves the message or the device that had it before."""
+        with self.write():
+            self._db.execute("DELETE FROM activities WHERE token = ?", (token,))
+            self._db.execute("INSERT INTO activities VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET token = excluded.token",
+                             (message_id, device_id, token))
 
     def activities(self, message_id: str) -> list[tuple[str, str]]:
         """(device, token)."""
@@ -1051,7 +1054,14 @@ class Store:
             self._touch("devices", identifier)
 
     def update_device(self, identifier: str, values: dict[str, Any]) -> None:
+        """An iPhone that was paired twice has one token for both: only the last device to give it keeps it."""
         with self.write():
+            if token := (values.get("push") or {}).get("token"):
+                environment = values["push"].get("environment") or "production"
+                for other in self.devices():
+                    if (other.id != identifier and other.push.get("token") == token
+                            and (other.push.get("environment") or "production") == environment):
+                        self._set("devices", other.id, {"push": {}})
             self._set("devices", identifier, values)
 
     def signed(self, identifier: str, at: int) -> None:

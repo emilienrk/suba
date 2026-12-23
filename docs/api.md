@@ -34,7 +34,7 @@ Everything else needs `Authorization: Bearer <token>`, but the parts of files an
 
 - `GET /devices` → `{"devices", "current"}`. `DELETE /devices/{id}` ends its streams at once.
 - `PATCH /devices/{id}`: `name`, `push: {"token", "environment": "production" | "development"}`, and `notify`:
-  `answers`, `questions`, `failures`, `tasks`, `hide`.
+  `answers`, `questions`, `failures`, `tasks`, `hide`. A `token` belongs to one device: another that had it loses its `push`.
 
 ## Following
 

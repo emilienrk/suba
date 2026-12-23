@@ -162,6 +162,36 @@ async def test_a_token_that_apple_refuses_is_forgotten(suba: Harness, apple: Fak
     assert len(apple.sent) == 2
 
 
+async def test_an_iphone_paired_twice_is_told_once(suba: Harness, apple: FakeApple) -> None:
+    await suba.start()
+    former = await paired(suba)
+    other = await suba.client()  # another iPhone: the same token in the other environment is not the same one
+    await other.call("PATCH", f"/devices/{other.device}", {"push": {"token": "abc"}})
+    client = await paired(suba)
+    pushes = {id: row["push"] for id, row in suba.app.rows["devices"].items()}  # from the stream
+    assert pushes == {former.device: False, other.device: True, client.device: True}
+    await suba.exchange("hello")
+    await suba.until(lambda: len(apple.alerts()) >= 2)
+    assert sorted(request.url.host for request, _ in apple.sent) == ["api.push.apple.com", "api.sandbox.push.apple.com"]
+    await client.call("PATCH", f"/devices/{client.device}", {"push": {"token": "abc", "environment": "development"}})
+    assert suba.store.device(client.device).push  # type: ignore[union-attr]  # given again, it stays
+
+
+async def test_an_activity_is_updated_once(suba: Harness, apple: FakeApple) -> None:
+    """Its token may be given again by a second pairing, or for the answer after the message."""
+    await suba.start()
+    former, client = await paired(suba, answers=False), await paired(suba, answers=False)
+    message = await client.say("HOLD it", "main")
+    answer = await suba.until(lambda: suba.app.answers() and suba.app.answers()[0])
+    for one, holder in ((former, message), (client, message), (client, answer)):
+        await one.call("PUT", f"/messages/{holder['id']}/activity", {"token": "live"})
+    assert suba.store.activities(message["id"]) == [] and suba.store.activities(answer["id"]) == [(client.device, "live")]
+    suba.release("it")
+    await suba.ends()
+    await suba.until(lambda: apple.activities() and apple.activities()[-1]["event"] == "end")
+    assert [aps["event"] for aps in apple.activities()].count("end") == 1
+
+
 async def test_a_live_activity(suba: Harness, apple: FakeApple, monkeypatch: pytest.MonkeyPatch) -> None:
     await suba.start()
     client = await paired(suba, answers=False, questions=False)
