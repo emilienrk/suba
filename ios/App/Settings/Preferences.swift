@@ -32,7 +32,6 @@ enum Preferences {
     }
 
     static var hasHaptics: Bool { UserDefaults.standard.object(forKey: haptics) as? Bool ?? true }
-    static var keepsAutomaticApart: Bool { UserDefaults.standard.object(forKey: automaticApart) as? Bool ?? true }
     static var speed: Double { UserDefaults.standard.object(forKey: speechRate) as? Double ?? 1 }
     static var dictationLocale: Locale {
         let chosen = UserDefaults.standard.string(forKey: dictationLanguage) ?? ""
