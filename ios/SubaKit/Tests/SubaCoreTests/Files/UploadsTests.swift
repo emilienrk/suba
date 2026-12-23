@@ -194,12 +194,13 @@ typealias Attachment = SubaCore.Attachment
         let launched = try await launch(), server = launched.server, proxy = try await Proxy(to: server.port)
         let client = try client(await pair(server, port: proxy.port)), other = API(try await pair(server), shelf: .none)
         let video = try file("a.mov", size: 40 << 20)
-        proxy.cutConnections(after: 1 << 20)  // no part arrives: with all of them, the turn would start and the message would stay
+        proxy.cutUploads(after: 1 << 20)  // no part arrives: with all of them, the turn would start and the message would stay
         client.resume()
         try client.send(OutgoingMessage(id: "m", text: ""), with: [video], to: "c")
         try await until("it is known") { try await missing(server, video) != nil }
         proxy.close()
         try await other.deleteMessage("m")
+        proxy.cutUploads(after: nil)
         try await proxy.open()
         try await until("it is forgotten", seconds: 45) { try !isLeaving(video) && client.store.uploads().isEmpty }
         #expect(try client.store.waitingConversations().isEmpty)

@@ -10,6 +10,8 @@ public final class Proxy: Sendable {
         var isStalled = false
         /// How many bytes each connection lives for. The last one repeats.
         var cuts: [Int] = []
+        /// How many bytes each connection can send to the server.
+        var uplink: Int?
         /// How late what comes to each connection is, in milliseconds. The last one repeats.
         var delays: [Int] = []
         var accepted = 0
@@ -98,7 +100,7 @@ public final class Proxy: Sendable {
         state.withLock { $0.isStalled = isStalled }
     }
 
-    /// Each connection from now on dies after a number of bytes around this one, always the same ones for a seed. Null: none does.
+    /// Each connection from now on dies after it was given a number of bytes around this one, always the same ones for a seed. Null: none does.
     public func cutConnections(after bytes: Int?, seed: UInt64 = 1) {
         var number = seed
         let cuts = bytes.map { bytes in
@@ -108,6 +110,11 @@ public final class Proxy: Sendable {
             }
         }
         state.withLock { $0.cuts = cuts ?? [] }
+    }
+
+    /// Each connection from now on dies once it has sent this much to the server. Null: none does.
+    public func cutUploads(after bytes: Int?) {
+        state.withLock { $0.uplink = bytes }
     }
 
     /// Some connections are slower than others: the answer to a request may come after what the stream says of it.
@@ -122,15 +129,15 @@ public final class Proxy: Sendable {
 
     private func accept(_ connection: NWConnection) {
         let other = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: target)!, using: .tcp)
-        let (limit, delay) = state.withLock { state in
+        let (limit, uplink, delay) = state.withLock { state in
             state.accepted += 1
             state.links[ObjectIdentifier(connection)] = (connection, other)
-            return (state.cuts.count > 1 ? state.cuts.removeFirst() : state.cuts.first,
+            return (state.cuts.count > 1 ? state.cuts.removeFirst() : state.cuts.first, state.uplink,
                     (state.delays.count > 1 ? state.delays.removeFirst() : state.delays.first) ?? 0)
         }
         connection.start(queue: queue)
         other.start(queue: queue)
-        pump(from: connection, to: other, limit: nil, delay: 0) { [weak self] in self?.end(connection) }
+        pump(from: connection, to: other, limit: uplink, delay: 0) { [weak self] in self?.end(connection) }
         pump(from: other, to: connection, limit: limit, delay: delay) { [weak self] in self?.end(connection) }
     }
 
