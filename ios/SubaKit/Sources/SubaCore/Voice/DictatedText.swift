@@ -9,7 +9,7 @@ public struct DictatedText: Equatable, Sendable {
 
     public var text: String { (settled + changing).trimmed }
 
-    mutating func receive(_ words: String, isFinal: Bool) {
+    public mutating func receive(_ words: String, isFinal: Bool) {
         if isFinal {
             settled += words
             changing = ""

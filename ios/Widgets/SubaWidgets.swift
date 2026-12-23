@@ -6,6 +6,7 @@ import WidgetKit
 struct SubaWidgets: WidgetBundle {
     var body: some Widget {
         AnswerActivityWidget()
+        DictationActivityWidget()
         ProbeActivityWidget()
     }
 }
