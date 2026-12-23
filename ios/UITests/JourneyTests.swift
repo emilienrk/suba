@@ -77,8 +77,9 @@ final class JourneyTests: TrialCase {
             received = try await api.messages(conversation(of: word, api), around: 1).map(\.text).filter { $0.contains("hors ligne") }
         }
         XCTAssertEqual(received.filter { $0.hasPrefix("SAY") }, (1...5).map { "SAY hors ligne \($0)" })
-        XCTAssertFalse(app.descendants(matching: .any)["offline"].firstMatch.exists)
-        XCTAssertFalse(app.descendants(matching: .any)["delivery"].firstMatch.exists)
+        // The server has them an instant before the app hears it.
+        XCTAssert(app.descendants(matching: .any)["offline"].firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssert(app.descendants(matching: .any)["delivery"].firstMatch.waitForNonExistence(timeout: 5))
     }
 
     private func conversation(of words: String, _ api: API) async throws -> String {
