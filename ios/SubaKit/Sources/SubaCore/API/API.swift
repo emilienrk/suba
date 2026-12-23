@@ -147,12 +147,12 @@ public final class API: Sendable {
         }
     }
 
-    /// Downloads a file, a preview or a sound into a temporary file, for the caller to move.
-    func download(_ path: String, timeout: TimeInterval? = nil) async throws -> URL {
+    /// Downloads a file, a preview or a sound into a temporary file, for the caller to move. `progress` goes from 0 to 1.
+    func download(_ path: String, timeout: TimeInterval? = nil, progress: (@Sendable (Double) -> Void)? = nil) async throws -> URL {
         var request = Self.request(pairing.url, pairing.headers, .get, path)
         if let timeout { request.timeoutInterval = timeout }
         return try await authorized(request) { request in
-            let (file, response) = try await session.download(for: request)
+            let (file, response) = try await session.download(for: request, delegate: progress.map(DownloadFollower.init))
             try Self.check(response, (try? Data(contentsOf: file)) ?? Data(), isJSON: false)
             return file
         }

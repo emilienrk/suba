@@ -17,17 +17,20 @@ public actor Sync {
     private let live: Live
     private let silence: TimeInterval
     private let onStatus: @Sendable (Status) async -> Void
+    private let onErase: @Sendable (_ files: [String]) async -> Void
     private let patience = Patience()
     private var work: Task<Void, Never>?
     private var connection: Task<Void, any Error>?
     private var fillings: [String: Task<Void, any Error>] = [:]
 
-    init(api: API, store: Store, live: Live, silence: TimeInterval = Sync.silence, onStatus: @escaping @Sendable (Status) async -> Void) {
+    init(api: API, store: Store, live: Live, silence: TimeInterval = Sync.silence,
+         onErase: @escaping @Sendable (_ files: [String]) async -> Void = { _ in }, onStatus: @escaping @Sendable (Status) async -> Void) {
         self.api = api
         self.store = store
         self.live = live
         self.silence = silence
         self.onStatus = onStatus
+        self.onErase = onErase
     }
 
     // MARK: The connection
@@ -106,6 +109,7 @@ public actor Sync {
             if !applied.settled.isEmpty { await live.settle(applied.settled) }
             for conversation in applied.unfilled { Task { try? await self.fill(conversation) } }
             if applied.hasDeleted { store.emptyJournal() }
+            if !applied.files.isEmpty { await onErase(applied.files) }
         case "live":
             if let event = try? Wire.decode(Live.Event.self, from: event.data) { await live.apply(event) }
         case "incognito":

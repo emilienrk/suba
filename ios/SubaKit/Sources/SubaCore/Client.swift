@@ -10,6 +10,8 @@ public final class Client {
     public let store: Store
     public let live: Live
     public let sync: Sync
+    /// Of the messages. Those of an incognito conversation are in `incognitoFiles`.
+    public let files: Files
 
     /// The first one is the default agent.
     public private(set) var agents: [Agent] = []
@@ -29,8 +31,13 @@ public final class Client {
 
     @ObservationIgnored private let outbox: Outbox
     @ObservationIgnored private let courier: Courier
-    @ObservationIgnored private let shared: SharedFolder?
-    @ObservationIgnored private let folder: URL?
+    @ObservationIgnored let uploads: Uploads
+    @ObservationIgnored var hideouts: [String: Hideout] = [:]
+    @ObservationIgnored let shared: SharedFolder?
+    @ObservationIgnored let folder: URL?
+    /// Until the abandoned drafts are erased.
+    @ObservationIgnored var unsweptSince: Date? = .now
+    @ObservationIgnored private let cache: URL
     @ObservationIgnored private var followers: [Task<Void, Never>] = []
     @ObservationIgnored private var offlineSoon: Task<Void, Never>?
     @ObservationIgnored private var isRunning = false
@@ -42,7 +49,8 @@ public final class Client {
     /// `folder` is where the database is, and what waits to leave.
     public convenience init(_ credentials: Credentials, folder: URL, shared: SharedFolder?) throws {
         try self.init(api: API(credentials), store: Store(folder: folder), folder: folder, shared: shared,
-                      background: Courier.configuration)
+                      background: Courier.configuration, parts: PartSender.background(PartSender.name),
+                      cache: .cachesDirectory.appending(path: "Files", directoryHint: .isDirectory))
     }
 
     /// Without a server, for the trials: `resume` must not be called.
@@ -53,18 +61,23 @@ public final class Client {
     }
 
     init(api: API, store: Store, folder: URL?, shared: SharedFolder?, background: URLSessionConfiguration,
-         silence: TimeInterval = Sync.silence) throws {
+         parts: URLSessionConfiguration = .default, cache: URL? = nil, silence: TimeInterval = Sync.silence) throws {
         self.api = api
         self.store = store
         self.folder = folder
         self.shared = shared
+        self.cache = cache ?? (folder ?? .temporaryDirectory).appending(path: "Files", directoryHint: .isDirectory)
         live = Live()
-        courier = Courier(configuration: background,
-                          folder: (folder ?? .temporaryDirectory).appending(path: "Outgoing", directoryHint: .isDirectory))
-        outbox = Outbox(api: api, store: store, courier: courier)
+        let outgoing = (folder ?? .temporaryDirectory).appending(path: "Outgoing", directoryHint: .isDirectory)
+        courier = Courier(configuration: background, folder: outgoing)
+        let leaving = outgoing.appending(path: "Files", directoryHint: .isDirectory), transfers = Transfers()
+        files = Files(api: api, folder: self.cache, outgoing: leaving, transfers: transfers)
+        uploads = Uploads(api: api, store: store, library: files, transfers: transfers, folder: leaving, configuration: parts)
+        outbox = Outbox(api: api, store: store, courier: courier) { [uploads] in await uploads.send() }
+        Hideout.eraseAll()
         // The sync outlives nothing: `close` stops it.
         let (statuses, status) = AsyncStream.makeStream(of: Sync.Status.self)
-        sync = Sync(api: api, store: store, live: live, silence: silence) { status.yield($0) }
+        sync = Sync(api: api, store: store, live: live, silence: silence, onErase: { [files] in await files.forget($0) }) { status.yield($0) }
         courier.listen { [outbox] in await outbox.delivered($0, $1) }
         show(try store.catalog())
         followers = [
@@ -83,12 +96,14 @@ public final class Client {
     public func resume() {
         guard !isRunning, !isClosed else { return }
         isRunning = true
-        shared?.empty { try store.send($0.message, to: $0.conversation, at: $0.createdAt) }
+        adoptShares()
         show(Sync.Status.connecting)
         inOrder { [sync, outbox] in
             await sync.start()
             await outbox.open()
         }
+        // On its own: it asks the server a question for each file.
+        Task { [uploads] in await uploads.open() }
     }
 
     /// The app leaves the screen: the notifications take over from the stream, and iOS from the outbox.
@@ -97,7 +112,8 @@ public final class Client {
         (isRunning, isConnected) = (false, false)
         offlineSoon?.cancel()
         offlineSoon = nil
-        await inOrder { [sync, outbox] in
+        await inOrder { [sync, outbox, uploads] in
+            await uploads.pause()
             await outbox.handOver()
             await sync.stop()
         }.value
@@ -114,16 +130,31 @@ public final class Client {
         return next
     }
 
-    /// iOS started the app because something was sent in the background.
-    public func whenDelivered(_ action: @escaping @Sendable () -> Void) {
-        courier.whenDone(action)
+    /// iOS started the app because something was sent in the background, by this session.
+    public func whenDelivered(_ session: String, _ action: @escaping @Sendable () -> Void) {
+        if session == PartSender.name {
+            uploads.whenDone(action)
+        } else if session.hasPrefix(ShareSender.session) {
+            Task {
+                await endShare(session)
+                action()
+            }
+        } else {
+            courier.whenDone(action)
+        }
+    }
+
+    /// Something was added while the app is not on the screen.
+    func leaveFromBackground() async {
+        guard !isRunning else { return sendWaiting() }
+        await inOrder { [outbox] in await outbox.handOver() }.value
     }
 
     /// Forgets everything that came from the server, and everything that was meant for it.
     public func erase() async {
         await close()
         shared?.erase()
-        if let folder { try? FileManager.default.removeItem(at: folder) }
+        for folder in [folder, cache].compactMap(\.self) { try? FileManager.default.removeItem(at: folder) }
     }
 
     func close() async {
@@ -135,6 +166,8 @@ public final class Client {
             await outbox.close()
             await sync.stop()
         }.value
+        await uploads.close()
+        for hideout in hideouts.values { await hideout.close() }
         courier.close()
         store.close()
     }
@@ -142,8 +175,15 @@ public final class Client {
     // MARK: What the user does
 
     /// It is on the screen at once, and leaves when it can. It throws when there is no room left on the iPhone.
-    public func send(_ message: OutgoingMessage, to conversation: String) throws {
-        try store.send(message, to: conversation)
+    ///
+    /// The files leave after it. The conversation keeps its own copies: `attachments` can be erased as soon as this returns.
+    public func send(_ message: OutgoingMessage, with attachments: [Attachment] = [], to conversation: String, at date: Date = .now) throws {
+        var message = message
+        if !attachments.isEmpty {
+            message.files = attachments.map(\.file)
+            try uploads.keep(attachments)
+        }
+        try store.send(message, to: conversation, at: date)
         sendWaiting()
         onSend?(conversation)
     }
@@ -171,7 +211,9 @@ public final class Client {
     }
 
     public func discard(_ message: String) {
+        let files = (try? store.files(of: message)) ?? []
         try? store.discard(message)
+        if !files.isEmpty { Task { await uploads.forget(files) } }
     }
 
     /// The same for an answer to a block.
@@ -215,6 +257,7 @@ public final class Client {
         case .open:
             offlineSoon?.cancel()
             (offlineSoon, isOffline) = (nil, false)
+            sweepDrafts()
         case .connecting:
             guard isRunning, offlineSoon == nil else { return }
             offlineSoon = Task { [weak self] in
@@ -235,6 +278,7 @@ public final class Client {
                   before.status != .satisfied || before.availableInterfaces.first != path.availableInterfaces.first else { continue }
             await sync.reconnect()
             await outbox.send()
+            Task { [uploads] in await uploads.send() }
         }
     }
 

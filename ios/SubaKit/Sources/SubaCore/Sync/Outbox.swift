@@ -7,6 +7,8 @@ public actor Outbox {
     private let api: API
     private let store: Store
     private let courier: Courier
+    /// The server has a message: its files can follow.
+    private let onAccept: @Sendable () async -> Void
     private var lines: [String: Line] = [:]
     private var isOpen = false
     private var isClosed = false
@@ -17,10 +19,11 @@ public actor Outbox {
         let patience: Patience
     }
 
-    init(api: API, store: Store, courier: Courier) {
+    init(api: API, store: Store, courier: Courier, onAccept: @escaping @Sendable () async -> Void = {}) {
         self.api = api
         self.store = store
         self.courier = courier
+        self.onAccept = onAccept
     }
 
     // MARK: On the screen
@@ -71,6 +74,9 @@ public actor Outbox {
             switch result {
             case .success(let answer):
                 try await store.acknowledge(item, answer)
+                guard item.kind == .message else { break }
+                // In the background, iOS stops the app as soon as this is over. On the screen, the next message does not wait.
+                if isOpen { Task { await onAccept() } } else { await onAccept() }
             case .failure(let error as APIError) where !error.isPassing:
                 // The server does not know this device any more: the stream finds out too, and everything is erased.
                 guard error.code != .unknownDevice, error.code != .unauthorized else { return false }

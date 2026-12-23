@@ -82,14 +82,6 @@ private struct TransitionSource: ViewModifier {
     }
 }
 
-extension File {
-    /// Of its frame when it is alone. The files of the agents do not say their size: four by three is a guess that holds.
-    fileprivate var ratio: CGFloat {
-        guard let width = info.width, let height = info.height, width > 0, height > 0 else { return 4 / 3 }
-        return min(max(width / height, 0.75), 2)
-    }
-}
-
 private struct PictureTile: View {
     let file: File
     let picture: BlockActions.Picture

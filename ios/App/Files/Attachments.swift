@@ -1,0 +1,211 @@
+import Observation
+import PhotosUI
+import SubaCore
+import SwiftUI
+import UniformTypeIdentifiers
+import VisionKit
+
+/// What waits above the field of a conversation: files, and where the user is. It survives the app, but for what is still
+/// being prepared, and leaves with `send`.
+@MainActor @Observable
+final class Attachments {
+    struct Item: Identifiable, Equatable {
+        enum State: Equatable {
+            /// Between 0 and 1.
+            case preparing(Double)
+            case ready(AttachmentDrafts.Draft)
+            case failed(FileProblem)
+        }
+
+        let id: UUID
+        var name: String
+        var state: State
+        var preview: URL?
+    }
+
+    private(set) var items: [Item] = []
+    /// In words, for `shared`.
+    private(set) var place: String?
+    /// Being looked for.
+    private(set) var isLocating = false
+    /// Refused once, iOS does not ask any more: the user has to know where to change that.
+    var isLocationRefused = false
+    var isLocationUnknown = false
+
+    let conversation: String
+    let isIncognito: Bool
+    let client: Client
+    @ObservationIgnored private let drafts: AttachmentDrafts
+    @ObservationIgnored private var works: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var locating: Task<Void, Never>?
+
+    init(conversation: String, client: Client, isIncognito: Bool = false) {
+        (self.conversation, self.client, self.isIncognito) = (conversation, client, isIncognito)
+        drafts = isIncognito ? client.incognitoDrafts(conversation) : client.attachmentDrafts(conversation)
+        items = drafts.waiting().map { Self.item($0) }
+    }
+
+    var isEmpty: Bool { items.isEmpty && place == nil }
+    /// Nothing is being prepared, and nothing failed.
+    var isReady: Bool {
+        !isLocating && items.allSatisfy { if case .ready = $0.state { true } else { false } }
+    }
+
+    private static func item(_ draft: AttachmentDrafts.Draft, id: UUID = UUID()) -> Item {
+        switch draft {
+        case .ready(let attachment): Item(id: id, name: attachment.file.name, state: .ready(draft), preview: attachment.preview)
+        case .known(let file): Item(id: id, name: file.name, state: .ready(draft))
+        }
+    }
+
+    // MARK: Leaving
+
+    /// Gives `message` what waits here, and sends it. It throws when it could not even be written on the iPhone: everything is
+    /// then still here.
+    func send(_ message: OutgoingMessage) throws {
+        let (message, files) = filled(message)
+        try client.send(message, with: files, to: conversation)
+        clear()
+    }
+
+    /// At once, or not at all.
+    func sendIncognito(_ message: OutgoingMessage) async throws {
+        let (message, files) = filled(message)
+        try await client.sendIncognito(message, with: files, to: conversation)
+        clear()
+    }
+
+    private func filled(_ message: OutgoingMessage) -> (OutgoingMessage, [Attachment]) {
+        var message = message, files: [Attachment] = [], known: [String] = []
+        for case .ready(let draft) in items.map(\.state) {
+            switch draft {
+            case .ready(let attachment): files.append(attachment)
+            case .known(let file): known.append(file.id)
+            }
+        }
+        if !known.isEmpty { message.attach = known }
+        if let place { message.shared = [message.shared, place].compactMap(\.self).joined(separator: "\n\n") }
+        return (message, files)
+    }
+
+    private func clear() {
+        (items, place) = ([], nil)
+        drafts.removeAll()
+    }
+
+    func remove(_ item: Item) {
+        works.removeValue(forKey: item.id)?.cancel()
+        items.removeAll { $0.id == item.id }
+        if case .ready(let draft) = item.state { drafts.remove(draft.id) }
+    }
+
+    func removePlace() {
+        locating?.cancel()
+        (isLocating, place) = (false, nil)
+    }
+
+    // MARK: Coming
+
+    /// `load` gives the file, wherever it comes from, and `progress` goes from 0 to 1.
+    private func add(_ name: String, _ load: @escaping (_ progress: @escaping @Sendable (Double) -> Void) async throws -> Attachment) {
+        let item = Item(id: UUID(), name: name, state: .preparing(0))
+        items.append(item)
+        works[item.id] = Task {
+            var state: Item.State, ready: Attachment?
+            do {
+                let attachment = try await load { fraction in Task { @MainActor in self.move(item.id, to: fraction) } }
+                try drafts.keep(.ready(attachment))
+                (state, ready) = (.ready(.ready(attachment)), attachment)
+            } catch {
+                state = .failed(error as? FileProblem ?? .unreadable)
+            }
+            works[item.id] = nil
+            guard !Task.isCancelled, let index = items.firstIndex(where: { $0.id == item.id }) else {
+                if let ready { drafts.remove(ready.id) }
+                return
+            }
+            items[index].state = state
+            if let ready { (items[index].name, items[index].preview) = (ready.file.name, ready.preview) }
+        }
+    }
+
+    private func move(_ id: UUID, to fraction: Double) {
+        guard let index = items.firstIndex(where: { $0.id == id }), case .preparing = items[index].state else { return }
+        items[index].state = .preparing(fraction)
+    }
+
+    /// The same as `Preferences.originalPhotos`, in the settings.
+    private var sendsOriginals: Bool { UserDefaults.standard.bool(forKey: "originalPhotos") }
+
+    /// Those of iCloud are downloaded first.
+    func add(_ photos: [PhotosPickerItem]) {
+        for photo in photos {
+            let isVideo = photo.supportedContentTypes.contains { $0.conforms(to: .movie) }
+            add((isVideo ? File.Kind.video : .image).name) { [self] progress in
+                try await prepare(PickedFile.load(photo) { progress($0 / 2) }) { progress(0.5 + $0 / 2) }
+            }
+        }
+    }
+
+    /// Of the camera: a file of ours, which goes once it is prepared.
+    func add(taken url: URL) {
+        add(url.lastPathComponent) { [drafts, sendsOriginals] progress in
+            defer { try? FileManager.default.removeItem(at: url) }
+            return try await Preparation.prepare(url, original: sendsOriginals, in: drafts.folder, progress: progress)
+        }
+    }
+
+    /// Chosen as files, in the app Files.
+    func add(chosen urls: [URL]) {
+        for url in urls {
+            add(url.lastPathComponent) { [drafts] progress in
+                try await PickedFile.reading(url) { try await Preparation.prepare($0, isExact: true, in: drafts.folder, progress: progress) }
+            }
+        }
+    }
+
+    func add(_ scan: VNDocumentCameraScan) {
+        let day = Date.now.formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))h\(minute: .twoDigits)", timeZone: .current, calendar: .current))
+        let name = String(localized: "Document scanné \(day)") + ".pdf"
+        add(name) { [drafts] _ in
+            try await Preparation.scan(scan.pageCount, name: name, in: drafts.folder) { @MainActor number in scan.imageOfPage(at: number).cgImage }
+        }
+    }
+
+    /// By the button +: iOS asks the user first.
+    func paste(_ providers: [NSItemProvider]) {
+        for provider in providers {
+            guard let type = provider.registeredContentTypes.first(where: { $0.conforms(to: .image) || $0.conforms(to: .movie) }) else { continue }
+            add(File.Kind.image.name) { [self] progress in try await prepare(PickedFile.load(provider, type), progress) }
+        }
+    }
+
+    /// By the menu of the field.
+    func add(pasted files: [PickedFile]) {
+        for file in files { add(File.Kind.image.name) { [self] progress in try await prepare(file, progress) } }
+    }
+
+    private func prepare(_ picked: PickedFile, _ progress: @escaping @Sendable (Double) -> Void) async throws -> Attachment {
+        defer { picked.discard() }
+        return try await Preparation.prepare(picked.url, original: sendsOriginals, in: drafts.folder, progress: progress)
+    }
+
+    /// Something that is already on the server, such as a page to change.
+    func add(_ file: File) {
+        guard (try? drafts.keep(.known(file))) != nil else { return }
+        items.append(Self.item(.known(file)))
+    }
+
+    func addPlace() {
+        guard !isLocating else { return }
+        isLocating = true
+        locating = Task {
+            var words: String?, problem: (any Error)?
+            do { words = try await Place.current() } catch { problem = error }
+            guard !Task.isCancelled else { return }
+            (isLocating, place) = (false, words)
+            guard let problem else { return }
+            if case Place.Problem.refused = problem { isLocationRefused = true } else { isLocationUnknown = true }
+        }
+    }
+}

@@ -16,6 +16,13 @@ final class Router {
         var message: String?
     }
 
+    /// Words for the field of a conversation that is open, from one of its pages. Its screen puts them there, then forgets them.
+    struct Proposal: Equatable {
+        var conversation: String
+        var text: String
+    }
+
+    var proposed: Proposal?
     var tab = Tab.discussions
     var discussions: [Chat] = []
     var settings: [SettingsPage] = []
