@@ -48,6 +48,7 @@ class Agent:
     autonomous: int
     secrets: list[str]
     mcp_servers: list[str] | None
+    skills: list[str] | None
 
     def view(self) -> dict[str, Any]:
         """Without its instructions, which are a file."""
@@ -214,10 +215,12 @@ class File:
     missing: list[int] | None  # the parts still to come. Empty while a voice note is written down.
     upload_key: str | None
     created_at: float
+    folder: str | None
 
     def view(self) -> dict[str, Any]:
         return {"id": self.id, "kind": self.kind, "name": self.name, "mime": self.mime, "size": self.size,
-                "info": self.info, "complete": self.missing is None, "created_at": self.created_at}
+                "info": self.info, "complete": self.missing is None, "created_at": self.created_at,
+                "folder": self.folder}
 
 
 @dataclass(frozen=True)
@@ -258,8 +261,8 @@ class Found:
     extract: str = ""  # nothing for a locked conversation
 
 
-_JSON = {"models", "avatar", "secrets", "mcp_servers", "seen", "context", "push", "notify", "data", "state", "told",
-         "info", "missing", "last"}
+_JSON = {"models", "avatar", "secrets", "mcp_servers", "skills", "seen", "context", "push", "notify", "data", "state",
+         "told", "info", "missing", "last"}
 _VIEWS = {"agents": Agent, "conversations": Conversation, "messages": Message, "tasks": Task,
           "devices": Device}
 _Row = TypeVar("_Row", Agent, Conversation, Message, Device, Task, Step, Session, Block, File)
@@ -350,7 +353,15 @@ class Store:
         unread = self._db.execute("SELECT count(*) FROM messages WHERE conversation_id = ? AND position > ? "
                                   "AND role = 'agent' AND finished IS NOT NULL", (row.id, row.read_through)).fetchone()
         preview = " ".join(last["text"][:4 * PREVIEW_CHARS].split())[:PREVIEW_CHARS] if last else ""
-        return {**row.view(), "preview": preview, "unread": unread[0]}
+        return {**row.view(), "preview": preview, "unread": unread[0], "context": self._context_of(row)}
+
+    def _context_of(self, conversation: Conversation) -> dict[str, Any] | None:
+        """How full the session of its present CLI is. None until that is measured."""
+        row = self._db.execute("SELECT s.context FROM sessions s JOIN agents a ON a.id = s.agent_id "
+                               "WHERE s.conversation_id = ? AND s.agent_id = ? AND s.backend = coalesce(?, a.backend)",
+                               (conversation.id, conversation.agent_id, conversation.backend)).fetchone()
+        context = loads(row["context"]) if row else {}
+        return {key: context[key] for key in ("tokens", "limit", "estimated")} if "tokens" in context else None
 
     def everything(self) -> dict[str, Any]:
         """What the app needs before its first event: all the objects but the messages."""
@@ -409,6 +420,12 @@ class Store:
         """`position` is a place in the list, from 0. The first agent is the default one."""
         with self.write():
             place = values.pop("position", None)
+            if "backend" in values:  # the conversations that follow it go to another session, with its own context
+                for row in self._db.execute(
+                        "SELECT DISTINCT c.id FROM conversations c JOIN sessions s ON s.conversation_id = c.id "
+                        "JOIN agents a ON a.id = c.agent_id WHERE a.id = ? AND a.backend != ? AND c.backend IS NULL",
+                        (identifier, values["backend"])):
+                    self._touch("conversations", row["id"])
             if values:
                 self._set("agents", identifier, values)
             if place is not None:
@@ -613,15 +630,29 @@ class Store:
             if missing is None or info is not None:  # the app counts the parts itself
                 self._touch("messages", file.message_id)
 
-    def find_files(self, text: str, kind: str, before: float | None, limit: int) -> list[dict[str, Any]]:
+    def put_in_folder(self, files: list[File], folder: str | None) -> None:
+        with self.write():
+            for file in files:
+                self._db.execute("UPDATE files SET folder = ? WHERE id = ?", (folder, file.id))
+                self._touch("messages", file.message_id)
+
+    def folders(self) -> list[dict[str, Any]]:
+        """Their names and how many files each has, as find_files gives them."""
+        return [dict(row) for row in self._db.execute(
+            "SELECT f.folder AS name, count(*) AS files FROM files f JOIN messages m ON m.id = f.message_id "
+            "JOIN conversations c ON c.id = m.conversation_id WHERE f.folder IS NOT NULL AND f.missing IS NULL "
+            "AND NOT c.locked GROUP BY f.folder ORDER BY f.folder COLLATE NOCASE")]
+
+    def find_files(self, text: str, kind: str, before: float | None, limit: int,
+                   folder: str = "") -> list[dict[str, Any]]:
         """The files of every conversation, the latest first, with where they are."""
         name = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         rows = self._db.execute(
             "SELECT f.id, m.id AS message, m.conversation_id AS conversation, m.role FROM files f "
             "JOIN messages m ON m.id = f.message_id JOIN conversations c ON c.id = m.conversation_id "
             "WHERE f.missing IS NULL AND NOT c.locked AND f.name LIKE ? ESCAPE '\\' AND (? = '' OR f.kind = ?) "
-            "AND f.created_at < ? ORDER BY f.created_at DESC LIMIT ?",
-            (name, kind, kind, before or 2**62, limit)).fetchall()
+            "AND (? = '' OR f.folder = ?) AND f.created_at < ? ORDER BY f.created_at DESC LIMIT ?",
+            (name, kind, kind, folder, folder, before or 2**62, limit)).fetchall()
         return [{**file.view(), "message": row["message"], "conversation": row["conversation"], "role": row["role"]}
                 for row in rows if (file := self.file(row["id"]))]
 
@@ -978,6 +1009,13 @@ class Store:
         with self.write():
             self._db.execute("UPDATE sessions SET seen = ?, context = ? WHERE id = ?",
                              (json.dumps(seen), json.dumps(context), session_id))
+
+    def measured(self, session: Session, context: dict[str, Any]) -> None:
+        """After its turn. Nothing to do if another session has replaced it meanwhile."""
+        with self.write():
+            self._db.execute("UPDATE sessions SET context = ? WHERE id = ? AND cli_id = ?",
+                             (json.dumps(context), session.id, session.cli_id))
+            self._touch("conversations", session.conversation_id)
 
     def missed(self, answer: Message, session: Session | None) -> list[Message]:
         """What was finished in the conversation and that this session was not given, apart from the present turn.

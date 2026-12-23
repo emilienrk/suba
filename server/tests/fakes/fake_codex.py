@@ -8,6 +8,10 @@ from pathlib import Path
 from common import HOME, answer, emit, log, login, mode, pause_for, remember, toml_server, work
 
 
+def rollout(session: str) -> Path:
+    return HOME / ".codex" / "sessions" / "2026" / "01" / "01" / f"rollout-2026-01-01T00-00-00-{session}.jsonl"
+
+
 def main() -> None:
     arguments = sys.argv[1:]
     if arguments == ["--version"]:
@@ -40,9 +44,8 @@ def main() -> None:
         print(json.dumps({"models": [{"slug": "gpt-x", "display_name": "GPT X", "visibility": "list"},
                                      {"slug": "internal", "display_name": "Internal", "visibility": "hide"}]}))
         return
-    sessions = HOME / ".codex" / "sessions"
     if arguments[0] == "delete":
-        (sessions / f"{arguments[1]}.jsonl").unlink()
+        rollout(arguments[1]).unlink()
         return
     prompt = sys.stdin.read()
     resumed = arguments[2] if arguments[1] in ("resume", "fork") else None
@@ -52,7 +55,7 @@ def main() -> None:
         print(f"Error: thread/resume: thread/resume failed: no rollout found for thread id {resumed} (code -32600)")
         sys.exit(1)
     session = resumed if resumed and arguments[1] == "resume" else str(uuid.uuid4())
-    remember(sessions / f"{session}.jsonl", session, prompt=prompt)
+    remember(rollout(session), session, prompt=prompt)
     emit({"type": "thread.started", "thread_id": session})
     emit({"type": "item.completed", "item": {"id": "item_0", "type": "error", "message": "only a warning"}})
     emit({"type": "turn.started"})
@@ -72,6 +75,8 @@ def main() -> None:
         pause_for(20)
     text = answer(prompt, toml_server(Path(".codex/config.toml").read_text()))
     emit({"type": "item.completed", "item": {"id": "item_3", "type": "agent_message", "text": text}})
+    remember(rollout(session), session, type="event_msg", payload={"type": "token_count", "info": {
+        "total_token_usage": {"total_tokens": 90000}, "last_token_usage": {"total_tokens": 4000}, "model_context_window": 16000}})
     emit({"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 5}})
 
 

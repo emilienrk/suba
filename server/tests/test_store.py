@@ -67,6 +67,33 @@ def test_migrations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         db.connect(file)
 
 
+def test_a_database_of_the_first_versions_loses_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "data.db"
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:2])
+        database = db.connect(file)
+    rows = {
+        "agents": {"id": "coach", "rev": 1, "position": 1, "name": "Coach", "backend": "codex", "mcp_servers": '["mail"]'},
+        "conversations": {"id": "c", "rev": 2, "agent_id": "coach", "title": "Bills", "created_at": 1.0, "active_at": 2.0},
+        "sessions": {"id": 1, "conversation_id": "c", "agent_id": "coach", "backend": "codex", "cli_id": "s",
+                     "context": '{"model": "", "tokens": 5, "limit": 10, "estimated": false}'},
+        "messages": {"id": "m", "rev": 3, "conversation_id": "c", "position": 1, "role": "user", "status": "done",
+                     "text": "look at this", "created_at": 1.0, "finished": 3},
+        "files": {"id": "f", "message_id": "m", "n": 0, "kind": "document", "name": "bill.pdf", "mime": "application/pdf",
+                  "size": 3, "info": '{"pages": 2}', "created_at": 1.0}}
+    for table, row in rows.items():
+        database.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+    database.close()
+    store = Store(file, print)
+    for table, row in rows.items():
+        kept = dict(store._db.execute(f"SELECT * FROM {table}").fetchone())
+        assert row.items() <= kept.items()
+    found = store.find_files("", "", None, 10)
+    assert [(one["id"], one["folder"], one["info"]) for one in found] == [("f", None, {"pages": 2})]
+    assert store.search("look") and store.everything()["conversations"][0]["context"] == {
+        "tokens": 5, "limit": 10, "estimated": False}
+
+
 def test_an_old_sqlite_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sqlite3, "sqlite_version_info", (3, 41, 2))
     with pytest.raises(db.DatabaseError, match=r"needs version 3\.42"):

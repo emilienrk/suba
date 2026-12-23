@@ -236,6 +236,12 @@ CREATE INDEX messages_to_retry ON messages (retry_at) WHERE retry_at IS NOT NULL
 -- Next to the CLI, what a conversation uses instead of its agent's.
 ALTER TABLE conversations ADD COLUMN model TEXT;
 ALTER TABLE conversations ADD COLUMN effort TEXT;
+""", """\
+-- Where the user puts a file. A folder is only a name: it exists as long as a file has it.
+ALTER TABLE files ADD COLUMN folder TEXT;
+""", """\
+-- JSON list of names, NULL: all those of workspace/skills.
+ALTER TABLE agents ADD COLUMN skills TEXT;
 """)
 
 

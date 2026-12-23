@@ -84,8 +84,29 @@ class Agents:
         names += ["iphone"] if agent.phone else []
         return names
 
-    def skills(self, agent: Agent) -> Path | None:
-        return self._paths.skills if agent.terminal else None
+    def all_skills(self) -> dict[str, Path]:
+        return {file.parent.name: file for file in sorted(self._paths.skills.glob("*/SKILL.md"))}
+
+    def skills(self, agent: Agent) -> dict[str, Path]:
+        """Those that it knows of. Without its terminal, it could not read them."""
+        return {name: file for name, file in self.all_skills().items()
+                if agent.terminal and (agent.skills is None or name in agent.skills)}
+
+    def take_skills(self, agent: Agent) -> list[str]:
+        """Put the skills that an agent made in its own folder with the others. Returns their names."""
+        own, taken = self.folder(agent) / "skills", []
+        for file in sorted(own.glob("*/SKILL.md")):
+            made = file.parent
+            if made.is_symlink():
+                continue
+            # It may not know of the one that already has this name.
+            names = (made.name, *(f"{made.name}-{number}" for number in range(2, 1000)))
+            place = next(place for name in names
+                         if not (place := self._paths.skills / name).exists(follow_symlinks=False))
+            shutil.move(made, place)
+            _link(own / place.name, place)
+            taken.append(place.name)
+        return taken
 
     def access(self, agent: Agent, files: list[File]) -> Access:
         """What it may use in a conversation that has these files."""
@@ -132,13 +153,17 @@ class Agents:
 
     # ── generated files ──
 
+    def _skills_folder(self, agent: Agent) -> Path:
+        """Where its CLI finds them. Each one is kept once: an agent that has only some of them has links to these."""
+        return self._paths.skills if agent.skills is None else self.folder(agent) / "skills"
+
     def _rules(self, agent: Agent) -> str:
         where = (prompts.RULE_FOLDER.format(folder=Path(agent.folder).expanduser()) if agent.folder else
                  prompts.RULE_PROJECTS.format(projects=self._config.projects))
-        secrets = sorted(self.environment(agent))
+        secrets, skills = sorted(self.environment(agent)), self._skills_folder(agent)
         rules = (
             prompts.RULE_ACT if agent.autonomous else prompts.RULE_ASK,
-            prompts.RULE_TERMINAL.format(out=self.folder(agent) / "out", folder=where, skills=self._paths.skills)
+            prompts.RULE_TERMINAL.format(out=self.folder(agent) / "out", folder=where, skills=skills)
             if agent.terminal else prompts.RULE_NO_TERMINAL,
             "" if agent.web else prompts.RULE_NO_WEB,
             prompts.RULE_HISTORY if agent.memory else "",
@@ -163,8 +188,13 @@ class Agents:
                                    memory_limit=MEMORY_LIMITS["MEMORY.md"]),
                       *(_block(name, files[name]) for name in MEMORY_LIMITS)]
         write_if_changed(folder / "AGENTS.md", "\n".join(parts))
+        if agent.skills is not None:
+            own, usable = folder / "skills", self.skills(agent)
+            own.mkdir(exist_ok=True)
+            for name in {*usable, *(path.name for path in own.iterdir())}:
+                _link(own / name, usable[name].parent if name in usable else None)
         for directory in (folder / ".agents", folder / ".claude"):
-            _link(directory / "skills", self._paths.skills if agent.terminal else None)
+            _link(directory / "skills", self._skills_folder(agent) if agent.terminal else None)
         secrets = load_env(self._paths.env)  # read again for each turn: a new secret needs no restart
         _write_claude(folder, self._servers(agent, "claude", secrets))
         _write_agy(folder, self._servers(agent, "agy", secrets), self.tools(agent))
@@ -193,7 +223,7 @@ def _link(link: Path, target: Path | None) -> None:
     link.parent.mkdir(exist_ok=True)
     if link.is_symlink() and link.readlink() != target:  # suba's folder was moved, or the right withdrawn
         link.unlink()
-    if target is not None and not link.is_symlink():
+    if target is not None and not link.exists(follow_symlinks=False):
         link.symlink_to(target, target_is_directory=True)
 
 

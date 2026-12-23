@@ -132,6 +132,45 @@ async def test_previews_and_the_list_of_files(suba: Harness) -> None:
     assert await found(q="cat") == []
 
 
+async def test_folders(suba: Harness) -> None:
+    await suba.start()
+    client = await suba.client()
+    for number in range(3):
+        upload = (await client.say("", f"c{number}", files=[{"id": f"f{number}", "name": f"{number}.pdf", "size": 1}]))["uploads"][0]
+        assert upload["id"] == f"f{number}" and await put(client, upload, b"x") == 200
+
+    async def folders() -> dict[str, int]:
+        return {one["name"]: one["files"] for one in (await client.call("GET", "/files"))["folders"]}
+
+    async def inside(folder: str) -> list[str]:
+        return [file["id"] for file in (await client.call("GET", "/files", params={"folder": folder}))["files"]]
+
+    assert await folders() == {} and await inside("Bills") == []
+    revision = suba.store.revision
+    await client.call("PATCH", "/files", {"ids": ["f0", "f2"], "folder": "  Bills   2026 "})
+    assert suba.store.revision == revision + 1  # a single change, with the messages
+    await suba.until(lambda: suba.app.messages("c0")[0]["files"][0]["folder"] == "Bills 2026")
+    assert suba.app.messages("c1")[0]["files"][0]["folder"] is None
+    assert await folders() == {"Bills 2026": 2} and await inside("Bills 2026") == ["f2", "f0"]
+    await client.call("PATCH", "/files", {"ids": ["f0"], "folder": "Été"})
+    assert await folders() == {"Bills 2026": 1, "Été": 1}
+    for folder in ("", "  ", "x" * 61, ["a"]):
+        await refused(client.call("PATCH", "/files", {"ids": ["f0"], "folder": folder}), "invalid", 400)
+    await refused(client.call("PATCH", "/files", {"folder": "x"}), "invalid", 400)
+    await refused(client.call("PATCH", "/files", {"ids": ["f1", "nope"], "folder": "x"}), "not_found", 404)
+    await client.call("PATCH", "/files", {"ids": ["f0"]})  # nothing is asked, so it does not move
+    await client.say("again", "copy", attach=["f0"])
+    assert await folders() == {"Bills 2026": 1, "Été": 1}
+    # A folder goes with its last file.
+    await client.call("PATCH", "/files", {"ids": ["f0"], "folder": None})
+    assert await folders() == {"Bills 2026": 1}
+    suba.store.update_conversations(["c2"], {"locked": 1})
+    assert await folders() == {} and await inside("Bills 2026") == []
+    suba.store.update_conversations(["c2"], {"locked": 0})
+    await client.call("POST", "/conversations/delete", {"ids": ["c2"]})
+    assert await folders() == {}
+
+
 async def test_files_of_an_agent(suba: Harness) -> None:
     await suba.start()
     client = await suba.client()
