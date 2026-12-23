@@ -122,13 +122,21 @@ extension API {
 // MARK: Files
 
 extension API {
-    /// The latest first. `before` is the date of the last one found.
-    public func files(_ text: String = "", kind: File.Kind? = nil, before: Date? = nil) async throws -> [File] {
-        struct Answer: Decodable { var files: [File] }
-        let answer: Answer = try await get("/files", query: [
-            "q": text, "kind": kind?.rawValue, "before": before.map { String($0.timeIntervalSince1970) },
+    /// The latest first, whatever the order of `query`. `before` is the date of the last one found.
+    public func filePage(_ query: FileQuery = FileQuery(), before: Date? = nil) async throws -> FilePage {
+        try await get("/files", query: [
+            "q": query.text, "kind": query.kind?.rawValue, "folder": query.folder, "before": before.map { String($0.timeIntervalSince1970) },
         ])
-        return answer.files
+    }
+
+    public func files(_ text: String = "", kind: File.Kind? = nil) async throws -> [File] {
+        try await filePage(FileQuery(text: text, kind: kind)).files
+    }
+
+    /// Null takes them out of their folder.
+    public func put(_ files: [String], in folder: String?) async throws {
+        let body: [String: JSON] = ["ids": .array(files.map(JSON.string)), "folder": folder.map(JSON.string) ?? .null]
+        _ = try await call(.patch, "/files", body: body)
     }
 
     /// The address of a temporary copy, for the caller to move.

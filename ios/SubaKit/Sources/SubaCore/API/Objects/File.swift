@@ -30,6 +30,8 @@ public struct File: Codable, Identifiable, Equatable, Sendable {
     public var info: Info
     public var complete: Bool
     public var createdAt: Date
+    /// Null: in none. An older server does not say it.
+    public var folder: String?
 
     // Only in the list of all the files.
     public var message: String?
@@ -41,6 +43,32 @@ extension File {
     /// As the server will give it, once it has its message.
     public init(_ file: NewFile, at date: Date) {
         self.init(id: file.id, kind: file.kind, name: file.name, mime: file.mime, size: file.size, info: file.info, complete: false, createdAt: date)
+    }
+}
+
+/// A page of all the files, the latest first.
+public struct FilePage: Codable, Equatable, Sendable {
+    /// It exists as long as a file is in it.
+    public struct Folder: Codable, Identifiable, Hashable, Sendable {
+        public var name: String
+        /// How many.
+        public var files: Int
+        public var id: String { name }
+
+        /// As the server keeps it: single spaces, and 60 characters at most. Null: nothing was typed.
+        public static func name(_ typed: String) -> String? {
+            var name = typed.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            while name.unicodeScalars.count > 60 || name.last == " " { name.removeLast() }
+            return name.isEmpty ? nil : name
+        }
+    }
+
+    public var files: [File]
+    /// All of them, whatever was asked for. Null: this server is too old to have any.
+    public var folders: [Folder]?
+
+    public init(files: [File] = [], folders: [Folder]? = nil) {
+        (self.files, self.folders) = (files, folders)
     }
 }
 

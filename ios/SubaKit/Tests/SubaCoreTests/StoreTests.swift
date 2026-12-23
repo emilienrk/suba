@@ -53,6 +53,18 @@ extension Store {
 
     // MARK: What comes from the server
 
+    /// An older server does not say the folder of a file.
+    @Test func theFolderOfAFile() async throws {
+        let store = try await store()
+        func file(_ id: String, _ more: JSONObject = [:]) -> JSONObject {
+            ["id": id, "kind": "document", "name": "a.txt", "mime": "text/plain", "size": 1, "info": [String: Any](), "complete": true,
+             "created_at": 300].merging(more) { $1 }
+        }
+        let files = [file("a", ["folder": "Frais"]), file("b", ["folder": NSNull()]), file("c")]
+        try await store.add([Wrote.message("m", 2, ["files": files])])
+        #expect(try store.messages(["m"]).first?.files.map(\.folder) == ["Frais", nil, nil])
+    }
+
     @Test func whatIsDeletedGoesFirst() async throws {
         let store = try await store()
         try await store.add([Wrote.message("a", 1), Wrote.message("b", 2)])

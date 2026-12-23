@@ -218,12 +218,12 @@ extension Files {
     private var list: URL { folder.appending(path: ".latest.json") }
 
     /// To have something to show without a network.
-    public func remember(_ latest: [File]) {
+    public func remember(_ latest: FilePage) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try? JSONEncoder().encode(latest).write(to: list, options: .atomic)
     }
 
-    public func remembered() -> [File] {
-        (try? Data(contentsOf: list)).flatMap { try? JSONDecoder().decode([File].self, from: $0) } ?? []
+    public func remembered() -> FilePage {
+        (try? Data(contentsOf: list)).flatMap { try? JSONDecoder().decode(FilePage.self, from: $0) } ?? FilePage()
     }
 }
