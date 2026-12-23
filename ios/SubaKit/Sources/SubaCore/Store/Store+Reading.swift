@@ -185,6 +185,16 @@ extension Store {
         }
     }
 
+    /// The last one before this position. Null: none is here.
+    func answer(before position: Int, in conversation: String) throws -> String? {
+        try database.read { db in
+            try String.fetchOne(db, sql: """
+                SELECT id FROM messages WHERE conversation_id = ? AND position < ? AND json ->> '$.role' = 'agent'
+                ORDER BY position DESC LIMIT 1
+                """, arguments: [conversation, position])
+        }
+    }
+
     // MARK: Drafts
 
     public func draft(_ conversation: String) throws -> String {

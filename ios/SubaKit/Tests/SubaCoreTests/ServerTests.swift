@@ -271,6 +271,43 @@ import Testing
     }
 
     /// The connection says nothing any more, without being cut.
+    @Test func goingBackAndGoingOnElsewhere() async throws {
+        let launched = try await launch(), server = launched.server, folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let client = try client(try await pair(server), folder: folder), other = API(try await pair(server)), conversation = newID()
+        client.resume()
+        func messages() throws -> [Message] { try client.store.messages(client.store.thread(conversation).messages.map(\.id)) }
+        for (index, word) in ["alpha", "bravo", "charlie"].enumerated() {
+            try client.send(OutgoingMessage(text: "SAY \(word)"), to: conversation)
+            try await until("the answer \(word)") { try messages().filter { $0.role == .agent && $0.status == .done }.count == index + 1 }
+        }
+        let shown = try messages()
+
+        // Elsewhere: the first conversation does not change.
+        let new = try await client.branch(from: shown[2], in: conversation)
+        #expect(try client.store.draft(new) == "SAY bravo")
+        try await until("the new conversation") { try client.store.thread(new).messages.count == 1 }
+        #expect(try client.store.draft(new) == "SAY bravo" && client.store.conversation(new)?.parent == shown[1].id && messages().count == 6)
+        let empty = try await client.branch(from: shown[0], in: conversation)
+        #expect(try client.store.draft(empty) == "SAY alpha" && client.store.conversation(empty) == nil)
+
+        // Something came from elsewhere since: nothing is erased.
+        let late = try #require(Rewind(to: shown[1], in: shown))
+        _ = try await other.sendIncognito(OutgoingMessage(text: "SAY delta"), to: conversation)
+        await #expect { try await client.goBack(late) } throws: { ($0 as? APIError)?.code == .conflict }
+        try await until("the last answer") { try messages().count == 8 && messages().last?.status == .done }
+
+        let rewind = try #require(Rewind(to: shown[1], in: messages())), kept = Set(shown.prefix(2).map(\.id))
+        #expect(rewind.gone.count == 6)
+        try await client.goBack(rewind)
+        try await until("the end is gone") { try Set(messages().map(\.id)) == kept }
+        #expect(try client.store.search("charlie").isEmpty && client.store.search("delta").isEmpty && !client.store.search("alpha").isEmpty)
+        for (word, isThere) in ["alpha": true, "charlie": false, "delta": false] { #expect(try await other.search(word).isEmpty != isThere) }
+        let page = try JSONSerialization.object(await other.messages(conversation))["messages"] as? [JSONObject]
+        #expect(Set(page?.compactMap { $0["id"] as? String } ?? []) == kept)
+        await client.close()
+    }
+
     @Test func aDeadConnection() async throws {
         let launched = try await launch(), proxy = try await Proxy(to: launched.server.port)
         let api = API(try await pair(launched.server, port: proxy.port), shelf: .none)

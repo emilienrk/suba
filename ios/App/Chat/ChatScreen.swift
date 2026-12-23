@@ -76,6 +76,15 @@ struct ChatView: View {
             } message: { file in
                 Text("Son message attend « \(file.name) » pour partir.")
             }
+            .alert("Revenir à ce message ?", isPresented: Binding { model.rewinding != nil } set: { if !$0 { model.rewinding = nil } }, presenting: model.rewinding) { rewind in
+                Button("Annuler", role: .cancel) {}
+                Button("Supprimer", role: .destructive) { model.goBack(rewind) }
+            } message: { rewind in
+                let erased = Text(rewind.gone.count == 1
+                    ? "1 message est effacé du serveur et de tous tes appareils, avec ses fichiers. Rien ne permet de le retrouver."
+                    : "\(rewind.gone.count) messages sont effacés du serveur et de tous tes appareils, avec leurs fichiers. Rien ne permet de les retrouver.")
+                rewind.text.isEmpty ? erased : Text("\(erased) Le texte de ta question revient dans le champ.")
+            }
             .sheet(item: $model.selecting, onDismiss: { (model.isAsking, hasQuoted) = (hasQuoted, false) }) { row in
                 SelectionSheet(text: row.words) { quote in
                     model.propose(quote)
@@ -83,6 +92,11 @@ struct ChatView: View {
                 }
             }
             .sheet(isPresented: $model.isSearching) { ChatSearch(model: model) }
+            .onChange(of: model.next) {
+                guard let next = model.next else { return }
+                model.next = nil
+                router.discussions = [next]
+            }
             // Here and not in the row, which may leave the screen while the page of the CLI is open.
             .sheet(item: $model.reconnecting) { row in
                 LoginSheet(backend: row.message.backend ?? model.backend) {

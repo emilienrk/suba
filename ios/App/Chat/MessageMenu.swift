@@ -10,9 +10,13 @@ struct MessageMenu {
     /// To present something, such as the share sheet.
     let controller: UIViewController
 
-    var menu: UIMenu { UIMenu(children: actions.compactMap(\.self)) }
+    var menu: UIMenu {
+        UIMenu(children: [actions, fromHere].map { UIMenu(options: .displayInline, children: $0.compactMap(\.self)) }.filter { !$0.children.isEmpty })
+    }
 
-    private var actions: [UIAction?] { [copy, select, listen, share, delete] }
+    private var actions: [UIAction?] { [copy, select, listen, share] }
+    /// To take the conversation up again from this message.
+    private var fromHere: [UIAction?] { [branch, goBack, delete] }
 
     private var copy: UIAction? {
         guard !row.message.text.isEmpty else { return nil }
@@ -45,12 +49,30 @@ struct MessageMenu {
         }
     }
 
-    /// Only what no agent has had: the rest is erased by going back.
-    private var delete: UIAction? {
-        let message = row.message
-        guard message.role == .user, row.delivery == .received, message.turn == nil, [.waiting, .queued, .stopped].contains(message.status) else {
-            return nil
+    private var branch: UIAction? {
+        guard model.canBranch(from: row) else { return nil }
+        return UIAction(title: String(localized: "Continuer dans une nouvelle discussion"), image: UIImage(systemName: "arrow.triangle.branch")) { [row, model] _ in
+            model.branch(from: row)
         }
+    }
+
+    private var goBack: UIAction? {
+        guard !isUntouched, !row.message.isUnderWay, model.rewind(to: row) != nil else { return nil }
+        return UIAction(title: String(localized: "Revenir à ce message"), image: UIImage(systemName: "arrow.uturn.backward")) { [row, model] _ in
+            UIApplication.shared.closeKeyboard()
+            model.rewinding = model.rewind(to: row)  // counted now: the menu may have been open for a while
+        }
+    }
+
+    /// No agent has had it.
+    private var isUntouched: Bool {
+        let message = row.message
+        return message.role == .user && message.turn == nil && [.waiting, .queued, .stopped].contains(message.status)
+    }
+
+    /// The rest is erased by going back.
+    private var delete: UIAction? {
+        guard isUntouched, row.delivery == .received else { return nil }
         return UIAction(title: String(localized: "Supprimer"), image: UIImage(systemName: "trash"), attributes: .destructive) { [row, model] _ in
             model.delete(row)
         }

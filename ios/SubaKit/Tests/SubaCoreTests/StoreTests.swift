@@ -298,6 +298,42 @@ extension Store {
     }
 }
 
+@Suite struct RewindTests {
+    /// Two questions for one answer, then another turn, and a question that waits.
+    private let shown: [Message] = [
+        question("q1", 1, "a1"), question("q2", 2, "a1"), Message(id: "a1", position: 3, role: .agent, text: "Oui."),
+        question("q3", 4, "a3"), Message(id: "a3", position: 5, role: .agent, text: "Non."), question("q4", 6, nil),
+    ]
+
+    private static func question(_ id: String, _ position: Int, _ turn: String?) -> Message {
+        var message = Message(id: id, position: position, role: .user, text: "Question \(id)")
+        message.turn = turn
+        return message
+    }
+
+    private func rewind(to id: String, in shown: [Message]? = nil) throws -> Rewind? {
+        Rewind(to: try #require(self.shown.first { $0.id == id }), in: shown ?? self.shown)
+    }
+
+    @Test func anAnswerStays() throws {
+        let rewind = try #require(try rewind(to: "a1"))
+        #expect(rewind.first == "q3" && rewind.through == "q4" && rewind.gone == ["q3", "a3", "q4"] && rewind.text == "")
+        #expect(try self.rewind(to: "a3", in: shown.dropLast()) == nil)
+    }
+
+    @Test func aQuestionGoesToTheField() throws {
+        let rewind = try #require(try rewind(to: "q3"))
+        #expect(rewind.first == "q3" && rewind.gone == ["q3", "a3", "q4"] && rewind.text == "Question q3")
+        #expect(try self.rewind(to: "q4")?.gone == ["q4"])
+    }
+
+    /// The server erases an answer with all its questions: what the user wrote before the chosen one is not lost.
+    @Test func theQuestionsOfAnAnswerGoTogether() throws {
+        let rewind = try #require(try rewind(to: "q2"))
+        #expect(rewind.first == "q2" && rewind.gone.count == 6 && rewind.text == "Question q1\n\nQuestion q2")
+    }
+}
+
 @Suite struct TidyingTests {
     @Test func theAutomaticOnesApart() async throws {
         let store = try Store()
