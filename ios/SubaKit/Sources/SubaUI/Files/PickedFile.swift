@@ -6,8 +6,8 @@ import Synchronization
 import UniformTypeIdentifiers
 
 /// A file that another part of iOS lends us for an instant, in a folder of its own.
-struct PickedFile: Transferable, Sendable {
-    let url: URL
+public struct PickedFile: Transferable, Sendable {
+    public let url: URL
 
     private init(taking lent: URL) throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
@@ -16,17 +16,17 @@ struct PickedFile: Transferable, Sendable {
         try FileManager.default.copyItem(at: lent, to: url)  // APFS shares the bytes
     }
 
-    func discard() {
+    public func discard() {
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
 
-    static var transferRepresentation: some TransferRepresentation {
+    public static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(importedContentType: .movie) { try PickedFile(taking: $0.file) }
         FileRepresentation(importedContentType: .image) { try PickedFile(taking: $0.file) }
     }
 
     /// From the photo library, or from iCloud: `progress` is that of the download.
-    static func load(_ item: PhotosPickerItem, progress: @escaping @Sendable (Double) -> Void) async throws -> PickedFile {
+    public static func load(_ item: PhotosPickerItem, progress: @escaping @Sendable (Double) -> Void) async throws -> PickedFile {
         let observation = Mutex<NSKeyValueObservation?>(nil)
         defer { observation.withLock { $0?.invalidate() } }
         return try await withCheckedThrowingContinuation { continuation in
@@ -43,7 +43,7 @@ struct PickedFile: Transferable, Sendable {
         }
     }
 
-    @MainActor static func load(_ provider: NSItemProvider, _ type: UTType) async throws -> PickedFile {
+    @MainActor public static func load(_ provider: NSItemProvider, _ type: UTType) async throws -> PickedFile {
         try await withCheckedThrowingContinuation { continuation in
             _ = provider.loadFileRepresentation(for: type) { url, _, error in
                 continuation.resume(with: Result {
@@ -55,7 +55,7 @@ struct PickedFile: Transferable, Sendable {
     }
 
     /// A file of another app: iOS downloads it if it has to, and makes a zip of what is a folder, such as some documents.
-    @concurrent static func reading<Value: Sendable>(_ url: URL, _ use: @Sendable (URL) async throws -> Value) async throws -> Value {
+    @concurrent public static func reading<Value: Sendable>(_ url: URL, _ use: @Sendable (URL) async throws -> Value) async throws -> Value {
         let isOurs = url.startAccessingSecurityScopedResource()
         defer { if isOurs { url.stopAccessingSecurityScopedResource() } }
         var problem: NSError?, copy: Result<PickedFile, any Error> = .failure(FileProblem.gone)

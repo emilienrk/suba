@@ -1,6 +1,7 @@
 import Observation
 import PhotosUI
 import SubaCore
+import SubaUI
 import SwiftUI
 import UniformTypeIdentifiers
 import VisionKit
@@ -134,8 +135,7 @@ final class Attachments {
         items[index].state = .preparing(fraction)
     }
 
-    /// The same as `Preferences.originalPhotos`, in the settings.
-    private var sendsOriginals: Bool { UserDefaults.standard.bool(forKey: "originalPhotos") }
+    private var sendsOriginals: Bool { SharedFolder.sendsOriginals }
 
     /// Those of iCloud are downloaded first.
     func add(_ photos: [PhotosPickerItem]) {

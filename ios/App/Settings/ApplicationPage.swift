@@ -8,7 +8,7 @@ struct ApplicationPage: View {
     @AppStorage(Preferences.haptics) private var haptics = true
     @AppStorage(Preferences.dictationLanguage) private var language = ""
     @AppStorage(Preferences.speechRate) private var rate = 1.0
-    @AppStorage(Preferences.originalPhotos) private var originals = false
+    @AppStorage(SharedFolder.originalPhotos, store: SharedFolder.choices) private var originals = false
     @State private var languages: [Locale] = []
 
     private static let rates = [0.75, 1, 1.25, 1.5, 1.75, 2]
