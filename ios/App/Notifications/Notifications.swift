@@ -93,8 +93,3 @@ extension Notifications: @MainActor UNUserNotificationCenterDelegate {
         show(conversation != nil && conversation == AppModel.shared.router.shown ? [] : [.banner, .list, .sound])
     }
 }
-
-extension Router {
-    /// The conversation on the screen.
-    var shown: String? { tab == .discussions ? discussions.last?.id : nil }
-}

@@ -50,7 +50,7 @@ struct TabsView: View {
     /// The first thing to do on a new server. Not over a conversation: it says so itself, and has its field there.
     private var needsEngine: Bool {
         !client.backends.isEmpty && !client.backends.contains(where: \.isReady) && !client.isOffline
-            && (router.tab != .discussions || router.discussions.isEmpty) && router.settings != [.usage]
+            && router.shown == nil && router.settings != [.usage]
     }
 
     var body: some View {

@@ -7,7 +7,7 @@ import SwiftUI
 final class Router {
     enum Tab: String, Hashable { case discussions, tasks, files, settings }
 
-    /// A conversation, which may not exist yet.
+    /// A conversation, which may not exist yet. Or the list of the runs of a task: `id` is then the task's.
     struct Chat: Hashable {
         var id: String
         /// Who will answer, in a new one.
@@ -15,6 +15,9 @@ final class Router {
         /// A message to go to.
         var message: String?
         var isIncognito = false
+        var isTask = false
+
+        static func runs(of task: String) -> Self { Self(id: task, isTask: true) }
     }
 
     /// Words for the field of a conversation that is open, from one of its pages. Its screen puts them there, then forgets them.
@@ -25,7 +28,18 @@ final class Router {
 
     var proposed: Proposal?
     var tab = Tab.discussions
-    var discussions: [Chat] = []
+    /// What is open in « Discussions ». A new conversation shows, even when it starts from one that is open in « Tâches ».
+    var discussions: [Chat] = [] {
+        didSet {
+            guard let last = discussions.last, !oldValue.contains(last) else { return }
+            tab = .discussions
+            Self.close(last, in: &tasks)
+        }
+    }
+    /// What is open in « Tâches ».
+    var tasks: [Chat] = [] {
+        didSet { if let last = tasks.last, !oldValue.contains(last) { Self.close(last, in: &discussions) } }
+    }
     var settings: [SettingsPage] = []
 
     /// « Envoyer une photo », from out of the app: see `startsWithPhotos`.
@@ -34,10 +48,28 @@ final class Router {
     /// For the conversation that has just been opened with them: see `attachments(of:_:)`.
     @ObservationIgnored var coming: Attachments?
 
+    /// A conversation is open in one place: each field has a draft of its own, and the last to go would erase the other.
+    private static func close(_ chat: Chat, in path: inout [Chat]) {
+        if !chat.isTask, path.contains(where: { $0.id == chat.id }) { path.removeAll { $0.id == chat.id } }
+    }
+
+    /// The conversation on the screen.
+    var shown: String? {
+        let last = switch tab {
+        case .discussions: discussions.last
+        case .tasks: tasks.last
+        case .files, .settings: Chat?.none
+        }
+        return last?.isTask == false ? last?.id : nil
+    }
+
+    /// Going back leads where the user was: « Tâches », the runs of a task, or else « Discussions ».
     func open(conversation: String, at message: String? = nil) {
-        tab = .discussions
-        let chat = Chat(id: conversation, message: message)
-        if discussions.last?.id != conversation || message != nil { discussions = [chat] }
+        var path = tab == .tasks ? tasks : discussions
+        if path.last?.id != conversation || message != nil {
+            path = (tab == .tasks || tab == .discussions ? path.filter(\.isTask) : []) + [Chat(id: conversation, message: message)]
+        }
+        if tab == .tasks { tasks = path } else { (tab, discussions) = (.discussions, path) }
     }
 
     func newConversation(with agent: String, isIncognito: Bool = false) {
