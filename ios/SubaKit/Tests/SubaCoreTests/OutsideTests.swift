@@ -30,7 +30,7 @@ import Testing
         #expect(phone.action == .addReminder && phone.title == "Acheter du café" && phone.list == "")
         #expect(try Notice(category: "PHONE", notice(Self.phone).info) == notice(Self.phone))
         #expect(Notice(category: "QUESTION", question.info) == question)
-        #expect(Notice(category: "QUESTION", ["probe": true]) == nil)
+        #expect(Notice(category: "QUESTION", ["conversation": "velos"]) == nil)
         for button in [Notice.Button.reply, .read, .retry, .accept, .refuse, .open, .option(0), .option(7)] {
             #expect(Notice.Button(id: button.id) == button)
         }

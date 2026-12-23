@@ -171,10 +171,6 @@ final class VoiceRecorder {
             guard let recordings, let recording else { return }
             let microphone = Microphone()
             try await microphone.open()
-            if Task.isCancelled {
-                microphone.close()
-                throw CancellationError()
-            }
             (self.microphone, state) = (microphone, .recording)
             follow(microphone)
             self.writing = Task {

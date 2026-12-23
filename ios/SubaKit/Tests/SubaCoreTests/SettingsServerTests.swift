@@ -5,24 +5,13 @@ import Testing
 
 /// What the settings ask of the real server.
 @MainActor @Suite struct SettingsServerTests {
-    private static let repository = (0..<5).reduce(URL(filePath: #filePath)) { url, _ in url.deletingLastPathComponent() }
-
-    private func launch() async throws -> (LaunchedServer, API) {
-        let launched = try await LaunchedServer(repository: Self.repository.appending(path: "server"))
-        let link = try #require(PairingLink(launched.server.link()))
-        return (launched, API(try await API.pair(link, name: "Test"), shelf: .none))
-    }
-
-    private func until(_ what: Comment, _ condition: () -> Bool) async throws {
-        let end = ContinuousClock.now + .seconds(20)
-        while !condition() {
-            try #require(ContinuousClock.now < end, what)
-            try await Task.sleep(for: .milliseconds(30))
-        }
+    private func connect() async throws -> (LaunchedServer, API) {
+        let launched = try await launch()
+        return (launched, API(try await pair(launched.server), shelf: .none))
     }
 
     @Test func aLogin() async throws {
-        let (launched, api) = try await launch(), attempt = LoginAttempt("claude", api: api)
+        let (launched, api) = try await connect(), attempt = LoginAttempt("claude", api: api)
         try launched.server.set(mode: "logged-out")
         #expect(try await api.backends().first { $0.name == "claude" }?.problem == .login)
         #expect(await !attempt.resume())
@@ -54,7 +43,7 @@ import Testing
     }
 
     @Test func aFactOfTheMemory() async throws {
-        let (launched, api) = try await launch()
+        let (launched, api) = try await connect()
         _ = try await api.sendIncognito(OutgoingMessage(text: "SAY bonjour"), to: newID())
         let file = launched.server.folder.appending(path: "suba/workspace/MEMORY.md")
         let end = ContinuousClock.now + .seconds(20)

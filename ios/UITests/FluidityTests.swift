@@ -1,6 +1,6 @@
 import XCTest
 
-/// The measures of A1, on a false server and all the rest of the app. Those about time only mean something on an iPhone: a simulator draws with the Mac.
+/// The measures of the list, on a false server and all the rest of the app. Those about time only mean something on an iPhone: a simulator draws with the Mac.
 ///
 /// Gestures go by coordinates: asking for an element makes the table build every row for the accessibility tree, which
 /// takes seconds and would be what is measured.

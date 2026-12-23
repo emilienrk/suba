@@ -2,9 +2,55 @@
 
 One iPhone app for the agents that you already pay for: Claude Code, Codex, Antigravity and opencode, on your own server.
 
-- `server/`: the server, in Python. It keeps the conversations, runs the CLIs and talks to the app. MIT.
-- `ios/`: the app, in Swift.
+<p>
+  <img src="docs/images/conversations.jpg" width="24%" alt="The list of conversations, with one that waits for an answer">
+  <img src="docs/images/answer.jpg" width="24%" alt="An answer with a table">
+  <img src="docs/images/blocks.jpg" width="24%" alt="A chart, then two buttons to answer with, sent by an agent">
+  <img src="docs/images/tasks.jpg" width="24%" alt="The scheduled tasks, in the dark theme">
+</p>
+
+- `server/`: the server, in Python. It keeps the conversations, runs the CLIs and talks to the app.
+- `ios/`: the app, in Swift. It speaks French.
 - [`docs/api.md`](docs/api.md): the contract between the two.
+
+Both are under the MIT license.
+
+## The app
+
+- **Discussions**: every conversation, with search, pins, archives, and a lock that Face ID opens. A message written without
+  a network leaves when it comes back. An incognito conversation leaves nothing on the iPhone.
+- **A conversation**: the answer as it is written, and the work behind it. An agent can also show a checklist, a form, a
+  chart or a few buttons. If you let it use the iPhone, it reads your calendar and your reminders, and asks you before it adds
+  anything to them or gets your position.
+- **The voice**: dictate, on the iPhone itself, send a voice note, or have an answer read aloud.
+- **Tâches**: what the agents do at a given time, and how the last run went.
+- **Fichiers**: what you sent and what the agents made, photos, documents and web pages.
+- **Réglages**: the agents and what each one may do, the quotas of the subscriptions, the secrets, the memory, the paired
+  devices, and the updates of the server.
+- **Out of the app**: notifications that you answer in place, Live Activities, widgets, the Action button, and the share sheet.
+
+## Try it
+
+This needs no account and no server of your own: fake agents answer from Docker, and the app runs in the simulator. On a Mac
+with Xcode 27, from the root of the repository:
+
+```sh
+xcrun simctl boot "iPhone 17" && open -a DeviceHub   # the app that shows the simulators since Xcode 27
+xcodebuild -project ios/Suba.xcodeproj -scheme Suba -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath ios/DerivedData build
+xcrun simctl install booted ios/DerivedData/Build/Products/Release-iphonesimulator/Suba.app
+
+docker run --rm -it --init --network host -v "$PWD/server:/server:ro" -w /server -e UV_PROJECT_ENVIRONMENT=/tmp/venv \
+  ghcr.io/astral-sh/uv:python3.14-trixie-slim uv run --frozen python -m tests.trial
+```
+
+`--network host` lets the simulator reach the server: OrbStack does it as it is, Docker Desktop has a setting for it. The server
+prints a `suba://pair#…` link, which works once, for five minutes. Give it to the app from another terminal, and accept:
+
+```sh
+xcrun simctl openurl booted 'suba://pair#…'
+```
+
+Then write `SAY hello` to an agent: it answers `hello`. Everything is erased when the server stops.
 
 ## Install the server
 
@@ -82,10 +128,16 @@ uv run python -m tests.client 'suba://pair#…'  # a client in the terminal
 uv run python -m tests.real claude            # the rights and the erasing, with a real CLI: uses its quota
 ```
 
-### The app
+### Build the app
 
-It needs Xcode 27 and an iPhone with iOS 27. Copy `ios/Config/Local.example.xcconfig` to `Local.xcconfig` with your team and
-a bundle identifier of your own, open `ios/Suba.xcodeproj`, and run it.
+It needs Xcode 27, and an iPhone with iOS 27 or a simulator, which takes no signing. For an iPhone, say who signs the app:
+
+```sh
+cp ios/Config/Local.example.xcconfig ios/Config/Local.xcconfig   # then write your team and a bundle identifier of your own
+open ios/Suba.xcodeproj                                          # choose your iPhone, and run
+```
+
+Git ignores `Local.xcconfig`. The notifications need that same bundle identifier in `push.topic`, on the server.
 
 ```sh
 cd ios/SubaKit && swift test   # everything without a screen, on the Mac, some of it against the real server

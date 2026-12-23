@@ -8,12 +8,12 @@ extension Block.PhoneRequest {
 
     public var summary: String {
         switch action {
-        case .addReminder: String(localized: "Ajouter le rappel « \(title) » ?")
-        case .addEvent: String(localized: "Ajouter « \(title) » à ton calendrier ?")
-        case .listReminders: String(localized: "Lire tes rappels")
-        case .listEvents: String(localized: "Lire ton calendrier")
-        case .location: String(localized: "Donner ta position ?")
-        case .unknown: String(localized: "Un agent demande quelque chose à ton iPhone.")
+        case .addReminder: String(localized: "Ajouter le rappel « \(title) » ?", bundle: .module)
+        case .addEvent: String(localized: "Ajouter « \(title) » à ton calendrier ?", bundle: .module)
+        case .listReminders: String(localized: "Lire tes rappels", bundle: .module)
+        case .listEvents: String(localized: "Lire ton calendrier", bundle: .module)
+        case .location: String(localized: "Donner ta position ?", bundle: .module)
+        case .unknown: String(localized: "Un agent demande quelque chose à ton iPhone.", bundle: .module)
         }
     }
 

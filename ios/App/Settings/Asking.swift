@@ -43,6 +43,18 @@ struct RemoteRow<Value>: View {
     }
 }
 
+extension View {
+    /// « Annuler » and « Enregistrer », on a sheet that changes something on the server.
+    func saves(with errand: Errand, isReady: Bool, _ save: @escaping () -> Void, cancel: @escaping () -> Void) -> some View {
+        toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Annuler", action: cancel) }
+            ToolbarItem(placement: .confirmationAction) {
+                if errand.isRunning { ProgressView() } else { Button("Enregistrer", action: save).disabled(!isReady) }
+            }
+        }
+    }
+}
+
 /// What a touch asks of the server, one thing at a time. The screen changes when the server says so, and a refusal is an alert.
 @MainActor @Observable
 final class Errand {

@@ -7,7 +7,6 @@ enum SettingsPage: Hashable {
     case agent(String), newAgent
     case application, notifications, permissions, usage, secrets, memory, tidying, devices, server
     case secret(String)
-    case microphoneProbe, dictationProbe, notificationProbe
 
     /// `suba://settings/<name>`.
     init?(link: String) {
@@ -117,9 +116,6 @@ struct SettingsScreen: View {
         case .tidying: TidyingPage()
         case .devices: DevicesPage()
         case .server: ServerPage()
-        case .microphoneProbe: MicrophoneProbeScreen()
-        case .dictationProbe: DictationProbeScreen()
-        case .notificationProbe: NotificationProbeScreen()
         }
     }
 }
@@ -142,17 +138,4 @@ struct SettingsForm<Content: View>: View {
 extension View {
     /// The green of the mockup: the blue of the buttons is too close to white in the dark theme.
     func switches() -> some View { toggleStyle(SwitchToggleStyle(tint: Color(hex: "#1f8a4c") ?? Palette.accent)) }
-}
-
-/// A page that is still to come.
-struct EmptyPage: View {
-    let title: LocalizedStringKey
-    let symbol: String
-
-    var body: some View {
-        ContentUnavailableView(title, systemImage: symbol, description: Text("Bientôt."))
-            .background(Palette.background)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-    }
 }

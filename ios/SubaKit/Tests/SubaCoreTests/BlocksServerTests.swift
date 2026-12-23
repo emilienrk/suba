@@ -5,8 +5,6 @@ import Testing
 
 /// The blocks of the real server, and the answers that these views send.
 @Suite struct BlocksServerTests {
-    private static let repository = (0..<5).reduce(URL(filePath: #filePath)) { url, _ in url.deletingLastPathComponent() }
-
     /// A conversation where the fake agent shows what it is told to.
     private struct Talk {
         let api: API
@@ -57,8 +55,8 @@ import Testing
     }
 
     @Test func everyBlockAndItsAnswer() async throws {
-        let launched = try await LaunchedServer(repository: Self.repository.appending(path: "server"))
-        let talk = Talk(api: API(try await API.pair(#require(PairingLink(launched.server.link())), name: "Test"), shelf: .none))
+        let launched = try await launch()
+        let talk = Talk(api: API(try await pair(launched.server), shelf: .none))
 
         let (_, list) = try await talk.shows("show", ["type": "checklist", "title": "Avant", "items": ["a", "b", "c"]])
         var draft = ChecklistDraft(list)
@@ -108,8 +106,8 @@ import Testing
     }
 
     @Test func whatOnlyHasToBeLookedAt() async throws {
-        let launched = try await LaunchedServer(repository: Self.repository.appending(path: "server"))
-        let talk = Talk(api: API(try await API.pair(#require(PairingLink(launched.server.link())), name: "Test"), shelf: .none))
+        let launched = try await launch()
+        let talk = Talk(api: API(try await pair(launched.server), shelf: .none))
         let picture = launched.server.folder.appending(path: "a.png")
         try Data("png".utf8).write(to: picture)
         let (message, album) = try await talk.shows("show", ["type": "album", "files": [.string(picture.path())], "caption": "Vacances"])

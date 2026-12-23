@@ -52,12 +52,7 @@ struct ScheduleSheet: View {
             .navigationTitle("Horaire")
             .navigationSubtitle(task.name)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if errand.isRunning { ProgressView() } else { Button("Enregistrer", action: save).disabled(!form.isComplete) }
-                }
-            }
+            .saves(with: errand, isReady: form.isComplete, save) { dismiss() }
         }
         .alert(errand)
     }

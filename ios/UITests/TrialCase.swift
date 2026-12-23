@@ -64,6 +64,17 @@ class TrialCase: XCTestCase {
         Self.isAllowed = true
     }
 
+    var unique: String { String(Int.random(in: 100_000..<1_000_000)) }
+
+    /// Not at once: the stream brings what the server has just done.
+    func eventually(_ what: String, _ condition: () async throws -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+        for _ in 0..<60 {
+            if try await condition() { return }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        XCTFail(what, file: file, line: line)
+    }
+
     func text(_ text: String) -> XCUIElement { app.staticTexts[text].firstMatch }
 
     /// A line of the list, by some of its words.

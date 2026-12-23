@@ -15,11 +15,10 @@ import Testing
         let other: API
 
         @MainActor init() async throws {
-            let repository = (0..<5).reduce(URL(filePath: #filePath)) { url, _ in url.deletingLastPathComponent() }
-            launched = try await LaunchedServer(repository: repository.appending(path: "server"))
+            launched = try await launch()
             proxy = try await Proxy(to: launched.server.port)
-            credentials = try await API.pair(#require(PairingLink(launched.server.link(port: proxy.port))), name: "iPhone")
-            other = API(try await API.pair(#require(PairingLink(launched.server.link())), name: "Mac"), shelf: .none)
+            credentials = try await pair(launched.server, port: proxy.port, name: "iPhone")
+            other = API(try await pair(launched.server, name: "Mac"), shelf: .none)
         }
 
         /// The app, started again if it was before.

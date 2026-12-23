@@ -7,7 +7,6 @@ import Testing
 
 /// What is kept of the files on the iPhone.
 @MainActor @Suite(.serialized) struct FilesTests {
-    private static let repository = (0..<6).reduce(URL(filePath: #filePath)) { url, _ in url.deletingLastPathComponent() }
     private let folder = URL.temporaryDirectory.appending(path: "cache-\(UUID().uuidString)", directoryHint: .isDirectory)
     private let nowhere = API(Credentials(pairing: Pairing(url: URL(string: "http://127.0.0.1:9")!, headers: [:], device: "d"), key: DeviceKey()),
                               shelf: .none)
@@ -63,9 +62,9 @@ import Testing
     /// An agent sends a picture, which has no preview, and a page. The network breaks in the middle of a download.
     @Test func theFilesOfAnAgent() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
-        let launched = try await LaunchedServer(repository: Self.repository.appending(path: "server")), server = launched.server
+        let launched = try await launch(), server = launched.server
         let proxy = try await Proxy(to: server.port)
-        let link = try #require(PairingLink(server.link(port: proxy.port))), api = API(try await API.pair(link, name: "Test"), shelf: .none)
+        let api = API(try await pair(server, port: proxy.port), shelf: .none)
         let picture = server.folder.appending(path: "plan.png"), page = server.folder.appending(path: "bilan.html")
         try draw(3000, 2000, to: picture)
         try Data("<h1>Bilan</h1>".utf8).write(to: page)

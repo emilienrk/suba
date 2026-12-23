@@ -1,6 +1,202 @@
 {
   "sourceLanguage" : "fr",
   "strings" : {
+    "" : {
+
+    },
+    "« %@ » en aura une dès qu’elle aura quelque chose à dire." : {
+
+    },
+    "%@" : {
+
+    },
+    "%@ · %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@ en %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ en %2$@"
+          }
+        }
+      }
+    },
+    "%@ est connecté" : {
+
+    },
+    "%@ est déconnecté : cet agent ne peut pas répondre." : {
+
+    },
+    "%@ est trop ancien : mets-le à jour sur le serveur." : {
+
+    },
+    "%@ Le texte de ta question revient dans le champ." : {
+
+    },
+    "%@ n’est pas connecté" : {
+
+    },
+    "%@ n’est pas installé sur le serveur." : {
+
+    },
+    "%@ ne sait pas s’en passer." : {
+
+    },
+    "%@ prépare sa page de connexion…" : {
+
+    },
+    "%@ t’écoute" : {
+
+    },
+    "%@ travaille en ce moment. Arrête-le d’abord." : {
+
+    },
+    "%@, repart %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, repart %2$@"
+          }
+        }
+      }
+    },
+    "%lld %% utilisés" : {
+
+    },
+    "%lld caractères : l’agent ne lit que les %lld premiers." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld caractères : l’agent ne lit que les %2$lld premiers."
+          }
+        }
+      }
+    },
+    "%lld h" : {
+
+    },
+    "%lld jours" : {
+
+    },
+    "%lld messages sont effacés du serveur et de tous tes appareils, avec leurs fichiers. Rien ne permet de les retrouver." : {
+
+    },
+    "^[%lld action](inflect: true)" : {
+
+    },
+    "^[%lld message](inflect: true) à lire" : {
+
+    },
+    "× %@" : {
+
+    },
+    "0 8 * * 1-5" : {
+
+    },
+    "1 message est effacé du serveur et de tous tes appareils, avec ses fichiers. Rien ne permet de le retrouver." : {
+
+    },
+    "1. Connecte-toi" : {
+
+    },
+    "1. Le code à saisir" : {
+
+    },
+    "1. Sur le serveur, tape `suba pair`. Un QR code s’affiche, valable 5 minutes et une seule fois." : {
+
+    },
+    "2. Connecte-toi" : {
+
+    },
+    "2. Le code que la page te donne" : {
+
+    },
+    "2. Sur l’autre appareil, ouvre Suba et scanne-le." : {
+
+    },
+    "A échoué %@" : {
+
+    },
+    "À l’heure du serveur." : {
+
+    },
+    "À quoi il sert" : {
+
+    },
+    "À savoir" : {
+
+    },
+    "À vérifier" : {
+
+    },
+    "Abandonner" : {
+
+    },
+    "Abandonner les changements ?" : {
+
+    },
+    "Accès à ma mémoire" : {
+
+    },
+    "Accès refusé avant d’arriver au serveur, par exemple par Cloudflare. Vérifie `api.headers` dans sa configuration." : {
+
+    },
+    "Active « Réseau local » dans les réglages de Suba, puis reviens ici : l’app réessaiera seule." : {
+
+    },
+    "Adresse" : {
+
+    },
+    "Agent" : {
+
+    },
+    "Agents" : {
+
+    },
+    "Agents qui le reçoivent" : {
+
+    },
+    "Agir sans me demander" : {
+
+    },
+    "Ajouter" : {
+
+    },
+    "Ajouter par son nom" : {
+
+    },
+    "Ajouter un appareil" : {
+
+    },
+    "Ajouter un fait" : {
+
+    },
+    "Ajouter un secret" : {
+
+    },
+    "Aller au dernier message" : {
+
+    },
+    "Ampoule" : {
+
+    },
+    "Annuler" : {
+
+    },
+    "Annuler la lecture" : {
+
+    },
     "ANSWER" : {
       "comment" : "Words of a notification: the server only sends this key.",
       "extractionState" : "manual",
@@ -13,25 +209,482 @@
         }
       }
     },
-    "Aller au dernier message" : {
+    "Appareil photo" : {
 
     },
-    "Assistant · Claude Opus" : {
+    "Appareils" : {
 
     },
-    "Boutons d’une notification" : {
+    "Application" : {
 
     },
-    "Dictée en français" : {
+    "Appuie encore pour envoyer" : {
 
     },
-    "Discussion de 2 000 messages" : {
+    "Archivées" : {
+
+    },
+    "Archiver" : {
+
+    },
+    "Archiver après" : {
+
+    },
+    "Ardoise" : {
+
+    },
+    "Arrêté" : {
+
+    },
+    "Arrêtée %@" : {
+
+    },
+    "Arrêter" : {
+
+    },
+    "Arrêter l’agent" : {
+
+    },
+    "Aucun" : {
+
+    },
+    "Aucun agent" : {
+
+    },
+    "Aucun fichier" : {
+
+    },
+    "Aucun fichier ne s’appelle « %@ »." : {
+
+    },
+    "Aucun message ne contient « %@ »." : {
+
+    },
+    "Aucun moteur n’est connecté" : {
+
+    },
+    "Aucun moteur n’est installé sur le serveur." : {
+
+    },
+    "Aucun secret pour l’instant" : {
+
+    },
+    "Aucun secret sur le serveur" : {
+
+    },
+    "Aucun sur ton serveur" : {
+
+    },
+    "Aucune discussion ne contient « %@ »." : {
+
+    },
+    "Aucune limite annoncée" : {
+
+    },
+    "Aucune tâche" : {
+
+    },
+    "Automatiques" : {
+
+    },
+    "Autorisations" : {
+
+    },
+    "Autorisé" : {
+
+    },
+    "Autorise-la dans les réglages de ton iPhone pour la donner à un agent." : {
+
+    },
+    "Autorise-le dans les réglages de ton iPhone, ou scanne le code avec l’app Appareil photo : il ouvrira Suba." : {
+
+    },
+    "Autoriser les notifications" : {
+
+    },
+    "Autre (cron)" : {
+
+    },
+    "Avatar" : {
+
+    },
+    "Avec quel compte ?" : {
+
+    },
+    "Avion" : {
+
+    },
+    "Bleu" : {
+
+    },
+    "Bon" : {
+
+    },
+    "Bouclier" : {
+
+    },
+    "Ça n’a pas marché" : {
+
+    },
+    "Ça n’a pas marché. Un vocal déjà enregistré n’est pas perdu." : {
+
+    },
+    "Cadré, redressé et envoyé en PDF" : {
+
+    },
+    "Calendrier" : {
+
+    },
+    "Carte" : {
+
+    },
+    "Carte bancaire" : {
+
+    },
+    "Ce code a expiré, ou il a déjà servi. Relance `suba pair` sur le serveur." : {
+
+    },
+    "Ce fait a changé entre-temps. Referme cette feuille pour voir où il en est." : {
+
+    },
+    "Ce fait a encore changé depuis : modifie-le directement." : {
+
+    },
+    "Ce fichier n’est pas encore sur ton iPhone. Il s’ouvrira une fois le serveur joint." : {
+
+    },
+    "Ce fichier n’est pas parti" : {
+
+    },
+    "Ce moteur est déconnecté" : {
+
+    },
+    "Ce que dit %@ : %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Ce que dit %1$@ : %2$@"
+          }
+        }
+      }
+    },
+    "Ce que tes agents savent de toi. Ils la partagent, si tu leur en donnes le droit." : {
+
+    },
+    "Ce que tu avais écrit" : {
+
+    },
+    "Ce que tu envoies et ce que tes agents préparent se retrouvera ici." : {
+
+    },
+    "Ce qui n’est pas encore parti sera perdu." : {
+
+    },
+    "Ce secret existe déjà : sa valeur sera remplacée." : {
+
+    },
+    "Cerveau" : {
+
+    },
+    "Cet agent n’existe plus" : {
+
+    },
+    "Cet agent n’existe plus." : {
+
+    },
+    "Cet iPhone" : {
+
+    },
+    "Cet iPhone est déjà relié" : {
+
+    },
+    "Cet iPhone n’a pas la dictée dans ta langue : enregistre un vocal." : {
+
+    },
+    "Cet iPhone ne sait pas écrire cette langue : ce sera un vocal." : {
+
+    },
+    "Cette page s’est arrêtée" : {
+
+    },
+    "Changer d’agent" : {
+
+    },
+    "Changer l’avatar" : {
+
+    },
+    "Changer l’horaire" : {
+
+    },
+    "Chaque appareil a sa propre clé. Retirer un appareil lui coupe l’accès tout de suite. Cet iPhone se délie dans Réglages, Serveur." : {
+
+    },
+    "Chaque mois" : {
+
+    },
+    "Chaque semaine" : {
+
+    },
+    "Chargement…" : {
+
+    },
+    "Choisis des photos, puis écris dans une nouvelle discussion où elles sont déjà jointes." : {
+
+    },
+    "Choisis un code dans les réglages de ton iPhone pour pouvoir l’ouvrir." : {
+
+    },
+    "Choix" : {
+
+    },
+    "Citer" : {
+
+    },
+    "Clair" : {
+
+    },
+    "Claude ne dit son quota que pendant une réponse." : {
+
+    },
+    "Clé" : {
+
+    },
+    "Code" : {
+
+    },
+    "Cœur" : {
+
+    },
+    "Colle-le ici" : {
+
+    },
+    "Coller l’image" : {
+
+    },
+    "Comme l’agent" : {
+
+    },
+    "Commencer une autre discussion" : {
+
+    },
+    "Comment il parle, ce qu’il sait, ce qu’il ne fait jamais…" : {
+
+    },
+    "Connecté" : {
+
+    },
+    "Connecter" : {
+
+    },
+    "Connecter %@" : {
+
+    },
+    "Connexion" : {
+
+    },
+    "Connexion à %@…" : {
+
+    },
+    "Connexion au serveur" : {
+
+    },
+    "Connexion…" : {
+
+    },
+    "Consignes" : {
+
+    },
+    "Continuer avec %@" : {
+
+    },
+    "Continuer dans une nouvelle discussion" : {
+
+    },
+    "Copié" : {
+
+    },
+    "Copier" : {
+
+    },
+    "Coupé par un redémarrage du serveur" : {
+
+    },
+    "Coupée %@ par un redémarrage du serveur" : {
+
+    },
+    "Courbe" : {
+
+    },
+    "Course à pied" : {
+
+    },
+    "Courses" : {
+
+    },
+    "Couverts" : {
+
+    },
+    "Crayon" : {
+
+    },
+    "Créer" : {
+
+    },
+    "D’autres messages sont arrivés entre-temps : rien n’a été supprimé. Lis-les, puis recommence." : {
+
+    },
+    "Dans une nouvelle discussion" : {
+
+    },
+    "Date" : {
+
+    },
+    "Déconnecté" : {
+
+    },
+    "Délie-le d’abord dans Réglages, Serveur, pour le relier à un autre serveur." : {
+
+    },
+    "Délier" : {
+
+    },
+    "Délier cet iPhone" : {
+
+    },
+    "Délier cet iPhone ?" : {
+
+    },
+    "Demander une modification" : {
+
+    },
+    "Déplié" : {
+
+    },
+    "Des lettres sans accent, des chiffres et « _ »." : {
+
+    },
+    "Désarchiver" : {
+
+    },
+    "Désépingler" : {
+
+    },
+    "Dicter" : {
+
+    },
+    "Dicter à un agent" : {
+
+    },
+    "Discussion" : {
+
+    },
+    "Discussion verrouillée" : {
+
+    },
+    "Discussions" : {
+
+    },
+    "Discussions, fichiers, mémoire et consignes, dans une archive. Les secrets n’y sont pas." : {
+
+    },
+    "Document scanné %@" : {
+
+    },
+    "Documents" : {
+
+    },
+    "Dossier" : {
+
+    },
+    "Droits" : {
+
+    },
+    "Éclair" : {
+
+    },
+    "Écoute, et envoie dans une nouvelle discussion au second appui." : {
+
+    },
+    "Écouter" : {
+
+    },
+    "Effacée quand tu quittes" : {
+
+    },
+    "Effacer quand même" : {
+
+    },
+    "Effort" : {
+
+    },
+    "Elle travaille déjà." : {
+
+    },
+    "Elles viendront avec la connexion." : {
+
+    },
+    "En attente" : {
+
+    },
+    "En attente de ta connexion…" : {
+
+    },
+    "En partie" : {
+
+    },
+    "En pause" : {
+
+    },
+    "Encore libre" : {
+
+    },
+    "Enregistrer" : {
+
+    },
+    "Enveloppe" : {
+
+    },
+    "Envoi…" : {
+
+    },
+    "Envoie ce que tu as dit, ou annule." : {
+
+    },
+    "Envoyée %@" : {
+
+    },
+    "Envoyée %@, sans sonner" : {
 
     },
     "Envoyer" : {
 
     },
-    "Essais" : {
+    "Envoyer ce message ?" : {
+
+    },
+    "Envoyer ce qui est dicté" : {
+
+    },
+    "Envoyer ce vocal ?" : {
+
+    },
+    "Envoyer une photo" : {
+
+    },
+    "Épinglée" : {
+
+    },
+    "Épingler" : {
+
+    },
+    "Étincelle" : {
+
+    },
+    "Étoile" : {
+
+    },
+    "Études" : {
 
     },
     "FAILURE" : {
@@ -46,7 +699,40 @@
         }
       }
     },
-    "Fluidité" : {
+    "Fermer" : {
+
+    },
+    "Feuille" : {
+
+    },
+    "Fichier" : {
+
+    },
+    "Fichiers" : {
+
+    },
+    "Film" : {
+
+    },
+    "Flamme" : {
+
+    },
+    "Garder" : {
+
+    },
+    "GITHUB_TOKEN" : {
+
+    },
+    "Globe" : {
+
+    },
+    "Gris" : {
+
+    },
+    "Haltère" : {
+
+    },
+    "Heure" : {
 
     },
     "HIDDEN_ANSWER" : {
@@ -97,13 +783,488 @@
         }
       }
     },
+    "hier" : {
+
+    },
+    "Histogramme" : {
+
+    },
+    "Horaire" : {
+
+    },
+    "Hors connexion" : {
+
+    },
+    "Il dure %@ et n’est pas parti." : {
+
+    },
+    "Il dure %@ et n’est pas parti. Il est pour %@, dans une nouvelle discussion." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Il dure %1$@ et n’est pas parti. Il est pour %2$@, dans une nouvelle discussion."
+          }
+        }
+      }
+    },
+    "Il en faut au moins un." : {
+
+    },
+    "Il est copié quand tu ouvres la page." : {
+
+    },
+    "Il garderait cet iPhone parmi ses appareils : tu pourras l’y retirer plus tard, depuis un autre appareil." : {
+
+    },
+    "Il n’est plus dans `config.yaml`." : {
+
+    },
+    "Il n’y a plus de place sur ton iPhone" : {
+
+    },
+    "Il perd l’accès tout de suite, et ses données s’effacent à sa prochaine connexion. Pour revenir, il faudra le relier à nouveau." : {
+
+    },
+    "Ils se déclarent sur le serveur, dans `config.yaml`." : {
+
+    },
+    "Images" : {
+
+    },
+    "Incognito" : {
+
+    },
+    "Indigo" : {
+
+    },
+    "iOS dit : %@" : {
+
+    },
+    "iOS interdit le réseau local à Suba" : {
+
+    },
+    "iOS n’accepte une adresse en `http` que sur un réseau local. Mets une adresse en `https` dans `api.url`, sur le serveur." : {
+
+    },
+    "iOS ne montre pas les notifications de Suba" : {
+
+    },
+    "iPhone" : {
+
+    },
+    "Jamais" : {
+
+    },
+    "Je n’écoute plus" : {
+
+    },
+    "Je n’écoute plus. Rien n’est encore parti." : {
+
+    },
+    "Jeter ce qui est dicté" : {
+
+    },
+    "Joindre une photo, une vidéo ou un fichier" : {
+
+    },
+    "Jour du mois" : {
+
+    },
+    "Journal" : {
+
+    },
+    "L’agent a déjà reçu ce message." : {
+
+    },
+    "L’agent a mis trop de temps" : {
+
+    },
+    "L’agent n’a pas pu répondre" : {
+
+    },
+    "L’agent n’attend plus cette réponse." : {
+
+    },
+    "L’agent peut se servir de leur valeur. Pour en ajouter : Réglages, Secrets." : {
+
+    },
+    "L’agent travaille encore. Garde la discussion quand il a fini." : {
+
+    },
+    "L’ancienne valeur ne peut pas être relue, ni ici ni ailleurs dans l’app." : {
+
+    },
+    "L’appareil photo n’est pas disponible" : {
+
+    },
+    "L’iPhone crée sa clé et la garde. Le serveur ne reconnaît plus que lui." : {
+
+    },
+    "L’iPhone n’a pas pu garder sa clé. Déverrouille-le, puis réessaie." : {
+
+    },
+    "La dictée se télécharge, une seule fois" : {
+
+    },
+    "La mémoire est pleine. Raccourcis un fait, ou supprimes-en un." : {
+
+    },
+    "La mise à jour a échoué" : {
+
+    },
+    "La valeur va droit sur le serveur. Elle n’est ni gardée sur cet iPhone, ni affichée ensuite." : {
+
+    },
+    "Lancée %@" : {
+
+    },
+    "Lancer le diagnostic" : {
+
+    },
+    "Lancer maintenant" : {
+
+    },
+    "Langue de la dictée" : {
+
+    },
+    "Langue ou prénom" : {
+
+    },
+    "Le code ne se crée que sur le serveur : personne ne peut ajouter un appareil depuis un iPhone volé." : {
+
+    },
+    "Le détail se lit avec une connexion." : {
+
+    },
+    "le dossier « %@ » existe sur le serveur" : {
+
+    },
+    "Le dossier est celui du serveur où il travaille, par exemple `~/projects/site`." : {
+
+    },
+    "Le même que `suba doctor`, dans ses mots." : {
+
+    },
+    "Le micro est déjà pris." : {
+
+    },
+    "Le micro n’a pas démarré." : {
+
+    },
+    "Le premier répond quand tu n’en choisis pas." : {
+
+    },
+    "Le quota de ce moteur est épuisé" : {
+
+    },
+    "Le reste" : {
+
+    },
+    "Le serveur a refusé ces réglages." : {
+
+    },
+    "Le serveur a refusé ces réglages. Vérifie que %@." : {
+
+    },
+    "Le serveur a refusé cet iPhone. Relance `suba pair`, puis scanne le nouveau code." : {
+
+    },
+    "Le serveur est injoignable" : {
+
+    },
+    "Le serveur est injoignable. Cet appareil a toujours accès : réessaie quand tu auras une connexion." : {
+
+    },
+    "Le serveur est injoignable. Réessaie quand la connexion sera revenue." : {
+
+    },
+    "Le serveur est injoignable. Réessaie quand tu auras une connexion." : {
+
+    },
+    "Le serveur n’a pas répondu, ou il a abandonné cette demande." : {
+
+    },
+    "Le serveur n’a pas voulu de ta réponse. Ouvre la discussion pour réessayer." : {
+
+    },
+    "Le serveur n’attend plus ce code. Recommence." : {
+
+    },
+    "Le serveur ne comprend pas cet horaire, ou il est déjà passé." : {
+
+    },
+    "Le serveur ne connaît plus cet iPhone. Ses données ont été effacées d’ici." : {
+
+    },
+    "Le serveur ne répond pas" : {
+
+    },
+    "Le serveur prépare l’archive. Garde l’app ouverte." : {
+
+    },
+    "Le serveur refuse ce nom ou cette valeur. Une valeur tient sur une seule ligne." : {
+
+    },
+    "Le serveur vérifie la connexion…" : {
+
+    },
+    "Le son est déjà pris, par un appel ou par le micro." : {
+
+    },
+    "Les choix se lisent avec une connexion." : {
+
+    },
+    "Les messages plus anciens ne sont pas sur cet iPhone, et le serveur est injoignable." : {
+
+    },
+    "Les mois plus courts sont sautés. À l’heure du serveur." : {
+
+    },
+    "Les moteurs d’abord, puis Suba, qui attend que tes agents aient fini avant de redémarrer." : {
+
+    },
+    "les serveurs MCP choisis sont dans `config.yaml`" : {
+
+    },
+    "Les voix ne sont pas disponibles pour l’instant." : {
+
+    },
+    "Leurs messages et leurs fichiers sont effacés du serveur et de tous tes appareils." : {
+
+    },
+    "Lieu : %@" : {
+
+    },
+    "Liste à cocher" : {
+
+    },
+    "Livre" : {
+
+    },
+    "Lune" : {
+
+    },
+    "Ma position" : {
+
+    },
+    "Maison" : {
+
+    },
+    "Mallette" : {
+
+    },
+    "Manette" : {
+
+    },
+    "Marteau" : {
+
+    },
+    "Masqué, le contenu ne quitte pas ton serveur : la notification dit seulement qu’il y a du nouveau. C’est toujours le cas d’une discussion verrouillée." : {
+
+    },
+    "Masquer le contenu" : {
+
+    },
+    "Même pour ce qui ne se défait pas" : {
+
+    },
+    "Mémoire" : {
+
+    },
     "Message" : {
 
     },
-    "Message reçu dans 4 secondes" : {
+    "Message du moteur" : {
 
     },
-    "Micro depuis le bouton Action" : {
+    "Mettre à jour" : {
+
+    },
+    "Mettre à jour le serveur ?" : {
+
+    },
+    "Mettre cette réponse dans la discussion" : {
+
+    },
+    "Mettre en pause" : {
+
+    },
+    "Micro" : {
+
+    },
+    "Minute, heure, jour, mois et jour de la semaine, à l’heure du serveur." : {
+
+    },
+    "Mises à jour des moteurs" : {
+
+    },
+    "Modèle" : {
+
+    },
+    "Modifications récentes" : {
+
+    },
+    "Mon iPhone" : {
+
+    },
+    "Moteur" : {
+
+    },
+    "Moteur, modèle et effort" : {
+
+    },
+    "Musique" : {
+
+    },
+    "Ne plus sonner" : {
+
+    },
+    "Ne répond plus depuis la mise à jour" : {
+
+    },
+    "Nom" : {
+
+    },
+    "Notifications" : {
+
+    },
+    "Nouveau fait" : {
+
+    },
+    "Nouveau secret" : {
+
+    },
+    "Nouvel agent" : {
+
+    },
+    "Nouvelle discussion" : {
+
+    },
+    "Nouvelle discussion incognito" : {
+
+    },
+    "Nouvelle valeur" : {
+
+    },
+    "Nuage" : {
+
+    },
+    "Ocre" : {
+
+    },
+    "OK" : {
+
+    },
+    "Olive" : {
+
+    },
+    "Orange" : {
+
+    },
+    "Ouvre la discussion pour répondre à cette demande." : {
+
+    },
+    "Ouvre sa discussion" : {
+
+    },
+    "Ouvre une nouvelle discussion avec un agent." : {
+
+    },
+    "Ouvrir" : {
+
+    },
+    "Ouvrir avec Face ID" : {
+
+    },
+    "Ouvrir la page" : {
+
+    },
+    "Ouvrir les réglages" : {
+
+    },
+    "Ouvrir les réglages d’iOS" : {
+
+    },
+    "Ouvrir une discussion verrouillée" : {
+
+    },
+    "Pages" : {
+
+    },
+    "Par défaut" : {
+
+    },
+    "Parle français, réponses courtes" : {
+
+    },
+    "Parler à qui ?" : {
+
+    },
+    "Partager" : {
+
+    },
+    "Pas arrêté : le serveur est injoignable. L’agent travaille peut-être encore." : {
+
+    },
+    "Pas avec %@." : {
+
+    },
+    "Pas d’historique, pas de mémoire. L’agent peut lire et chercher sur le web, mais il ne modifie rien." : {
+
+    },
+    "Pas de connexion" : {
+
+    },
+    "Pas de mot de passe à retenir" : {
+
+    },
+    "Pas encore de discussion" : {
+
+    },
+    "Pas encore de relevé" : {
+
+    },
+    "Pas encore demandé" : {
+
+    },
+    "Pas encore envoyé" : {
+
+    },
+    "Pas enregistré" : {
+
+    },
+    "Pas envoyé : ce message est trop long." : {
+
+    },
+    "Pas envoyé : cet agent n’existe plus." : {
+
+    },
+    "Pas envoyé : le serveur a refusé ce message." : {
+
+    },
+    "Pas envoyé : le serveur n’a plus de place." : {
+
+    },
+    "Pas installés" : {
+
+    },
+    "Pas relancé : le serveur est injoignable." : {
+
+    },
+    "Pas repris. Ouvre la discussion pour voir où elle en est." : {
+
+    },
+    "Pas retiré" : {
+
+    },
+    "Patte" : {
+
+    },
+    "Personne" : {
+
+    },
+    "Personne ne t’écoute" : {
 
     },
     "PHONE" : {
@@ -118,6 +1279,63 @@
         }
       }
     },
+    "Photo" : {
+
+    },
+    "Photo ou vidéo" : {
+
+    },
+    "Photos" : {
+
+    },
+    "Photos et vidéos en original" : {
+
+    },
+    "Pinceau" : {
+
+    },
+    "Place prise sur le serveur" : {
+
+    },
+    "Plus tard" : {
+
+    },
+    "Plusieurs fois par jour" : {
+
+    },
+    "Poser une question à part, sans déranger cette discussion" : {
+
+    },
+    "Position" : {
+
+    },
+    "Pouls" : {
+
+    },
+    "Pour en créer une, demande-la dans une discussion : « tous les lundis à 9 h, liste mes rendez-vous »." : {
+
+    },
+    "Préparation, %@" : {
+
+    },
+    "Problème" : {
+
+    },
+    "Processeur" : {
+
+    },
+    "Prochaine fois %@" : {
+
+    },
+    "Quand" : {
+
+    },
+    "Quelques minutes. Tu peux quitter cette page." : {
+
+    },
+    "Question" : {
+
+    },
     "QUESTION" : {
       "comment" : "Words of a notification: the server only sends this key.",
       "extractionState" : "manual",
@@ -130,22 +1348,475 @@
         }
       }
     },
-    "Réponse au fil de l’eau (Claude)" : {
+    "Quotas" : {
 
     },
-    "Réponse par gros blocs (Codex)" : {
+    "Rangement" : {
 
     },
-    "Réponse très longue" : {
+    "Ranger les résumés automatiques à part" : {
 
     },
-    "Sondes" : {
+    "Rangés dans le `.env` du serveur. Les agents voient le nom, jamais la valeur, et chacun n’a que les siens." : {
 
     },
-    "Suba" : {
+    "Rappels" : {
 
     },
-    "Toutes les mises en forme" : {
+    "Rappels, calendrier, position" : {
+
+    },
+    "Recharger" : {
+
+    },
+    "Recherche…" : {
+
+    },
+    "Rechercher" : {
+
+    },
+    "Rechercher dans la discussion" : {
+
+    },
+    "Rechercher partout" : {
+
+    },
+    "Rechercher un fichier" : {
+
+    },
+    "Recommencer" : {
+
+    },
+    "Reconnecter" : {
+
+    },
+    "Reconnecter %@" : {
+
+    },
+    "Réessaie dehors, ou dans un instant." : {
+
+    },
+    "Réessayer" : {
+
+    },
+    "Refusé" : {
+
+    },
+    "Réglages" : {
+
+    },
+    "Relancer" : {
+
+    },
+    "relevé %@" : {
+
+    },
+    "Relevé en cours" : {
+
+    },
+    "Relié le %@" : {
+
+    },
+    "Relier cet iPhone à ton serveur" : {
+
+    },
+    "Remplacée" : {
+
+    },
+    "Remplacer la valeur" : {
+
+    },
+    "Renommer" : {
+
+    },
+    "reparti %@" : {
+
+    },
+    "Replié" : {
+
+    },
+    "Répond en ce moment" : {
+
+    },
+    "Répond mal depuis la mise à jour" : {
+
+    },
+    "Répondre à la question" : {
+
+    },
+    "Reprend à %@" : {
+
+    },
+    "Reprendre" : {
+
+    },
+    "Reprendre le travail" : {
+
+    },
+    "Retiré : %@" : {
+
+    },
+    "Retirer" : {
+
+    },
+    "Retirer « %@ » ?" : {
+
+    },
+    "Retirer %@" : {
+
+    },
+    "Retirer le verrou" : {
+
+    },
+    "Retirer le verrou d’une discussion" : {
+
+    },
+    "Revenir à ce message" : {
+
+    },
+    "Revenir à ce message ?" : {
+
+    },
+    "Rien de ce type pour l’instant." : {
+
+    },
+    "Rien ici pour l’instant." : {
+
+    },
+    "Rien ici pour l’instant. Écris à un agent pour commencer." : {
+
+    },
+    "Rien n’a été ajouté : le serveur est injoignable." : {
+
+    },
+    "Rien n’est gardé" : {
+
+    },
+    "Rien pour l’instant" : {
+
+    },
+    "Rose" : {
+
+    },
+    "Rouge" : {
+
+    },
+    "Sa discussion reste." : {
+
+    },
+    "Sa valeur est effacée du serveur. Ce qui s’en sert ne marchera plus." : {
+
+    },
+    "Sans choix, l’agent par défaut." : {
+
+    },
+    "Scanner le QR code" : {
+
+    },
+    "Scanner un document" : {
+
+    },
+    "script" : {
+
+    },
+    "Secrets" : {
+
+    },
+    "Sélectionner" : {
+
+    },
+    "Sélectionner le texte" : {
+
+    },
+    "Serveur" : {
+
+    },
+    "Serveurs MCP" : {
+
+    },
+    "Ses consignes sont effacées. Ses discussions et ses tâches passent à %@." : {
+
+    },
+    "Ses messages et ses fichiers sont effacés du serveur et de tous tes appareils." : {
+
+    },
+    "Si cette adresse est locale, l’iPhone et le serveur doivent être sur le même réseau." : {
+
+    },
+    "Sinon, elles sont allégées avant l’envoi : 2 048 pixels pour une photo, 1080p pour une vidéo." : {
+
+    },
+    "Soleil" : {
+
+    },
+    "Sombre" : {
+
+    },
+    "Son message attend « %@ » pour partir." : {
+
+    },
+    "Sonner" : {
+
+    },
+    "Sons" : {
+
+    },
+    "Stéthoscope" : {
+
+    },
+    "Suba %@" : {
+
+    },
+    "Suba demande chaque autorisation la première fois qu’elle sert, jamais avant." : {
+
+    },
+    "Suba doit être lancé sur le serveur." : {
+
+    },
+    "Suba n’a pas accès à ta position" : {
+
+    },
+    "Suba n’a pas accès au micro." : {
+
+    },
+    "Suba n’a pas le droit d’utiliser le micro." : {
+
+    },
+    "Suivi sur l’écran verrouillé" : {
+
+    },
+    "Supprimer" : {
+
+    },
+    "Supprimer « %@ » ?" : {
+
+    },
+    "Supprimer %@ ?" : {
+
+    },
+    "Supprimer %lld" : {
+
+    },
+    "Supprimer ce fait" : {
+
+    },
+    "Supprimer ce fait ?" : {
+
+    },
+    "Supprimer ce secret" : {
+
+    },
+    "Supprimer ces %lld discussions ?" : {
+
+    },
+    "Supprimer cet agent" : {
+
+    },
+    "Supprimer le message" : {
+
+    },
+    "Sur le point de partir" : {
+
+    },
+    "Sur le serveur, tu tapes `suba pair`. Un QR code s’affiche." : {
+
+    },
+    "Ta position est introuvable" : {
+
+    },
+    "Ta réponse n’est pas encore partie. Elle partira toute seule." : {
+
+    },
+    "Tâches" : {
+
+    },
+    "Tâches réussies" : {
+
+    },
+    "Terminal" : {
+
+    },
+    "Terminal et fichiers" : {
+
+    },
+    "Terminé" : {
+
+    },
+    "Terminée %@, rien à dire" : {
+
+    },
+    "Tes agents l’oublient dès le prochain message." : {
+
+    },
+    "Tes discussions restent sur le serveur. Elles sont effacées de cet iPhone." : {
+
+    },
+    "Tes fichiers sont sur ton serveur. Ils s’afficheront dès qu’il sera joint." : {
+
+    },
+    "Tes moteurs et Suba. Chaque nouvelle version est essayée avec un vrai message." : {
+
+    },
+    "Thème" : {
+
+    },
+    "Titre" : {
+
+    },
+    "toi" : {
+
+    },
+    "Toi" : {
+
+    },
+    "Ton message est resté dans le champ. Libère de la place, puis envoie-le à nouveau." : {
+
+    },
+    "Ton refus n’est pas parti : le serveur est injoignable." : {
+
+    },
+    "Ton serveur est trop ancien pour choisir une voix." : {
+
+    },
+    "Ton serveur ne sait pas lire à voix haute." : {
+
+    },
+    "Ton vocal part…" : {
+
+    },
+    "Touche le micro pour dicter, maintiens-le pour un vocal." : {
+
+    },
+    "Tous" : {
+
+    },
+    "Tous ceux du serveur" : {
+
+    },
+    "Tous les jours" : {
+
+    },
+    "Tout" : {
+
+    },
+    "Tout exporter" : {
+
+    },
+    "Toutes les" : {
+
+    },
+    "Travaille en ce moment" : {
+
+    },
+    "Trop ancien pour se mettre à jour seul" : {
+
+    },
+    "Trop ancien pour Suba" : {
+
+    },
+    "Tu le scannes ici. Il contient l’adresse du serveur et un code valable 5 minutes." : {
+
+    },
+    "Tu peux aussi ouvrir le lien sur un autre appareil. Ton mot de passe ne passe pas par Suba." : {
+
+    },
+    "Tu peux répondre directement depuis la notification." : {
+
+    },
+    "Turquoise" : {
+
+    },
+    "Un agent a échoué" : {
+
+    },
+    "Un agent me pose une question" : {
+
+    },
+    "Un bloc par abonnement, avec ses propres limites. Rien n’est additionné." : {
+
+    },
+    "Un fait" : {
+
+    },
+    "Un instant…" : {
+
+    },
+    "Un message n’est pas parti" : {
+
+    },
+    "Un problème" : {
+
+    },
+    "Un vocal, sans texte" : {
+
+    },
+    "Un VPN, sur l’iPhone ou sur le Mac, peut les séparer : coupe-le, sauf si cette adresse passe par lui." : {
+
+    },
+    "Une discussion sans message depuis ce délai quitte la liste, sauf si elle est épinglée. La recherche la trouve toujours, et elle revient dès que tu y écris.\n\nLes résumés automatiques sont les discussions nées d’une tâche ou d’un webhook." : {
+
+    },
+    "Une phrase courte. Tes agents la liront au prochain message." : {
+
+    },
+    "Une réponse est prête" : {
+
+    },
+    "Une seule fois" : {
+
+    },
+    "Une seule fois, à la première ouverture." : {
+
+    },
+    "Une vibration légère marque la fin d’une réponse. La taille du texte suit celle de ton iPhone." : {
+
+    },
+    "Valeur" : {
+
+    },
+    "Valider" : {
+
+    },
+    "Vérification de la connexion…" : {
+
+    },
+    "Verrouillée" : {
+
+    },
+    "Verrouiller" : {
+
+    },
+    "Version" : {
+
+    },
+    "Vert" : {
+
+    },
+    "Vibrations" : {
+
+    },
+    "Vidéos" : {
+
+    },
+    "Violet" : {
+
+    },
+    "Vitesse de lecture" : {
+
+    },
+    "Vocaux" : {
+
+    },
+    "Voir dans la discussion" : {
+
+    },
+    "Voiture" : {
+
+    },
+    "Voix" : {
+
+    },
+    "Web" : {
 
     }
   },
