@@ -9,8 +9,6 @@ struct DiscussionsScreen: View {
     @State private var rows: [ConversationRow]?
     @State private var query = ""
     @State private var isChoosing = false
-    /// Of the conversation that begins.
-    @State private var isIncognito = false
     @State private var renamed: Conversation?
     @State private var deleted: [Conversation] = []
     /// Null: nothing is being selected.
@@ -34,13 +32,7 @@ struct DiscussionsScreen: View {
             .toolbar {
                 if selected == nil {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { start(isIncognito: true) } label: {
-                            Label { Text("Nouvelle discussion incognito") } icon: { Ghost().drawn(24, width: 1.8) }
-                        }
-                        .disabled(client.agents.isEmpty)
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Nouvelle discussion", systemImage: "square.and.pencil") { start(isIncognito: false) }.disabled(client.agents.isEmpty)
+                        Button("Nouvelle discussion", systemImage: "square.and.pencil") { start() }.disabled(client.agents.isEmpty)
                     }
                 } else {
                     ToolbarItemGroup(placement: .bottomBar) { selectionBar }
@@ -52,7 +44,7 @@ struct DiscussionsScreen: View {
             .deleting($deleted) { selected = nil }
             .navigationDestination(for: Router.Chat.self) { ChatScreen(destination: $0).id([$0.id, $0.isIncognito ? "incognito" : ""]) }
         }
-        .sheet(isPresented: $isChoosing) { AgentSheet { router.newConversation(with: $0, isIncognito: isIncognito) } }
+        .sheet(isPresented: $isChoosing) { AgentSheet { router.newConversation(with: $0) } }
         .asksForLostVoice()
     }
 
@@ -140,12 +132,11 @@ struct DiscussionsScreen: View {
             .padding(.vertical, 30)
     }
 
-    private func start(isIncognito: Bool) {
-        self.isIncognito = isIncognito
+    private func start() {
         if client.agents.count > 1 {
             isChoosing = true
         } else if let agent = client.agents.first {
-            router.newConversation(with: agent.id, isIncognito: isIncognito)
+            router.newConversation(with: agent.id)
         }
     }
 }

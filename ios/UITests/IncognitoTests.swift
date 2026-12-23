@@ -12,14 +12,29 @@ final class IncognitoTests: TrialCase {
         try server.set(mode: "ok")
         try launchPaired()
         // Of the pairing: the list has no agent before the first connection.
-        XCTAssert(app.buttons["Nouvelle discussion incognito"].waitForExistence(timeout: 10))
+        XCTAssert(app.buttons["Nouvelle discussion"].waitForExistence(timeout: 10))
+    }
+
+    private var toggle: XCUIElement { app.descendants(matching: .any)["incognito"].firstMatch }
+
+    private func turn(private isPrivate: Bool) {
+        wait(for: [expectation(for: NSPredicate(format: "exists == true AND isEnabled == true"), evaluatedWith: toggle)], timeout: 20)
+        toggle.tap()
+        let welcome = app.staticTexts["Rien n’est gardé"]
+        XCTAssert(isPrivate ? welcome.waitForExistence(timeout: 5) : welcome.waitForNonExistence(timeout: 5))
     }
 
     private func startIncognito() {
-        app.buttons["Nouvelle discussion incognito"].tap()
-        let choice = app.buttons.containing(.staticText, identifier: "Assistant").element(boundBy: 0)
-        if app.staticTexts["Parler à qui ?"].waitForExistence(timeout: 2) { choice.tap() }
-        XCTAssert(app.staticTexts["Rien n’est gardé"].waitForExistence(timeout: 5))
+        startConversation()
+        turn(private: true)
+    }
+
+    private func keep() {
+        app.buttons["details"].tap()
+        let keep = app.buttons["keep"]
+        for _ in 0..<4 where !(keep.waitForExistence(timeout: 2) && keep.isHittable) { app.swipeUp() }
+        keep.tap()
+        XCTAssert(keep.waitForNonExistence(timeout: 10))
     }
 
     private func leaveChat() {
@@ -46,7 +61,7 @@ final class IncognitoTests: TrialCase {
         let microphone = app.descendants(matching: .any)["microphone"].firstMatch
         XCTAssert(microphone.waitForExistence(timeout: 5))
         microphone.press(forDuration: 3)
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Autoriser"]
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Autoriser"].firstMatch
         if allow.waitForExistence(timeout: 2) {
             allow.tap()
             microphone.press(forDuration: 3)
@@ -69,8 +84,8 @@ final class IncognitoTests: TrialCase {
     func testNothingStays() throws {
         startIncognito()
         try shoot("incognito-empty")
-        XCTAssertFalse(app.buttons["keep"].isEnabled)
         try talk()
+        XCTAssertFalse(toggle.exists, "too late to change")
         try shoot("incognito")
         field.tap()
         field.typeText("brouillon \(word)")
@@ -78,6 +93,35 @@ final class IncognitoTests: TrialCase {
         app.activate()
         XCTAssert(app.buttons["voice-play"].firstMatch.waitForExistence(timeout: 10), "it is still there after another app")
         XCTAssertEqual(field.value as? String, "brouillon \(word)")
+        leaveChat()
+        XCTAssertFalse(discussion(word).exists)
+        app.terminate()
+    }
+
+    /// What was written, and seen by iOS, before the conversation became private.
+    func testMadePrivate() throws {
+        startConversation()
+        try shoot("new")
+        field.tap()
+        field.typeText("premiers mots \(word)")
+        turn(private: true)
+        app.typeText(", et la suite")  // the keyboard is still there
+        turn(private: false)
+        attachPhoto()
+        turn(private: true)  // once the photo is prepared
+        turn(private: false)
+        lookElsewhere()
+        app.activate()
+        turn(private: true)
+        try shoot("made-private")
+        XCTAssertEqual(field.value as? String, "premiers mots \(word), et la suite")
+        app.buttons["send"].tap()
+        allowNotifications()
+        XCTAssert(app.buttons["listen"].waitForExistence(timeout: 20), "the answer")
+        XCTAssertFalse(toggle.exists, "too late to change")
+        lookElsewhere()
+        app.activate()
+        XCTAssert(app.buttons["listen"].waitForExistence(timeout: 10))
         leaveChat()
         XCTAssertFalse(discussion(word).exists)
         app.terminate()
@@ -97,7 +141,7 @@ final class IncognitoTests: TrialCase {
         waitFor("réponse \(word)")
         app.terminate()
         relaunch()
-        XCTAssert(app.buttons["Nouvelle discussion incognito"].waitForExistence(timeout: 10))
+        XCTAssert(app.buttons["Nouvelle discussion"].waitForExistence(timeout: 10))
         XCTAssertFalse(discussion(word).exists)
     }
 
@@ -107,8 +151,12 @@ final class IncognitoTests: TrialCase {
         waitFor("gardée \(word)")
         field.tap()
         field.typeText("la suite")
-        app.buttons["keep"].tap()
-        XCTAssert(app.buttons["keep"].waitForNonExistence(timeout: 10))
+        app.buttons["details"].tap()
+        XCTAssert(app.buttons["details-agent"].waitForExistence(timeout: 5))
+        app.swipeUp()
+        try shoot("incognito-details")
+        app.navigationBars["Détails"].buttons.firstMatch.tap()
+        keep()
         waitFor("gardée \(word)")
         XCTAssertEqual(field.value as? String, "la suite")
         // A title with a menu is a button.
@@ -132,8 +180,7 @@ final class IncognitoTests: TrialCase {
         if allow.waitForExistence(timeout: 5) { allow.tap() }
         let place = app.buttons["Retirer Ma position"]
         XCTAssert(place.waitForExistence(timeout: 20), "the position")
-        app.buttons["keep"].tap()
-        XCTAssert(app.buttons["keep"].waitForNonExistence(timeout: 10))
+        keep()
         XCTAssert(place.waitForExistence(timeout: 5), "it is still there")
         write("SAY ici \(word)")
         waitFor("ici \(word)")

@@ -17,7 +17,6 @@ struct ComposerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let row = model.working { ActivityLine(row: row, model: model) }
-            if model.isIncognito { IncognitoBar(model: model) }
             if let start = model.commandStart { CommandList(model: model, start: start) }
             EngineMenu(model: model)
             VoiceNotice(voice: model.voice)
@@ -29,7 +28,8 @@ struct ComposerView: View {
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self, of: \.size.height, action: onResize)
         .frame(maxHeight: .infinity, alignment: .bottom)
-        .onChange(of: model.isAsking) {
+        .onChange(of: isFocused) { model.isWriting = isFocused }
+        .onChange(of: model.isAsking, initial: true) {
             guard model.isAsking else { return }
             (isFocused, model.isAsking) = (true, false)
         }

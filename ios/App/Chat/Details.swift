@@ -14,7 +14,7 @@ struct DetailsButton: View {
             UIApplication.shared.closeKeyboard()
             model.isDetailed = true
         } label: {
-            Group { if model.isIncognito { IncognitoAvatar() } else { AvatarView(model.agent?.avatar, size: 36) } }
+            Group { if model.isIncognito, !model.isNew { IncognitoAvatar() } else { AvatarView(model.agent?.avatar, size: 36) } }
                 .frame(width: 44, height: 44)
                 .overlay { if let share { ContextRing(share: share).animation(reduceMotion ? nil : .smooth, value: share) } }
                 .contentShape(.circle)

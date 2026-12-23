@@ -108,7 +108,7 @@ public actor Sync {
             let applied = try await store.apply(change: event.data, revision: revision)
             if !applied.settled.isEmpty { await live.settle(applied.settled) }
             for conversation in applied.unfilled { Task { try? await self.fill(conversation) } }
-            if applied.hasDeleted { store.emptyJournal() }
+            if applied.hasDeleted { try? store.emptyJournal() }
             if !applied.files.isEmpty { await onErase(applied.files) }
         case "live":
             if let event = try? Wire.decode(Live.Event.self, from: event.data) { await live.apply(event) }

@@ -21,8 +21,8 @@ struct ChatScreen: View {
     }
 
     var body: some View {
-        let model = lazy.get { ChatModel(
-            id: destination.id, agent: destination.agent, client: client,
+        let model = lazy.get { router.turned.flatMap { $0.id == destination.id ? $0 : nil } ?? ChatModel(
+            id: destination.id, first: .init(agent: destination.agent ?? client.agents.first?.id ?? ""), client: client,
             attachments: destination.isIncognito
                 ? Attachments(conversation: destination.id, client: client, isIncognito: true) : router.attachments(of: destination.id, client),
             isIncognito: destination.isIncognito) }
@@ -51,11 +51,12 @@ struct ChatView: View {
             .navigationSubtitle(subtitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if model.isNew { ToolbarItem(placement: .topBarTrailing) { IncognitoToggle(model: model, turn: turn) }.sharedBackgroundVisibility(.hidden) }
                 ToolbarItem(placement: .topBarTrailing) { DetailsButton(model: model) }.sharedBackgroundVisibility(.hidden)
             }
             .modifier(OwnMenu(model: model))
             .toolbarVisibility(.hidden, for: .tabBar)
-            .onAppear { isShown = true }
+            .onAppear { (isShown, router.turned) = (true, nil) }
             .onDisappear { isShown = false; model.draft.save() }
             .onChange(of: isShown && phase == .active, initial: true) { model.setVisible($1) }
             .task(id: reveal) { if let reveal { await model.reveal(reveal) } }
@@ -107,7 +108,18 @@ struct ChatView: View {
             }
     }
 
+    private func turn() {
+        guard let turned = model.turned() else { return }
+        router.turned = turned
+        var atOnce = Transaction()
+        atOnce.disablesAnimations = true
+        withTransaction(atOnce) {
+            router.discussions = [Router.Chat(id: turned.id, agent: turned.choice.agent, isIncognito: turned.isIncognito)]
+        }
+    }
+
     private var subtitle: String {
+        if model.isIncognito { return String(localized: "Effacée quand tu quittes") }
         guard let agent = model.agent else { return "" }
         return "\(agent.name) · \(Backend.name(model.backend))"
     }

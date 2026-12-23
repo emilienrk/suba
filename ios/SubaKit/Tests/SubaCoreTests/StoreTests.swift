@@ -348,6 +348,24 @@ extension Store {
         #expect(try ids(.archived) == ["old"])
     }
 
+    /// Not even in the journal, where the words that were corrected are too.
+    @Test func nothingStaysOfADraft() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = try Store(folder: folder)
+        func isOnDisk(_ word: String) throws -> Bool {
+            try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).contains {
+                try Data(contentsOf: $0).range(of: Data(word.utf8)) != nil
+            }
+        }
+        try store.keep(draft: "pamplemousse", of: "c")
+        try store.keep(draft: "mirabelle", of: "c")
+        #expect(try isOnDisk("pamplemousse") && isOnDisk("mirabelle"))
+        try store.forget(draft: "c")
+        #expect(try !isOnDisk("pamplemousse") && !isOnDisk("mirabelle"))
+        #expect(try store.draft("c").isEmpty)
+    }
+
     /// A message that was refused, or that waits, must not make it again.
     @Test func nothingBringsBackADeletedConversation() async throws {
         let store = try Store()

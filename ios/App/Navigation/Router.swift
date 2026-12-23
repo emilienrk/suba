@@ -34,15 +34,18 @@ final class Router {
     /// For the conversation that has just been opened with them: see `attachments(of:_:)`.
     @ObservationIgnored var coming: Attachments?
 
+    /// The conversation that is about to show, with what was being written in the one that it replaces: see `ChatModel.turned`.
+    @ObservationIgnored var turned: ChatModel?
+
     func open(conversation: String, at message: String? = nil) {
         tab = .discussions
         let chat = Chat(id: conversation, message: message)
         if discussions.last?.id != conversation || message != nil { discussions = [chat] }
     }
 
-    func newConversation(with agent: String, isIncognito: Bool = false) {
+    func newConversation(with agent: String) {
         tab = .discussions
-        discussions = [Chat(id: newID(), agent: agent, isIncognito: isIncognito)]
+        discussions = [Chat(id: newID(), agent: agent)]
     }
 
     func open(_ page: SettingsPage) {
