@@ -50,7 +50,7 @@ public struct Conversation: Codable, Identifiable, Equatable, Sendable {
     }
 
     /// Who answers, and with what. Goes with the first message.
-    public struct Choice: Equatable, Sendable {
+    public struct Choice: Codable, Equatable, Sendable {
         public var agent: String
         public var backend: String?
         public var model: String?

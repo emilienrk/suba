@@ -43,6 +43,8 @@ struct AttachButton: View {
         .glassEffect(.regular.interactive(), in: .circle)
         .accessibilityLabel("Joindre une photo, une vidéo ou un fichier")
         .accessibilityIdentifier("attach")
+        // It would come back over the field as they close.
+        .onChange(of: opened != nil || isChoosingPhotos || isChoosingFiles) { if $1 { UIApplication.shared.closeKeyboard() } }
         // Only whether there is one: iOS asks the user before it gives it.
         .task { hasPicture = UIPasteboard.general.hasImages }
         .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in hasPicture = UIPasteboard.general.hasImages }

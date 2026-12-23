@@ -235,7 +235,7 @@ struct MessageRowView: View {
                 if file.kind == .voice, row.message.role == .user {
                     VoiceNoteRow(file: file, row: row, model: model)
                 } else {
-                    FileRow(file: file, row: row)
+                    FileRow(file: file, row: row, model: model)
                 }
             }
         case .block(let id):

@@ -6,6 +6,8 @@ public struct VoiceNote: Equatable, Sendable {
     public let conversation: String
     public let url: URL
     public var file: NewFile
+    /// See `Recordings.Recording`.
+    public var first: Conversation.Choice?
 
     /// Once it has left, or when the user does not want it.
     public func discard() {
@@ -24,11 +26,21 @@ public struct Recordings: Sendable {
         public let id: String
         public let conversation: String
         public let startedAt: Date
+        /// Who it is for, when its conversation did not exist yet.
+        public var first: Conversation.Choice?
+    }
+
+    /// What was said so far.
+    public struct Progress: Equatable, Sendable {
+        public var seconds = 0.0
+        /// Ten for each second, between 0 and 1.
+        public var heights: [Double] = []
     }
 
     /// Shorter than this, nobody had the time to speak.
     public static let shortest = 0.5
     static let mime = "audio/aac"
+    private static let noteName = "note.aac", firstName = "first.json"
 
     private let folder: URL
 
@@ -41,9 +53,10 @@ public struct Recordings: Sendable {
         self.folder = folder
     }
 
-    public func begin(in conversation: String) throws -> Recording {
-        let recording = Recording(id: newID(), conversation: conversation, startedAt: .now)
+    public func begin(in conversation: String, first: Conversation.Choice? = nil) throws -> Recording {
+        let recording = Recording(id: newID(), conversation: conversation, startedAt: .now, first: first)
         try FileManager.default.createDirectory(at: place(of: recording), withIntermediateDirectories: false)
+        if let first { try JSONEncoder().encode(first).write(to: place(of: recording).appending(path: Self.firstName)) }
         return recording
     }
 
@@ -68,14 +81,33 @@ public struct Recordings: Sendable {
             let names = place.lastPathComponent.split(separator: ".")
             guard names.count == 2 else { return nil }
             let date = try? place.resourceValues(forKeys: [.creationDateKey]).creationDate
-            return Recording(id: String(names[1]), conversation: String(names[0]), startedAt: date ?? .now)
+            let first = try? JSONDecoder().decode(Conversation.Choice.self, from: Data(contentsOf: place.appending(path: Self.firstName)))
+            return Recording(id: String(names[1]), conversation: String(names[0]), startedAt: date ?? .now, first: first)
         }
         .sorted { $0.startedAt < $1.startedAt }
     }
 
+    /// The user sent it: `note` was asked for. Otherwise it was cut in the middle, and only the user can say that it leaves.
+    public func isOver(_ recording: Recording) -> Bool {
+        FileManager.default.fileExists(atPath: place(of: recording).appending(path: Self.noteName).path(percentEncoded: false))
+    }
+
+    /// Null when nothing was said: it is then forgotten. A part that cannot be read is kept, and counts for nothing.
+    @concurrent public func progress(of recording: Recording) async -> Progress? {
+        var progress = Progress(), isReadable = true
+        for part in (try? parts(of: recording)) ?? [] where (try? part.resourceValues(forKeys: [.fileSizeKey]).fileSize) != 0 {
+            guard let sound = try? Sound(part) else { isReadable = false; continue }
+            progress.seconds += sound.seconds
+            progress.heights += sound.heights
+        }
+        guard isReadable, progress.seconds < Self.shortest else { return progress }
+        discard(recording)
+        return nil
+    }
+
     /// Null when nothing was said: it is then forgotten. Otherwise it stays here until `discard`, even if this throws.
     @concurrent public func note(of recording: Recording) async throws -> VoiceNote? {
-        let url = place(of: recording).appending(path: "note.aac"), files = FileManager.default
+        let url = place(of: recording).appending(path: Self.noteName), files = FileManager.default
         if !files.fileExists(atPath: url.path(percentEncoded: false)) { try join(parts(of: recording), into: url) }
         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         // Nothing but a file that is really empty is erased without a look inside.
@@ -86,7 +118,7 @@ public struct Recordings: Sendable {
         let name = "Vocal \(recording.startedAt.formatted(Self.day)).aac"
         return VoiceNote(conversation: recording.conversation, url: url, file: NewFile(
             id: recording.id, name: name, size: size, kind: .voice, mime: Self.mime,
-            info: File.Info(seconds: (sound.seconds * 10).rounded() / 10, waveform: Waveform.compact(sound.heights))))
+            info: File.Info(seconds: (sound.seconds * 10).rounded() / 10, waveform: Waveform.compact(sound.heights))), first: recording.first)
     }
 
     public func discard(_ recording: Recording) {

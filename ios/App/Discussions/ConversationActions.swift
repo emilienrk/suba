@@ -81,6 +81,7 @@ private struct Deleting: ViewModifier {
                     errand.run {
                         try await client.delete(conversations.map(\.id))
                         Voice.shared.player.forget()
+                        for conversation in conversations { Voice.shared.recorder.discard(leftIn: conversation.id) }
                         done()
                     }
                 }

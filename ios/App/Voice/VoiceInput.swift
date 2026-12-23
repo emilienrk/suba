@@ -33,11 +33,18 @@ final class VoiceInput {
     @ObservationIgnored private let send: (VoiceNote) throws -> Void
     @ObservationIgnored private let voice = Voice.shared
     @ObservationIgnored private var sending: Task<Void, Never>?
+    @ObservationIgnored private var restoring: Task<Void, Never>?
+    @ObservationIgnored private let first: () -> Conversation.Choice?
 
-    /// `send` copies the note where it waits to leave. The original is then erased, or kept if it throws: see `VoiceRecorder.waiting`.
-    init(conversation: String, isIncognito: Bool = false, send: @escaping (VoiceNote) throws -> Void) {
+    /// `first` is who answers, while the conversation does not exist. `send` copies the note where it waits to leave. The original
+    /// is then erased, or kept if it throws: see `VoiceRecorder.leaving`.
+    init(
+        conversation: String, isIncognito: Bool = false, first: @escaping () -> Conversation.Choice? = { nil },
+        send: @escaping (VoiceNote) throws -> Void
+    ) {
         self.conversation = conversation
         self.isIncognito = isIncognito
+        self.first = first
         self.send = send
     }
 
@@ -85,14 +92,27 @@ final class VoiceInput {
         }
     }
 
-    /// The conversation leaves the screen. What was dictated stays in the field, and what was recorded leaves: only the user
-    /// erases a voice note.
+    /// The conversation shows: a voice note that was left here in the middle is in its bar again, in pause.
+    func open() {
+        guard !isIncognito else { return }
+        restoring = Task {
+            // The conversation that was on the screen before may still have the microphone.
+            for await isFree in Observations({ [self] in gesture.phase == .idle && voice.recorder.state == .idle }) where isFree {
+                if await voice.recorder.restore(in: conversation) { gesture.startLocked() }
+                return
+            }
+        }
+    }
+
+    /// The conversation leaves the screen. What was dictated stays in the field, and what was being recorded waits on this iPhone:
+    /// half a sentence does not go alone to an agent that can act.
     func close() async {
-        if isDictating { _ = await voice.dictation.stop() }
+        restoring?.cancel()
         if gesture.isRecording {
-            if isIncognito { voice.recorder.cancel() } else { sending = Task { await finish() } }
+            if isIncognito { voice.recorder.cancel() } else { voice.recorder.leave() }
         }
         gesture.end()
+        if isDictating { _ = await voice.dictation.stop() }
         await sending?.value
     }
 
@@ -102,9 +122,9 @@ final class VoiceInput {
         let isHeld = gesture.phase == .holding
         let isStarted = await attempt {
             do {
-                try await voice.recorder.start(in: conversation, incognito: isIncognito)
+                try await voice.recorder.start(in: conversation, first: first(), incognito: isIncognito)
             } catch VoiceError.justAllowed where !isHeld {
-                try await voice.recorder.start(in: conversation, incognito: isIncognito)
+                try await voice.recorder.start(in: conversation, first: first(), incognito: isIncognito)
             }
         }
         guard isStarted else { return gesture.end() }

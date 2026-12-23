@@ -108,6 +108,7 @@ public final class Client {
             await sync.start()
             await outbox.open()
         }
+        showWaiting((try? store.uploads()) ?? [])
         // On its own: it asks the server a question for each file.
         Task { [uploads] in await uploads.open() }
     }
@@ -190,6 +191,7 @@ public final class Client {
             try uploads.keep(attachments)
         }
         try store.send(message, to: conversation, at: date)
+        showWaiting(attachments.map(\.id))
         sendWaiting()
         onSend?(conversation)
     }
@@ -237,6 +239,11 @@ public final class Client {
         let known = conversations.filter { (try? store.conversation($0))?.rev != 0 }
         if !known.isEmpty { try await api.deleteConversations(known) }
         try store.forget(conversations)
+    }
+
+    /// Without a network, nothing else says that a file has not left.
+    private func showWaiting(_ files: [String]) {
+        for file in files where self.files.transfer(file).state == .idle { self.files.transfer(file).state = .waiting }
     }
 
     private func sendWaiting() {

@@ -73,33 +73,84 @@ final class VoiceTests: OutsideCase {
         microphone.tap()
         count(2)
 
-        // Left in the middle: nothing that was said is lost.
-        lock()
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        try need(app.buttons["discussion"].firstMatch, "the conversation").tap()
-        count(3)
         notes.element(boundBy: 0).tap()
         XCTAssert(app.buttons["voice-speed"].waitForExistence(timeout: 5), "it is not played")
         try shoot("voice-notes")
     }
 
-    /// In a conversation that did not exist yet: the note makes it, at the next launch.
-    func testKilledWhileRecording() throws {
+    private var back: XCUIElement { app.navigationBars.buttons.element(boundBy: 0) }
+    private var newest: XCUIElement { app.buttons.matching(identifier: "discussion").firstMatch }
+
+    /// It is in the bar again, in pause, and nothing left meanwhile.
+    private func isWaiting(_ notes: Int) throws {
+        try need(time, "the note that was left")
+        XCTAssertEqual(app.buttons["voice-pause"].label, "Continuer le vocal")
+        XCTAssertNotEqual(time.label, "0:00")
+        count(notes)
+    }
+
+    /// Half a sentence does not leave alone: the user goes on, sends or erases.
+    func testLeftInTheMiddle() throws {
         try launchPaired()
         startConversation()
         try allowMicrophone()
         write("SAY la première")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        let newest = app.buttons.matching(identifier: "discussion").firstMatch
-        wait(for: [expectation(for: NSPredicate(format: "label CONTAINS 'la première'"), evaluatedWith: newest)], timeout: 10)
+        waitFor("la première")
+
+        lock()
+        back.tap()
+        try need(newest, "the conversation").tap()
+        try isWaiting(0)
+        try shoot("voice-left")
+        app.buttons["voice-pause"].tap()
+        let goesOn = expectation(for: NSPredicate(format: "label == 'Mettre le vocal en pause'"), evaluatedWith: app.buttons["voice-pause"])
+        wait(for: [goesOn], timeout: 10)
+
+        // The app dies.
+        reopen()
+        try need(newest, "the conversation").tap()
+        try isWaiting(0)
+        microphone.tap()
+        count(1)
+        XCTAssertFalse(time.exists)
+
+        lock()
+        reopen()
+        try need(newest, "the conversation").tap()
+        try isWaiting(1)
+        app.buttons["voice-cancel"].tap()
+        XCTAssert(time.waitForNonExistence(timeout: 3))
+        back.tap()
+        try need(newest, "the conversation").tap()
+        XCTAssert(microphone.waitForExistence(timeout: 5))
+        XCTAssertFalse(time.waitForExistence(timeout: 2), "what was erased came back")
+    }
+
+    /// Nothing shows a conversation that does not exist yet: the app asks.
+    func testLeftInANewConversation() throws {
+        try launchPaired()
+        startConversation()
+        try allowMicrophone()
+        let question = app.alerts["Envoyer ce vocal ?"]
+        lock()
+        back.tap()
+        try need(question, "the question").buttons["Supprimer"].tap()
+        XCTAssert(question.waitForNonExistence(timeout: 5))
+
         startConversation()
         lock()
         reopen()
-        let isThere = expectation(for: NSPredicate(format: "label CONTAINS 'Vocal' AND NOT label CONTAINS 'la première'"), evaluatedWith: newest)
-        wait(for: [isThere], timeout: 10)
+        try need(question, "the question")
+        try shoot("voice-lost")
+        question.buttons["Plus tard"].tap()
+        reopen()
+        try need(question, "the question, again").buttons["Envoyer"].tap()
+        wait(for: [expectation(for: NSPredicate(format: "label CONTAINS 'Vocal'"), evaluatedWith: newest)], timeout: 10)
         newest.tap()
         count(1)
         try need(app.buttons["listen"], "an answer")
+        reopen()
+        XCTAssertFalse(question.waitForExistence(timeout: 2), "it was sent")
     }
 
     func testListenToAnAnswer() throws {

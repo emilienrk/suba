@@ -5,6 +5,7 @@ import SwiftUI
 struct ChatScreen: View {
     let destination: Router.Chat
     @Environment(Client.self) private var client
+    @Environment(Router.self) private var router
     @State private var lazy = LazyModel()
 
     /// Made once, at the first drawing: `@State` would build another one each time that the parent is drawn.
@@ -20,7 +21,8 @@ struct ChatScreen: View {
     }
 
     var body: some View {
-        let model = lazy.get { ChatModel(id: destination.id, agent: destination.agent, client: client) }
+        let model = lazy.get { ChatModel(
+            id: destination.id, agent: destination.agent, client: client, attachments: router.attachments(of: destination.id, client)) }
         // Followed while it is open: another device may lock it in the middle of a reading.
         LockGate(isLocked: model.conversation?.locked == true) {
             ChatView(model: model, reveal: destination.message)
@@ -33,6 +35,7 @@ struct ChatView: View {
     @Bindable var model: ChatModel
     var reveal: String?
     @Environment(\.scenePhase) private var phase
+    @Environment(Router.self) private var router
     @State private var isShown = false
 
     var body: some View {
@@ -52,6 +55,19 @@ struct ChatView: View {
             .task(id: reveal) { if let reveal { await model.reveal(reveal) } }
             .task(id: model.client.isConnected) { if model.client.isConnected { await model.client.loadBackends() } }
             .alert(model.errand)
+            .opensFiles(with: model.opener, onReply: { model.propose($1) }, onChange: { model.attachments.add($0) })
+            .onChange(of: router.proposed, initial: true) {
+                guard let proposed = router.proposed, proposed.conversation == model.id else { return }
+                model.propose(proposed.text)
+                router.proposed = nil
+            }
+            .alert("Ce fichier n’est pas parti", isPresented: Binding { model.stuck != nil } set: { if !$0 { model.stuck = nil } }, presenting: model.stuck) { file in
+                Button("Réessayer") { model.client.retryUploads() }
+                Button("Supprimer le message", role: .destructive) { model.takeBack(file) }
+                Button("Annuler", role: .cancel) {}
+            } message: { file in
+                Text("Son message attend « \(file.name) » pour partir.")
+            }
             // Here and not in the row, which may leave the screen while the page of the CLI is open.
             .sheet(item: $model.reconnecting) { row in
                 LoginSheet(backend: row.message.backend ?? model.backend) {
