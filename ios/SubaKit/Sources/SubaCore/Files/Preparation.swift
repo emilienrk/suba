@@ -80,11 +80,11 @@ public enum Preparation {
             guard hasPlace(image) else { return nil }
             let url = place.content(name)
             if copyWithoutPlace(image, type, to: url) { return Ready(url: url, type: type) }
-            // iOS cannot take the place out of this format: the picture is written again.
+            // iOS cannot take the place out of this one, such as a PNG: it is written again, at the same size.
         }
-        guard let small = small(image, side: photoSide) else { return nil }
-        let isClear = hasClearPixels(small), kept = isClear ? UTType.png : .jpeg
-        let url = place.content((name as NSString).deletingPathExtension + (isClear ? ".png" : ".jpg"))
+        guard let small = small(image, side: isExact ? 20_000 : photoSide) else { return nil }
+        let isPNG = isExact && type == .png || hasClearPixels(small), kept = isPNG ? UTType.png : .jpeg
+        let url = place.content((name as NSString).deletingPathExtension + (isPNG ? ".png" : ".jpg"))
         guard write(small, to: url, as: kept, quality: 0.85) else { throw FileProblem.noRoom }
         return Ready(url: url, type: kept)
     }
@@ -121,8 +121,11 @@ public enum Preparation {
     /// The same bytes of picture, without decoding them.
     private static func copyWithoutPlace(_ image: CGImageSource, _ type: UTType, to url: URL) -> Bool {
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else { return false }
-        let isCopied = CGImageDestinationCopyImageSource(
-            destination, image, [kCGImageMetadataShouldExcludeGPS: true] as CFDictionary, nil)
+        // Without the merge, only a JPEG loses its place, and its orientation too.
+        let isCopied = CGImageDestinationCopyImageSource(destination, image, [
+            kCGImageMetadataShouldExcludeGPS: true, kCGImageDestinationMergeMetadata: true,
+            kCGImageDestinationMetadata: CGImageMetadataCreateMutable(),
+        ] as CFDictionary, nil)
         guard isCopied, let copy = CGImageSourceCreateWithURL(url as CFURL, nil), !hasPlace(copy) else {
             try? FileManager.default.removeItem(at: url)
             return false
