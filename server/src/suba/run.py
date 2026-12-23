@@ -2,7 +2,6 @@
 
 import asyncio
 import contextlib
-import json
 import logging
 import os
 import signal
@@ -15,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from .process import signal_group, stop_group, wait_exit
 from .usage import Context
+from .wire import loads
 
 if TYPE_CHECKING:
     from .backends.base import Backend
@@ -248,7 +248,7 @@ async def _read_events(run: Run, backend: Backend, process: asyncio.subprocess.P
 
 def _handle_line(run: Run, backend: Backend, line: str) -> None:
     try:
-        event = json.loads(line)
+        event = loads(line)
     except ValueError:
         event = None
     if isinstance(event, dict):

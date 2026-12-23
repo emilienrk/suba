@@ -8,6 +8,8 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
+from .wire import dumps, loads
+
 logger = logging.getLogger(__name__)
 
 Handler = Callable[[dict[str, Any]], Awaitable[dict[str, Any]]]
@@ -32,7 +34,7 @@ async def serve(path: Path, handler: Handler) -> asyncio.Server:
         try:
             answer = await _answer_unless_gone(reader, handler)
             if answer is not None:
-                writer.write(json.dumps(answer, ensure_ascii=False).encode() + b"\n")
+                writer.write(dumps(answer).encode() + b"\n")
                 await writer.drain()
         except (ConnectionError, ValueError) as error:
             logger.info("local request dropped: %r", error)
@@ -47,7 +49,7 @@ async def serve(path: Path, handler: Handler) -> asyncio.Server:
 
 async def _answer_unless_gone(reader: asyncio.StreamReader, handler: Handler) -> dict[str, Any] | None:
     """The handler's answer, or None when the client left first: its question is then withdrawn."""
-    message = json.loads(await reader.readline())
+    message = loads(await reader.readline())
     work = asyncio.ensure_future(handler(message))
     gone = asyncio.ensure_future(reader.read())
     try:

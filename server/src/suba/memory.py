@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .agents import MEMORY_LIMITS
 from .files import write_atomic
+from .wire import whole
 
 
 @dataclass
@@ -33,7 +34,7 @@ def proposals(answer: str) -> list[object]:
             position = start + 1
             continue
         if all(isinstance(item, dict) for item in array):
-            found.append(array)
+            found.append(whole(array))
     changes = [array for array in found if array]
     if not found or len(changes) > 1:
         raise ValueError(f"{len(changes)} arrays of changes in the answer: {answer[:200]!r}")

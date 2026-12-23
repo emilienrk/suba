@@ -1,7 +1,8 @@
 """What the fake CLIs share: the mode set by the test, the log of calls, and real use of the generated files.
 
 The last line of the prompt drives the fake: `SAY x` answers x, `TOOL name {json}` calls the suba MCP server,
-`WRITE file text` writes a file, `HOLD name` works until the test releases that name. Anything else is echoed."""
+`WRITE file text` writes a file, `HOLD name` works until the test releases that name, `HALF` answers with half an emoji.
+Anything else is echoed."""
 
 import json
 import os
@@ -86,6 +87,8 @@ def answer(prompt: str, server: dict) -> str:
         Path(name).parent.mkdir(parents=True, exist_ok=True)
         Path(name).write_text(text)
         return f"WROTE {name}"
+    if verb == "HALF":
+        return "half \ud83d emoji"
     if verb == "HOLD":
         wait_release(rest)
         return f"HELD {rest}"

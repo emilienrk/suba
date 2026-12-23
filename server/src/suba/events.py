@@ -1,10 +1,11 @@
 """What the app is told: the committed changes, numbered, and the text of the answers being written."""
 
 import asyncio
-import json
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
+
+from .wire import dumps
 
 _MAX_WAITING = 4 * 1024 * 1024  # characters: a reader that is further behind is dropped
 
@@ -18,7 +19,7 @@ class Event:
     @cached_property
     def text(self) -> str:
         """The data, written once for all the readers."""
-        return json.dumps(self.data, ensure_ascii=False, separators=(",", ":"))
+        return dumps(self.data)
 
 
 class Subscription:

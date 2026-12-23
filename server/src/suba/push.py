@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from .config import PushConfig
 from .events import Event, Events
 from .store import Block, Device, Message, Store
+from .wire import dumps
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +103,7 @@ def _base64(data: bytes) -> str:
 
 
 def _encoded(payload: dict[str, Any]) -> bytes:
-    return json.dumps(payload, ensure_ascii=False).encode(errors="replace")  # an agent may send half an emoji
+    return dumps(payload).encode()
 
 
 def _cut(text: str, limit: int) -> str:

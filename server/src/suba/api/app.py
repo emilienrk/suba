@@ -2,7 +2,6 @@
 
 import gzip
 import hmac
-import json
 import logging
 import re
 from collections.abc import Awaitable, Callable
@@ -22,6 +21,7 @@ from ..attachments import MAX_PREVIEW, NewFile
 from ..incognito import Incognito
 from ..service import ID, Refused, Service
 from ..shapes import ShapeError, build, changes
+from ..wire import dumps, loads
 from .auth import Auth, WrongClock
 from .relay import METHODS, Relays
 from .stream import EventStream
@@ -185,7 +185,7 @@ async def _content(request: Request, limit: int = MAX_BODY) -> bytes:
 
 async def _json(request: Request) -> Any:
     try:
-        return json.loads(await _content(request) or b"{}")
+        return loads(await _content(request) or b"{}")
     except ValueError as error:
         raise Refused("invalid", "the body is not JSON") from error
 
@@ -196,7 +196,7 @@ async def _body[Body](request: Request, kind: type[Body]) -> Body:
 
 
 def _reply(request: Request, data: Any, status: int = 200) -> Response:
-    body = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
+    body = dumps(data).encode()
     headers = {"cache-control": "no-store"}
     if len(body) > _COMPRESS_FROM and "gzip" in request.headers.get("accept-encoding", ""):
         body, headers["content-encoding"] = gzip.compress(body, 5), "gzip"

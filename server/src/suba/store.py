@@ -17,6 +17,7 @@ from typing import Any, TypeVar
 from . import blocks, cron, db
 from .attachments import NewFile, disk_name, parts_of
 from .events import Event
+from .wire import loads
 
 TITLE_CHARS = 60
 PREVIEW_CHARS = 140
@@ -371,7 +372,7 @@ class Store:
 
     def _all(self, kind: type[_Row], query: str, *values: object) -> list[_Row]:
         names = [field.name for field in fields(kind)]
-        return [kind(**{name: json.loads(row[name]) if name in _JSON and row[name] is not None else row[name]
+        return [kind(**{name: loads(row[name]) if name in _JSON and row[name] is not None else row[name]
                         for name in names})
                 for row in self._db.execute(query, values)]
 
@@ -380,7 +381,7 @@ class Store:
 
     def setting(self, key: str, default: Any = None) -> Any:
         row = self._db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
-        return default if row is None else json.loads(row["value"])
+        return default if row is None else loads(row["value"])
 
     def set_setting(self, key: str, value: Any) -> None:
         self._db.execute("INSERT INTO settings VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
