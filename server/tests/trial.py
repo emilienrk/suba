@@ -2,7 +2,8 @@
 
     uv run python -m tests.trial [port]
 
-What to write to the fake agents: `SAY some text`, `HOLD name` (until the file name.released exists), or anything."""
+What to write to the fake agents: `SAY some text`, `HOLD name` (until the file name.released exists), or anything.
+`POST /update` only pretends to update suba. It fails when the file suba.mode holds `update-fails`."""
 
 import asyncio
 import os
@@ -15,8 +16,25 @@ import segno
 
 from suba.config import load
 from suba.pairing import link
+from suba.updates import Updates
 
 from .conftest import Harness
+
+UPDATE_S = 3.0  # long enough to see the app wait
+
+
+def pretend_to_update(fakes: Path) -> None:
+    """The real update pulls the repository that this very server runs from."""
+    async def update(updates: Updates) -> bool:
+        await asyncio.sleep(UPDATE_S)
+        mode = fakes / "suba.mode"
+        failed = mode.exists() and mode.read_text().strip() == "update-fails"
+        updates._results.append({"name": "suba", "before": "1a2b3c4d", "after": "1a2b3c4d" if failed else "5e6f7a8b",
+                                 "problem": "failed" if failed else "",
+                                 "detail": "fatal: Not possible to fast-forward, aborting." if failed else ""})
+        return False  # nothing to start again
+
+    Updates._update_suba = update  # type: ignore[method-assign]
 
 
 async def main() -> None:
@@ -24,6 +42,7 @@ async def main() -> None:
     with tempfile.TemporaryDirectory(prefix="suba-", dir="/tmp") as directory:
         harness = Harness(Path(directory).resolve())
         os.environ |= {"FAKE_DIR": str(harness.fakes), "HOME": str(harness.home)}
+        pretend_to_update(harness.fakes)
         harness.configure(api={"port": port})
         await harness.start()
         text = link(load(harness.paths), harness.suba.auth.new_code())

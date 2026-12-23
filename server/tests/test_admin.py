@@ -14,6 +14,7 @@ import pytest
 from suba import login, quotas, review, updates, voice
 from suba.usage import Window
 
+from . import trial
 from .conftest import Harness
 from .test_api import refused
 
@@ -248,6 +249,30 @@ async def test_the_update_of_suba(suba: Harness, monkeypatch: pytest.MonkeyPatch
     assert status["results"][0]["problem"] == ("failed" if broken else "")
     assert any("reset --keep old" in line for line in commands) is broken
     assert any("restart" in line for line in commands) is (touched and not broken)
+
+
+@pytest.mark.parametrize("fails", [False, True])
+async def test_the_trial_server_leaves_the_repository_alone(suba: Harness, monkeypatch: pytest.MonkeyPatch, fails: bool) -> None:
+    async def capture(command: list[str], *_: object, **__: object) -> tuple[int, str]:
+        raise AssertionError(command)
+
+    monkeypatch.setattr(updates, "capture", capture)
+    monkeypatch.setattr(trial, "UPDATE_S", 0)
+    monkeypatch.setattr(updates.Updates, "_update_suba", None)  # put back after the test
+    trial.pretend_to_update(suba.fakes)
+    await suba.start()
+    if fails:
+        suba.mode("suba", "update-fails\n")
+    client = await suba.client()
+    await client.call("POST", "/update")
+
+    async def over() -> dict[str, Any]:
+        while (view := (await client.call("GET", "/status"))["update"])["running"] or not view["results"]:
+            await asyncio.sleep(0.01)
+        return view["results"][-1]
+    result = await asyncio.wait_for(over(), 10)
+    assert (result["name"], result["problem"]) == ("suba", "failed" if fails else "")
+    assert (result["before"] == result["after"]) is fails
 
 
 # ── voice, status and archive ──
