@@ -10,6 +10,14 @@ enum Preferences {
     static let speechRate = "speechRate"
     /// The conversations born from a task or a webhook leave « Tous » for a filter of their own.
     static let automaticApart = "automaticApart"
+    /// What the menu of the files says. See `FileChoices`.
+    static let filesLayout = "filesLayout", filesOrder = "filesOrder", filesKind = "filesKind", filesAgent = "filesAgent",
+               filesConversation = "filesConversation"
+
+    /// Some of them are about a server.
+    static func forgetFiles() {
+        for key in [filesLayout, filesOrder, filesKind, filesAgent, filesConversation] { UserDefaults.standard.removeObject(forKey: key) }
+    }
 
     enum Theme: String, CaseIterable {
         case system, light, dark
