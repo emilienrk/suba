@@ -1,0 +1,510 @@
+import SQLite3
+import SubaCore
+import SubaTesting
+import XCTest
+
+/// Everything that is set outside of a conversation. With `TEST_RUNNER_SUBA_SHOTS`, a picture of each page.
+final class SettingsTests: TrialCase {
+    private func open(_ page: String) {
+        relaunch(page: "suba://settings/\(page)")
+        XCTAssert(app.tabBars.buttons["Réglages"].waitForExistence(timeout: 10))
+    }
+
+    private func element(_ identifier: String) -> XCUIElement { app.descendants(matching: .any)[identifier].firstMatch }
+    private func button(_ words: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+
+    /// A row that is under the screen does not exist yet.
+    private func reach(_ element: XCUIElement, file: StaticString, line: UInt) {
+        if !element.waitForExistence(timeout: 3) || !element.isHittable {
+            for _ in 0..<8 where !element.exists || !element.isHittable { app.swipeUp(velocity: .slow) }
+            for _ in 0..<8 where !element.exists || !element.isHittable { app.swipeDown(velocity: .slow) }
+        }
+        XCTAssert(element.waitForExistence(timeout: 10), "\(element) is not on the screen", file: file, line: line)
+    }
+
+    private func tap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        reach(element, file: file, line: line)
+        element.tap()
+    }
+
+    private func toggle(_ name: String) -> XCUIElement { app.switches[name].firstMatch }
+
+    private func flip(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        let toggle = toggle(name)
+        reach(toggle, file: file, line: line)
+        let before = toggle.value as? String
+        toggle.switches.firstMatch.tap()  // the row itself does not answer to a touch
+        wait(for: [expectation(for: NSPredicate(format: "value != %@", before ?? ""), evaluatedWith: toggle)], timeout: 5)
+    }
+
+    private func type(_ text: String, in field: XCUIElement) {
+        tap(field)
+        field.typeText(text)
+    }
+
+    /// Not at once: the stream brings what the server has just done.
+    private func eventually(_ what: String, _ condition: () async throws -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+        for _ in 0..<60 {
+            if try await condition() { return }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        XCTFail(what, file: file, line: line)
+    }
+
+    private var unique: String { String(Int.random(in: 100_000..<1_000_000)) }
+
+    // MARK: Agents
+
+    /// It answers, and its CLI is started without what it takes to make a file.
+    func testAnAgentWithoutTerminal() async throws {
+        try launchPaired()
+        let name = "Lecteur \(unique)", other = try await otherDevice()
+        open("")
+        tap(button("Nouvel agent"))
+        type(name, in: element("name"))
+        type("Lit et résume", in: element("description"))
+        type("Trois phrases au plus.", in: element("instructions"))
+        app.swipeUp()
+        XCTAssertEqual(toggle("terminal").value as? String, "0")
+        XCTAssertEqual(toggle("web").value as? String, "1")
+        app.swipeDown()
+        tap(app.buttons["Changer l’avatar"])
+        tap(app.buttons["book"])
+        tap(app.buttons["Turquoise"])
+        try shoot("avatar")
+        app.buttons["OK"].tap()
+        try shoot("agent-new")
+        app.buttons["Créer"].tap()
+        XCTAssert(button(name).waitForExistence(timeout: 10))
+        let made = try await agent(name, other)
+        addTeardownBlock { try? await other.deleteAgent(made.id) }
+        XCTAssertEqual(made.avatar, .init(symbol: "book", color: "#0f766e"))
+        XCTAssertEqual(made.instructions?.trimmingCharacters(in: .whitespacesAndNewlines), "Trois phrases au plus.")
+
+        app.tabBars.buttons["Discussions"].tap()
+        startConversation(with: name)
+        let word = "bonjour\(unique)"
+        write("SAY \(word)")
+        waitFor(word)
+        let call = try XCTUnwrap(calls().last { ($0["prompt"] as? String)?.contains(word) == true })
+        let arguments = try XCTUnwrap(call["args"] as? [String]), tools = try XCTUnwrap(arguments.firstIndex(of: "--tools"))
+        XCTAssertEqual(arguments[tools + 1], "Read,WebSearch,WebFetch")
+        XCTAssert(arguments.contains("dontAsk") && !arguments.contains("bypassPermissions"))
+    }
+
+    func testChangeAnAgent() async throws {
+        try launchPaired()
+        let other = try await otherDevice(), name = "Coach \(unique)"
+        var changes = AgentChanges()
+        (changes.name, changes.models) = (name, ["claude": "opus"])
+        let id = try await other.addAgent(changes).id
+        addTeardownBlock { try? await other.deleteAgent(id) }
+        open("")
+        tap(button(name))
+        XCTAssert(element("instructions").waitForExistence(timeout: 10))
+        try await Task.sleep(for: .seconds(2))  // the engines take a moment to answer
+        try shoot("agent")
+        reach(button("Opus 5.5"), file: #filePath, line: #line)
+
+        choose("Effort", "Élevé")
+        flip("terminal")
+        app.buttons["Enregistrer"].tap()
+        try await eventually("the changes are not on the server") {
+            let agent = try await other.agent(id)
+            return agent.effort == "high" && !agent.terminal && agent.models == ["claude": "opus"]
+        }
+
+        // Another engine forgets the model, and this one cannot do without the web.
+        choose("Moteur", "Antigravity")
+        XCTAssert(button("Modèle, Par défaut").waitForExistence(timeout: 5))
+        app.swipeUp()
+        XCTAssertEqual(toggle("web").value as? String, "1")
+        XCTAssertFalse(toggle("web").isEnabled)
+        XCTAssert(app.staticTexts["Antigravity ne sait pas s’en passer."].exists || toggle("web").label.contains("ne sait pas"))
+        try shoot("agent-rights")
+        app.buttons["Annuler"].tap()
+        tap(app.buttons["Abandonner"])
+        XCTAssert(app.buttons["Enregistrer"].waitForNonExistence(timeout: 5))
+
+        // A folder that does not exist is refused, and nothing of what was typed is lost.
+        let folder = app.textFields["folder"]  // the tab « Fichiers » has the same name
+        for _ in 0..<3 where !folder.isHittable { app.swipeDown() }
+        type("/nulle/part", in: folder)
+        app.buttons["Enregistrer"].tap()
+        XCTAssert(app.alerts.staticTexts.containing(NSPredicate(format: "label CONTAINS '/nulle/part'")).firstMatch.waitForExistence(timeout: 10))
+        try shoot("agent-refused")
+        app.alerts.buttons.firstMatch.tap()
+        XCTAssertEqual(folder.value as? String, "/nulle/part")
+        app.buttons["Annuler"].tap()
+        tap(app.buttons["Abandonner"])
+    }
+
+    /// Every server, or some of them. One that is too old to list them asks for a name.
+    func testTheServersOfAnAgent() async throws {
+        try launchPaired()
+        let other = try await otherDevice(), number = unique
+        var changes = AgentChanges()
+        changes.name = "Outils \(number)"
+        let id = try await other.addAgent(changes).id, listed = try await other.mcpServers()
+        addTeardownBlock { try? await other.deleteAgent(id) }
+        open("")
+        tap(button("Outils \(number)"))
+        flip("Tous ceux du serveur")
+        if let listed {
+            for server in listed { reach(toggle(server.name), file: #filePath, line: #line) }
+            if let first = listed.first { flip(first.name) } else { waitFor("Aucun sur ton serveur") }
+            try shoot("agent-servers")
+            app.buttons["Enregistrer"].tap()
+            try await eventually("the choice is not on the server") { try await other.agent(id).mcpServers == listed.dropFirst().map(\.name).sorted() }
+        } else {
+            type("inconnu\n", in: app.textFields["Ajouter par son nom"])
+            XCTAssert(toggle("inconnu").waitForExistence(timeout: 5))
+            try shoot("agent-servers")
+            app.buttons["Enregistrer"].tap()
+            XCTAssert(app.alerts.staticTexts.containing(NSPredicate(format: "label CONTAINS 'config.yaml'")).firstMatch.waitForExistence(timeout: 10))
+            app.alerts.buttons.firstMatch.tap()
+        }
+    }
+
+    func testMoveAndDeleteAnAgent() async throws {
+        try launchPaired()
+        let other = try await otherDevice(), name = "Dernier \(unique)"
+        var changes = AgentChanges()
+        changes.name = name
+        let id = try await other.addAgent(changes).id
+        addTeardownBlock { try? await other.deleteAgent(id) }
+        open("")
+        XCTAssert(button(name).waitForExistence(timeout: 10))
+        app.buttons["Modifier"].tap()
+        let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Réorganiser'"))
+        XCTAssert(handles.firstMatch.waitForExistence(timeout: 5))
+        try shoot("agents-edit")
+        let handle = handles.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+        handle.press(forDuration: 0.6, thenDragTo: handles.element(boundBy: 0))
+        try await eventually("it has not moved") { try await other.agent(id).position < 3 }
+        app.buttons["OK"].firstMatch.tap()
+
+        button(name).swipeLeft()
+        tap(app.buttons["Supprimer"].firstMatch)
+        XCTAssert(app.staticTexts["Supprimer \(name) ?"].waitForExistence(timeout: 5))
+        try shoot("agents-delete")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()  // no
+        XCTAssert(button(name).waitForExistence(timeout: 5), "it left the list without a yes")
+        try await Task.sleep(for: .seconds(1))
+
+        tap(button(name))
+        XCTAssert(element("instructions").waitForExistence(timeout: 10))
+        tap(button("Supprimer cet agent"))
+        XCTAssert(app.buttons["Supprimer"].waitForExistence(timeout: 5))
+        try shoot("agent-delete")
+        app.buttons["Supprimer"].tap()
+        XCTAssert(button("Nouvel agent").waitForExistence(timeout: 10))
+        XCTAssert(button(name).waitForNonExistence(timeout: 10))
+        do { _ = try await other.agent(id); XCTFail("it is still there") } catch let error as APIError { XCTAssertEqual(error.code, .notFound) }
+    }
+
+    private func agent(_ name: String, _ api: API) async throws -> Agent {
+        // Its id is made from its name, in the way of the server.
+        try await api.agent(name.lowercased().replacingOccurrences(of: " ", with: "-"))
+    }
+
+    private func choose(_ picker: String, _ value: String) {
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", picker)).firstMatch)
+        let choice = app.buttons[value].firstMatch
+        XCTAssert(choice.waitForExistence(timeout: 15), "no \(value)")
+        choice.tap()
+    }
+
+    /// What the fake CLIs were started with.
+    private func calls() throws -> [[String: Any]] {
+        try String(contentsOf: server.folder.appending(path: "fakes/calls.jsonl"), encoding: .utf8).split(separator: "\n")
+            .compactMap { try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+    }
+
+    // MARK: Secrets
+
+    /// Its value reaches the server, and is nowhere in the folders of the app, nor on its screen.
+    func testASecret() async throws {
+        try launchPaired()
+        let other = try await otherDevice(), name = "TOKEN_\(unique)", (first, second) = ("pamplemousse\(unique)", "clementine\(unique)")
+        open("secrets")
+        tap(button("Ajouter un secret"))
+        type(name, in: element("name"))
+        type(first, in: element("value"))
+        flip("Assistant")
+        try shoot("secret-new")
+        app.buttons["Enregistrer"].tap()
+        XCTAssert(button(name).waitForExistence(timeout: 10))
+        XCTAssert(try environment().contains("\(name)=\(first)"))
+        try await eventually("no agent has it") { try await other.agent("assistant").secrets.contains(name) }
+        try shoot("secrets")
+
+        tap(button(name))
+        try await eventually("its agent is not shown") { toggle("Assistant").value as? String == "1" }
+        flip("Assistant")
+        try await eventually("the agent still has it") { try await !other.agent("assistant").secrets.contains(name) }
+        type(second, in: element("value"))
+        app.buttons["Remplacer la valeur"].tap()
+        waitFor("Remplacée")
+        XCTAssert(try environment().contains("\(name)=\(second)"))
+        try shoot("secret")
+        XCUIDevice.shared.press(.home)
+        try await Task.sleep(for: .seconds(2))
+        for value in [first, second] { XCTAssertEqual(try filesOfTheApp(with: value), []) }
+        // The search finds what is there: the name of the server is in its database.
+        XCTAssertFalse(try filesOfTheApp(with: "Assistant").isEmpty)
+        app.activate()
+
+        tap(button("Supprimer ce secret"))
+        tap(app.buttons["Supprimer"])
+        XCTAssert(button("Ajouter un secret").waitForExistence(timeout: 10))
+        XCTAssertFalse(try environment().contains(name))
+    }
+
+    private func environment() throws -> String { try String(contentsOf: server.folder.appending(path: "suba/.env"), encoding: .utf8) }
+
+    /// In every container of the app and of its extensions, in UTF-8 and in UTF-16. A simulator sees the files of the Mac.
+    private func filesOfTheApp(with text: String) throws -> [String] {
+        let containers = URL.homeDirectory.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        XCTAssertEqual(containers.lastPathComponent, "Containers")
+        let words = [Data(text.utf8), text.data(using: .utf16LittleEndian)!]
+        var found: [String] = [], searched = 0
+        for kind in ["Data/Application", "Data/PluginKitPlugin", "Shared/AppGroup"] {
+            for container in (try? FileManager.default.contentsOfDirectory(at: containers.appending(path: kind), includingPropertiesForKeys: nil)) ?? [] {
+                let owner = NSDictionary(contentsOf: container.appending(path: ".com.apple.mobile_container_manager.metadata.plist"))?["MCMMetadataIdentifier"]
+                guard let owner = owner as? String, owner.contains("com.example.suba"), !owner.contains("UITests") else { continue }
+                searched += 1
+                for case let file as URL in FileManager.default.enumerator(at: container, includingPropertiesForKeys: nil) ?? .init() {
+                    guard let content = try? Data(contentsOf: file, options: .mappedIfSafe) else { continue }
+                    if words.contains(where: { content.range(of: $0) != nil }) { found.append(file.path()) }
+                }
+            }
+        }
+        XCTAssertGreaterThan(searched, 0, "the containers of the app were not found")
+        return found
+    }
+
+    // MARK: Memory
+
+    func testTheMemory() async throws {
+        try launchPaired()
+        let other = try await otherDevice(), fact = "Homelab sous Proxmox \(unique)", quote = "mon homelab tourne sous Proxmox"
+        _ = try await other.changeMemory(file: "MEMORY.md", text: "Aime le thé\n\(fact)")
+        try remember([["id": "c\(unique)", "date": "2026-12-22 18:05 CET", "file": "MEMORY.md", "before": "Aime le café", "after": fact,
+                       "quotes": "“\(quote)”", "position": 1]])
+        open("memory")
+        let row = app.buttons.matching(NSPredicate(format: "identifier == 'fact' AND label CONTAINS %@", fact)).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 10))
+        XCTAssert(row.label.contains(quote), row.label)
+        try shoot("memory")
+
+        tap(row)
+        XCTAssert(element("text").waitForExistence(timeout: 5))
+        try shoot("memory-fact")
+        app.buttons["Annuler"].firstMatch.tap()
+        tap(app.buttons["undo"].firstMatch)
+        try await eventually("nothing was undone") {
+            try await other.memory().files.first { $0.name == "MEMORY.md" }?.text.contains("Aime le café") == true
+        }
+        XCTAssert(row.waitForNonExistence(timeout: 5))
+
+        tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Aime le café'")).firstMatch)
+        tap(button("Supprimer ce fait"))
+        tap(app.buttons["Supprimer"])
+        try await eventually("the fact is still there") {
+            try await other.memory().files.first { $0.name == "MEMORY.md" }?.text.contains("Aime le café") == false
+        }
+
+        let added = "Parle français \(unique)"
+        tap(button("Ajouter un fait"))
+        type(added, in: element("text"))
+        app.buttons["Enregistrer"].tap()
+        XCTAssert(button(added).waitForExistence(timeout: 10))
+        let known = try await other.memory()
+        XCTAssertEqual(known.files.first { $0.name == "USER.md" }?.facts.last?.text, added)
+    }
+
+    /// What the server found in the conversations, by itself.
+    private func remember(_ changes: [[String: Any]]) throws {
+        var database: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(server.database.path(percentEncoded: false), &database), SQLITE_OK)
+        defer { sqlite3_close(database) }
+        sqlite3_busy_timeout(database, 5_000)
+        let json = String(decoding: try JSONSerialization.data(withJSONObject: changes), as: UTF8.self).replacingOccurrences(of: "'", with: "''")
+        XCTAssertEqual(sqlite3_exec(database, "INSERT OR REPLACE INTO settings VALUES ('memory_changes', '\(json)')", nil, nil, nil), SQLITE_OK)
+    }
+
+    // MARK: Quotas and logins
+
+    /// The whole way: the link, a wrong code, the right one, and the agent works again.
+    func testReconnectAnEngine() async throws {
+        try launchPaired()
+        try server.set(mode: "logged-out")
+        defer { try? server.set(mode: "ok") }
+        open("usage")
+        XCTAssert(app.staticTexts["Gemini, semaine"].waitForExistence(timeout: 25) || button("Gemini, semaine").exists)
+        let reconnect = app.buttons["reconnect claude"]
+        XCTAssert(reconnect.waitForExistence(timeout: 15))
+        try shoot("usage")
+        tap(reconnect)
+        XCTAssert(app.buttons["open"].waitForExistence(timeout: 20))
+        try shoot("login")
+        // The page of the provider covers the app: the server has to wait for the code all the same.
+        app.buttons["open"].tap()
+        try await Task.sleep(for: .seconds(4))
+        try shoot("login-page")
+        XCTAssertFalse(app.buttons["open"].isHittable)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.1)).tap()  // its « Fermer » belongs to Safari, not to the app
+        try await Task.sleep(for: .seconds(1.5))
+        try shoot("login-back")
+        XCTAssert(app.buttons["open"].waitForExistence(timeout: 10))
+        let waiting = try await otherDevice().login("claude")
+        XCTAssertEqual(waiting.status, .waiting)
+        type("mauvais", in: element("answer"))
+        app.buttons["Valider"].tap()
+        XCTAssert(button("Recommencer").waitForExistence(timeout: 20))
+        try shoot("login-failed")
+        tap(button("Recommencer"))
+        XCTAssert(app.buttons["open"].waitForExistence(timeout: 20))
+        type("good#code", in: element("answer"))
+        app.buttons["Valider"].tap()
+        XCTAssert(app.staticTexts["Claude est connecté"].waitForExistence(timeout: 20))
+        try shoot("login-done")
+        app.buttons["Terminé"].tap()
+        XCTAssert(reconnect.waitForNonExistence(timeout: 15))
+        try shoot("usage-connected")
+
+        app.tabBars.buttons["Discussions"].tap()
+        startConversation()
+        write("SAY reparti \(unique)")
+        XCTAssert(app.buttons["work"].waitForExistence(timeout: 15))
+    }
+
+    /// Codex gives its code to enter on the page. Closing the sheet gives up on the server too.
+    func testGiveUpALogin() async throws {
+        try launchPaired()
+        try server.set(mode: "logged-out", of: "codex")
+        defer { try? server.set(mode: "ok", of: "codex") }
+        open("usage")
+        tap(app.buttons["reconnect codex"])
+        XCTAssert(element("code").waitForExistence(timeout: 20))
+        XCTAssertEqual(element("code").label, "6VSI-GCVPT")
+        try shoot("login-code")
+        let other = try await otherDevice(), waiting = try await other.login("codex")
+        XCTAssertEqual(waiting.status, .waiting)
+        app.buttons["Fermer"].firstMatch.tap()
+        try await eventually("the server still waits") {
+            do { _ = try await other.login("codex"); return false } catch let error as APIError { return error.code == .notFound }
+        }
+    }
+
+    /// opencode signs in with several kinds of accounts, and its page ends the login without a word from the app.
+    func testChooseAnAccount() async throws {
+        try launchPaired()
+        let approved = server.folder.appending(path: "fakes/approved")
+        try server.set(mode: "logged-out", of: "opencode")
+        defer {
+            try? server.set(mode: "ok", of: "opencode")
+            try? FileManager.default.removeItem(at: approved)
+        }
+        open("usage")
+        tap(app.buttons["reconnect opencode"])
+        tap(app.buttons["GitHub Copilot"])
+        XCTAssert(element("code").waitForExistence(timeout: 20))
+        XCTAssertEqual(element("code").label, "F421-CE83")
+        try Data().write(to: approved)
+        XCTAssert(app.staticTexts["opencode est connecté"].waitForExistence(timeout: 20))
+    }
+
+    // MARK: The server and the iPhone
+
+    func testTidying() async throws {
+        try launchPaired()
+        open("tidying")
+        waitFor("Encore libre")
+        choose("Archiver", "90 jours")
+        XCTAssert(button("Archiver après, 90 jours").waitForExistence(timeout: 5))
+        try shoot("tidying")
+        open("tidying")
+        XCTAssert(button("Archiver après, 90 jours").waitForExistence(timeout: 5), "the server has not kept it")
+        choose("Archiver", "30 jours")
+        tap(button("Tout exporter"))
+        let name = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'suba-'")).firstMatch
+        XCTAssert(name.waitForExistence(timeout: 30))
+        try await Task.sleep(for: .seconds(1))
+        try shoot("export")
+    }
+
+    /// Only against `tests.trial`, which pretends: any other trial server would really pull the repository that it runs from.
+    func testAnUpdate() async throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["SUBA_PRETENDS_TO_UPDATE"] == nil, "SUBA_PRETENDS_TO_UPDATE is not set")
+        try launchPaired()
+        open("server")
+        tap(button("Mettre à jour"))
+        try server.release("velos")  // an update waits for the agents at work, such as the one of `suba fill`
+        waitFor("Mettre à jour le serveur ?")
+        let yes = app.buttons.matching(NSPredicate(format: "label == 'Mettre à jour'")).allElementsBoundByIndex.last { $0.isHittable }
+        try XCTUnwrap(yes).tap()
+        XCTAssert(app.staticTexts["Quelques minutes. Tu peux quitter cette page."].waitForExistence(timeout: 10))
+        let done = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '1a2b3c4d → 5e6f7a8b'")).firstMatch
+        XCTAssert(app.staticTexts["Quelques minutes. Tu peux quitter cette page."].waitForNonExistence(timeout: 60))
+        reach(done, file: #filePath, line: #line)
+        try shoot("server-updated")
+    }
+
+    func testTheServer() async throws {
+        try launchPaired()
+        open("server")
+        tap(button("Lancer le diagnostic"))
+        XCTAssert(app.descendants(matching: .any)["check"].firstMatch.waitForExistence(timeout: 30))
+        try shoot("server-checks")
+        for _ in 0..<3 where !button("Mettre à jour").isHittable { app.swipeDown() }
+        button("Mettre à jour").tap()
+        XCTAssert(app.staticTexts["Mettre à jour le serveur ?"].waitForExistence(timeout: 5))
+        try shoot("server-update")
+    }
+
+    func testTheApplication() async throws {
+        try launchPaired()
+        open("application")
+        choose("Vitesse de lecture", "× 1,5")
+        flip("Photos et vidéos en original")
+        tap(button("Langue de la dictée"))
+        try await Task.sleep(for: .seconds(1))
+        try shoot("application-languages")
+        app.navigationBars.buttons.firstMatch.tap()
+        try await Task.sleep(for: .seconds(1))
+        try shoot("application")
+        open("application")
+        XCTAssert(button("× 1,5").waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle("Photos et vidéos en original").value as? String, "1")
+        flip("Photos et vidéos en original")
+        choose("Vitesse de lecture", "× 1")
+    }
+
+    /// Without a network, a page says it, keeps what it has, and refuses nothing silently.
+    func testOffline() async throws {
+        let proxy = try await Proxy(to: server.port)
+        try launchPaired(port: proxy.port)
+        XCTAssert(app.buttons["Nouvelle discussion"].waitForExistence(timeout: 10))
+        proxy.close()
+        for page in ["usage", "secrets", "memory"] {
+            open(page)
+            XCTAssert(element("problem").waitForExistence(timeout: 15), page)
+            XCTAssert(element("offline").waitForExistence(timeout: 10), page)
+            try shoot("offline-\(page)")
+        }
+        open("")
+        tap(button("Assistant"))
+        waitFor("Elles viendront avec la connexion.")
+        type(" bis", in: element("name"))
+        app.buttons["Enregistrer"].tap()
+        XCTAssert(app.alerts.staticTexts.containing(NSPredicate(format: "label CONTAINS 'injoignable'")).firstMatch.waitForExistence(timeout: 15))
+        try shoot("offline-agent")
+        app.alerts.buttons.firstMatch.tap()
+        try await proxy.open()
+        XCTAssert(element("offline").waitForNonExistence(timeout: 45))
+        open("secrets")
+        XCTAssert(button("Ajouter un secret").waitForExistence(timeout: 15))
+    }
+}

@@ -1,0 +1,122 @@
+import Foundation
+
+/// The five rights of an agent, in the order of the screen.
+public enum Right: String, CaseIterable, Sendable { case terminal, web, memory, phone, autonomous }
+
+extension Backend {
+    /// The last three are Suba's own: they do not depend on the CLI.
+    public func canWithhold(_ right: Right) -> Bool {
+        switch right {
+        case .terminal, .web: withholds.contains(right.rawValue)
+        case .memory, .phone, .autonomous: true
+        }
+    }
+}
+
+/// An agent on the screen that makes or changes it. `changes` is what the server has to be told.
+public struct AgentDraft: Equatable, Sendable {
+    public var name = ""
+    public var description = ""
+    /// Null: the server has not given them yet.
+    public var instructions: String?
+    public var symbol = "sparkle"
+    public var color = "#2563c9"
+    public private(set) var backend: String
+    /// By CLI. Another conversation may use another one.
+    private var models: [String: String] = [:]
+    public var effort: String?
+    public var folder = ""
+    public var voice: String?
+    public var rights: Set<Right> = [.web, .memory]
+    public var secrets: Set<String> = []
+    /// Null: all those of the server.
+    public var mcpServers: Set<String>?
+
+    /// A new one.
+    public init(backend: String) {
+        self.backend = backend
+        instructions = ""
+    }
+
+    public init(_ agent: Agent) {
+        name = agent.name
+        description = agent.description
+        instructions = agent.instructions?.trimmingCharacters(in: .whitespacesAndNewlines)
+        symbol = agent.avatar.symbol ?? symbol
+        color = agent.avatar.color ?? color
+        backend = agent.backend
+        models = agent.models
+        effort = agent.effort
+        folder = agent.folder ?? ""
+        voice = agent.voice
+        rights = Set(Right.allCases.filter(agent.has))
+        secrets = Set(agent.secrets)
+        mcpServers = agent.mcpServers.map(Set.init)
+    }
+
+    /// Null: the CLI's own choice.
+    public var model: String? {
+        get { models[backend] }
+        set { models[backend] = newValue }
+    }
+
+    /// A model belongs to its CLI: it is forgotten.
+    public mutating func choose(backend: String) {
+        guard backend != self.backend else { return }
+        model = nil
+        self.backend = backend
+        model = nil
+    }
+
+    public var isComplete: Bool { !name.trimmed.isEmpty }
+
+    /// What differs from `base`, or everything for a new agent.
+    public func changes(from base: AgentDraft?) -> AgentChanges {
+        var changes = AgentChanges()
+        func differs(_ field: (AgentDraft) -> some Equatable) -> Bool { base.map { field($0) != field(self) } ?? true }
+        if differs(\.name.trimmed) { changes.name = name.trimmed }
+        if differs(\.description.trimmed) { changes.description = description.trimmed }
+        // An agent without any gets the server's.
+        if let instructions = instructions?.trimmed, differs(\.instructions?.trimmed), base != nil || !instructions.isEmpty {
+            changes.instructions = instructions
+        }
+        if differs(\.symbol) || differs(\.color) { changes.avatar = .init(symbol: symbol, color: color) }
+        if differs(\.backend) { changes.backend = backend }
+        if differs(\.models) { changes.models = models }
+        if differs(\.effort) { changes.effort = .some(effort) }
+        if differs(\.folder.trimmed) { changes.folder = .some(folder.trimmed.isEmpty ? nil : folder.trimmed) }
+        if differs(\.voice) { changes.voice = .some(voice) }
+        for right in Right.allCases where differs({ $0.rights.contains(right) }) { changes.set(right, rights.contains(right)) }
+        if differs(\.secrets) { changes.secrets = secrets.sorted() }
+        if differs(\.mcpServers) { changes.mcpServers = .some(mcpServers?.sorted()) }
+        return changes
+    }
+}
+
+extension Agent {
+    public func has(_ right: Right) -> Bool {
+        switch right {
+        case .terminal: terminal
+        case .web: web
+        case .memory: memory
+        case .phone: phone
+        case .autonomous: autonomous
+        }
+    }
+}
+
+extension AgentChanges {
+    fileprivate mutating func set(_ right: Right, _ value: Bool) {
+        switch right {
+        case .terminal: terminal = value
+        case .web: web = value
+        case .memory: memory = value
+        case .phone: phone = value
+        case .autonomous: autonomous = value
+        }
+    }
+}
+
+extension String {
+    fileprivate var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+}

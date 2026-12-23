@@ -1,0 +1,123 @@
+import SubaCore
+import SubaTesting
+import XCTest
+
+final class TasksTests: TrialCase {
+    private var unique: String { String(Int.random(in: 100_000..<1_000_000)) }
+
+    private func card(_ name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == 'task' AND label CONTAINS %@", name)).firstMatch
+    }
+
+    private func eventually(_ what: String, _ condition: () async throws -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+        for _ in 0..<60 {
+            if try await condition() { return }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        XCTFail(what, file: file, line: line)
+    }
+
+    private func menu(_ name: String, _ choice: String) {
+        for _ in 0..<4 where !card(name).isHittable { app.swipeUp(velocity: .slow) }
+        card(name).press(forDuration: 0.8)
+        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", choice)).firstMatch
+        XCTAssert(button.waitForExistence(timeout: 5), "no \(choice) in the menu")
+        button.tap()
+    }
+
+    /// Made in a conversation, then everything that the screen can do to it.
+    func testATask() async throws {
+        try launchPaired()
+        let other = try await otherDevice(), number = unique, name = "Résumé \(number)", script = "Sauvegardes \(number)"
+        var reader = AgentChanges()
+        reader.name = "Lecteur \(number)"
+        let id = try await other.addAgent(reader).id
+        addTeardownBlock { try? await other.deleteAgent(id) }
+        func ask(_ tool: String) async throws {
+            let conversation = newID()
+            _ = try await other.sendIncognito(OutgoingMessage(text: "TOOL task \(tool)"), to: conversation)
+        }
+        try await ask(#"{"action": "create", "name": "\#(name)", "schedule": "0 8 * * 1-5", "prompt": "SAY Trois sujets"}"#)
+        try await ask(#"{"action": "create", "name": "\#(script)", "schedule": "0 */6 * * *", "command": "echo raté >&2; exit 1"}"#)
+        relaunch(page: "suba://tasks")
+        XCTAssert(card(name).waitForExistence(timeout: 15) && card(script).waitForExistence(timeout: 15))
+        XCTAssert(card(name).label.contains("Du lundi au vendredi à 8 h"), card(name).label)
+        XCTAssert(card(script).label.contains("Toutes les 6 h · script"), card(script).label)
+        try shoot("tasks-new")
+
+        menu(script, "Lancer maintenant")
+        try await eventually("the script has not failed") { card(script).label.contains("A échoué à") }
+        menu(name, "Lancer maintenant")
+        try await eventually("the task has not run") { card(name).label.contains("sans sonner") }
+        let toggle = app.switches[name].firstMatch
+        toggle.tap()
+        try await eventually("it is not paused") { card(name).label.contains("En pause") }
+        try shoot("tasks")
+        toggle.tap()
+        try await eventually("it is still paused") { card(name).label.contains("Prochaine fois") }
+
+        menu(name, "Sonner")
+        try await eventually("it does not ring") { !card(name).label.contains("sans sonner") }
+
+        menu(name, "Changer l’horaire")
+        XCTAssert(app.staticTexts["words"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["words"].label, "Du lundi au vendredi à 8 h")
+        try shoot("tasks-schedule")
+        for day in ["Mercredi", "Jeudi", "Vendredi"] { app.buttons[day].tap() }
+        XCTAssertEqual(app.staticTexts["words"].label, "Lundi et mardi à 8 h")
+        app.buttons["Enregistrer"].tap()
+        try await eventually("its schedule has not changed") { card(name).label.contains("Lundi et mardi à 8 h") }
+        menu(name, "Changer l’horaire")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Quand'")).firstMatch.tap()
+        app.buttons["Autre (cron)"].tap()
+        let cron = app.textFields["cron"]
+        XCTAssert(cron.waitForExistence(timeout: 5))
+        cron.tap()
+        cron.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "0 99 * * *")
+        app.buttons["Enregistrer"].tap()
+        XCTAssert(app.alerts.firstMatch.waitForExistence(timeout: 10))
+        try shoot("tasks-refused")
+        app.alerts.buttons.firstMatch.tap()
+        app.buttons["Annuler"].tap()
+
+        card(name).press(forDuration: 0.8)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Changer d’agent'")).firstMatch.tap()
+        XCTAssert(app.buttons["Lecteur \(number)"].firstMatch.waitForExistence(timeout: 5))
+        try await Task.sleep(for: .seconds(1))  // the menu unfolds
+        try shoot("tasks-agents")
+        XCTAssert(app.buttons["Lecteur \(number)"].firstMatch.isEnabled)
+        app.buttons["Lecteur \(number)"].firstMatch.tap()
+        try await eventually("its agent has not changed") { card(name).label.contains("Lecteur \(number)") }
+
+        menu(script, "Supprimer")
+        let confirm = app.buttons["Supprimer"].firstMatch
+        XCTAssert(app.staticTexts["Supprimer « \(script) » ?"].waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssert(card(script).waitForNonExistence(timeout: 10))
+
+        card(name).tap()
+        waitFor("Trois sujets")
+        XCTAssert(field.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.tabBars.buttons["Tâches"].tap()
+        menu(name, "Supprimer")
+        app.buttons["Supprimer"].firstMatch.tap()
+        XCTAssert(card(name).waitForNonExistence(timeout: 10))
+    }
+
+    /// The server's own can only be paused and started, and has no conversation while all goes well.
+    func testTheTaskOfTheServer() async throws {
+        try launchPaired()
+        relaunch(page: "suba://tasks")
+        let updates = card("Mises à jour des moteurs")
+        XCTAssert(updates.waitForExistence(timeout: 15))
+        XCTAssert(updates.label.contains("Tous les jours à 4 h · Suba"), updates.label)
+        updates.press(forDuration: 0.8)
+        XCTAssert(app.buttons["Lancer maintenant"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Supprimer"].exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+        updates.tap()
+        XCTAssert(app.staticTexts["Pas encore de discussion"].waitForExistence(timeout: 5))
+        try shoot("tasks-without")
+    }
+}
