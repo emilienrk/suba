@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from suba.config import BACKENDS
+from suba.engine import Brief
 from suba.rewind import Rewind, TurnAfter
 from suba.service import Refused
 from suba.store import Message, Store
@@ -95,7 +96,7 @@ async def test_what_came_after_the_screen(suba: Harness) -> None:
     # The result of a task stays: the user has not seen it yet.
     agent = suba.store.default_agent()
     assert agent is not None
-    await suba.engine.background(agent, "task", "main", "SAY the news")
+    await suba.engine.background(agent, "task", lambda: Brief("main", "SAY the news"))
     await client.call("DELETE", f"/messages/{ids[4]}?through={ids[5]}")
     await suba.until(lambda: len(suba.app.messages()) == 5)
     assert suba.app.texts()[-1] == "the news"

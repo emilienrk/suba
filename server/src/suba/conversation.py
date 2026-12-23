@@ -44,7 +44,7 @@ class Recorder(Observer):
         self._answer_id = answer_id
         self._mask = mask or Mask()
         self._on_work = on_work  # called when the agent first says or does something, each time it is started
-        self._worked = False
+        self.worked = False
         self._open: dict[str, Step] = {}
         self._n = 1  # the number of the next step, which is also the text being written
         self._step = 0  # the agent's own number for this text
@@ -88,20 +88,20 @@ class Recorder(Observer):
         self._start_text(self._n + 1)
 
     def paused(self) -> None:
-        self._worked = False
+        self.worked = False
         self._fold()
 
     def restarted(self) -> None:
         for step in self._live_texts:
             self._live(step, text="")
         self._live_texts.clear()
-        self._worked, self._answered = False, ""
+        self.worked, self._answered = False, ""
         self._open.clear()
         self._start_text(self._n)
 
     def _work(self) -> None:
-        if not self._worked:
-            self._worked = True
+        if not self.worked:
+            self.worked = True
             self._on_work()
 
     def _add(self, action: Action) -> Step:
@@ -257,8 +257,8 @@ class ChatTurn:
                     if self._turn.ok and not self._taken.again:
                         self._store.cancel_retries(self._conversation_id)
                 self._engine.notify(outcome(self._turn), self._answer.id)
-                if self._turn.run.context.limit is None:
-                    self._engine.spawn(self._measure())
+                if self._turn.run.context.limit is None and (session := self._session()):
+                    self._engine.spawn(self._engine.measure(self._turn.backend, session))
                 if failure == "quota":
                     self._engine.quota_ran_out(self._answer.id, self._turn)
             except asyncio.CancelledError:  # the server stops
@@ -348,13 +348,6 @@ class ChatTurn:
             if measured.limit is None and measured.model in ("", former.get("model")):
                 context["limit"] = former.get("limit")  # a turn that is stopped does not say it
         self._store.update_session(session.id, seen, context)
-
-    async def _measure(self) -> None:
-        """For the CLIs that do not say it all during the turn. It may take seconds: the answer does not wait."""
-        session = self._session()
-        measured = await self._turn.backend.context(session.cli_id) if session else None
-        if session is not None and measured is not None:
-            self._store.measured(session, asdict(measured))
 
     # ── its answer ──
 

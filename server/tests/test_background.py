@@ -4,6 +4,7 @@ import asyncio
 
 import pytest
 
+from suba.engine import Brief
 from suba.store import Message
 
 from .conftest import Harness
@@ -12,7 +13,7 @@ from .conftest import Harness
 async def background(suba: Harness, prompt: str, kind: str = "task") -> Message:
     agent = suba.store.default_agent()
     assert agent is not None
-    return await suba.engine.background(agent, kind, "main", prompt)
+    return await suba.engine.background(agent, kind, lambda: Brief("main", prompt))
 
 
 async def test_it_runs_next_to_the_places_in_a_session_of_its_own(suba: Harness) -> None:

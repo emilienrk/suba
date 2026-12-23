@@ -5,11 +5,11 @@ import logging
 import time
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, contextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any, Protocol
 
 from . import context, prompts
-from .agents import Agents
+from .agents import Agents, digests
 from .attachments import Attachments
 from .backends import Backend
 from .commands import Commands
@@ -18,7 +18,7 @@ from .conversation import Recorder, Worker, explain, new_id, outcome, take_files
 from .events import Event, Events
 from .process import agent_environment
 from .run import Access, Failure
-from .store import Agent, Message, Store
+from .store import Agent, Message, Session, Store
 from .turn import Turn
 from .vault import Vault
 
@@ -55,6 +55,14 @@ class Running:
     conversation_id: str
     overlapped: bool  # another turn was at work during a part of it
     over: asyncio.Event = field(default_factory=asyncio.Event)
+
+
+@dataclass(frozen=True)
+class Brief:
+    """What a turn beside the chat has to do, and where its answer goes."""
+    conversation_id: str
+    prompt: str
+    opens: bool = False  # the conversation was made for this turn, and goes on in its session
 
 
 class Gate:
@@ -252,15 +260,18 @@ class Engine:
                     self.store.expire(name, turn.session, agent.id)
             return turn
 
-    async def background(self, agent: Agent, kind: str, conversation_id: str, prompt: str,
+    async def background(self, agent: Agent, kind: str, brief: Callable[[], Brief],
                          on_start: Callable[[Message], None] = lambda answer: None) -> Message:
         """A turn that no message asks for, in a session of its own: one at a time, next to the places.
 
-        Its CLI can be replaced once, by the fallback of the configuration."""
+        `brief` is asked for when its time comes. Its CLI can be replaced once, by the fallback of the configuration."""
         async with self._background_lock:
             model = agent.models.get(agent.backend)
-            answer = self.store.begin(new_id(), conversation_id, kind, agent.backend, model)
-            on_start(answer)
+            with self.store.write():
+                asked = brief()
+                answer = self.store.begin(new_id(), asked.conversation_id, kind, agent.backend, model)
+                on_start(answer)
+            prompt = asked.prompt
             recorder = Recorder(self.store, self.events, answer.id, self.vault.mask)
             sessions: set[tuple[str, str]] = set()
 
@@ -274,9 +285,10 @@ class Engine:
                             access=self.agents.access(agent, []), on_session=on_session)
 
             turn = attempt(agent.backend, model, prompt)
-            with self.running(turn, recorder, agent.id, conversation_id) as running:
+            with self.running(turn, recorder, agent.id, asked.conversation_id) as running:
+                files: dict[str, str] = {}
                 try:
-                    await self._run_beside(turn, agent)
+                    files = await self._run_beside(turn, agent)
                     fallback, notice = self.config.fallback, turn.notice
                     if (fallback and fallback.backend in self.installed
                             and (fallback.backend, fallback.model) != (agent.backend, model)
@@ -286,14 +298,15 @@ class Engine:
                             prompt = prompts.FALLBACK.format(actions=context.actions(done), prompt=prompt)
                         turn = running.turn = attempt(fallback.backend, fallback.model, prompt)
                         notice = "fallback"
-                        await self._run_beside(turn, agent)
+                        files = await self._run_beside(turn, agent)
                     failure, error = await explain(turn)
-                    text, files = await take_files(self, agent, recorder.answer)
+                    text, sent = await take_files(self, agent, recorder.answer)
                     with self.store.write():
-                        self.store.add_files(answer.id, files)
+                        self.store.add_files(answer.id, sent)
                         self.store.finish(answer, outcome(turn), text, backend=turn.backend.name,
                                           model=turn.run.context.model or turn.model or "", actions=recorder.actions,
-                                          failure=failure, error=self.vault.mask(error), notice=notice)
+                                          failure=failure, error=self.vault.mask(error), notice=notice,
+                                          anchor=turn.run.anchor if asked.opens and turn.ok else "")
                 except BaseException as problem:
                     cut = isinstance(problem, asyncio.CancelledError)  # the server stops
                     self.store.finish(answer, "interrupted" if cut else "failed", recorder.answer,
@@ -301,17 +314,45 @@ class Engine:
                                       error="" if cut else f"{type(problem).__name__}: {problem}")
                     raise
                 finally:
+                    if asked.opens and (turn.ok or recorder.worked) and self._hand_over(running, answer, agent, files):
+                        sessions.discard((turn.backend.name, turn.session or ""))
                     for name, cli_id in sessions:  # nothing will resume them
                         self.store.expire(name, cli_id, agent.id)
         finished = self.store.message(answer.id)
         assert finished is not None
         return finished
 
-    async def _run_beside(self, turn: Turn, agent: Agent) -> None:
+    def _hand_over(self, running: Running, answer: Message, agent: Agent, files: dict[str, str]) -> bool:
+        """Leave the session of this turn to its conversation. Not when the user has already written there: a session of
+        the chat then gets the answer in words. `files` is what the agent read at the start."""
+        turn, conversation_id = running.turn, answer.conversation_id
+        name, measured = turn.backend.name, turn.run.context
+        if not turn.session or self.store.busy(conversation_id) or self.store.session(conversation_id, agent.id, name):
+            return False
+        if turn.ok and not running.overlapped:
+            files = self.agents.files(agent)
+        with self.store.write():
+            self.store.open_session(conversation_id, agent.id, name, turn.session)
+            session = self.store.session(conversation_id, agent.id, name)
+            assert session is not None
+            self.store.given(answer.id, session.id, answer.rev, digests(files))
+            self.store.measured(session, {} if measured.tokens is None else asdict(measured))
+        if turn.ok and measured.limit is None:
+            self.spawn(self.measure(turn.backend, session))
+        return True
+
+    async def measure(self, backend: Backend, session: Session) -> None:
+        """For the CLIs that do not say it all during the turn. It may take seconds: the answer does not wait."""
+        if measured := await backend.context(session.cli_id):
+            self.store.measured(session, asdict(measured))
+
+    async def _run_beside(self, turn: Turn, agent: Agent) -> dict[str, str]:
+        """Returns the files that the agent had at the start."""
         async with self._gates[turn.backend.name].shared():
-            await self.agents.prepare(agent)
+            files = await self.agents.prepare(agent)
             await turn.execute()
         self.note_quota(turn)
+        return files
 
     def note_quota(self, turn: Turn) -> None:
         """Claude only says how much is used during its turns. See Quotas."""

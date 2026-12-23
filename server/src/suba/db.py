@@ -242,6 +242,19 @@ ALTER TABLE files ADD COLUMN folder TEXT;
 """, """\
 -- JSON list of names, NULL: all those of workspace/skills.
 ALTER TABLE agents ADD COLUMN skills TEXT;
+""", """\
+-- 1: all its runs share one conversation, and know what was said there. 0: each one has its own.
+ALTER TABLE tasks ADD COLUMN follows INTEGER NOT NULL DEFAULT 0;
+-- The task that it is a run of. No foreign key: the runs of a deleted task still belong together.
+ALTER TABLE conversations ADD COLUMN task_id TEXT;
+CREATE INDEX conversations_by_task ON conversations (task_id) WHERE task_id IS NOT NULL;
+-- A new revision, so that an app that is up to date gets them too. A task with a date answers where it was asked for:
+-- that conversation may be another task's.
+UPDATE clock SET rev = rev + 1;
+UPDATE tasks SET rev = (SELECT rev FROM clock);
+UPDATE conversations SET rev = (SELECT rev FROM clock), task_id = (
+    SELECT id FROM tasks WHERE conversation_id = conversations.id AND schedule NOT GLOB '[0-9][0-9][0-9][0-9]*')
+WHERE origin = 'task';
 """)
 
 

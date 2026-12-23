@@ -5,10 +5,10 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from . import prompts
+from . import context, prompts
 from .config import Config, Webhook
 from .conversation import new_id
-from .engine import Engine
+from .engine import Brief, Engine
 from .process import capture_both
 from .store import Agent, Message, Store, Task
 
@@ -56,18 +56,19 @@ class TaskRuns:
         assert agent is not None  # the last one cannot be deleted
         return agent
 
-    def _conversation(self, task: Task) -> str:
-        """A recurring task has its own, made at its first run. A single run answers where it was asked for."""
+    def _conversation(self, task: Task) -> tuple[str, bool]:
+        """Where a run answers, and whether it was made for it. A single run answers where it was asked for, and those
+        of a task that follows on share theirs. Any other run has its own."""
         known = self._store.task(task.id) or task
-        if known.conversation_id and self._store.conversation(known.conversation_id):
-            return known.conversation_id
+        if (known.once or known.follows) and known.conversation_id and self._store.conversation(known.conversation_id):
+            return known.conversation_id, False
         identifier = new_id()
         with self._store.write():
             agent = self._agent(task.agent_id)
-            self._store.add_conversation(identifier, agent.id, task.name, titled=True, origin="task")
+            self._store.add_conversation(identifier, agent.id, task.name, titled=True, origin="task", task_id=task.id)
             if self._store.task(task.id):
                 self._store.update_task(task.id, {"conversation_id": identifier})
-        return identifier
+        return identifier, True
 
     async def _run_command(self, task: Task) -> None:
         """No agent: what the command prints is sent as it is, and nothing when it prints nothing."""
@@ -98,7 +99,7 @@ class TaskRuns:
     def _report(self, task: Task, text: str, status: str) -> None:
         """A message that no agent wrote."""
         with self._store.write():
-            answer = self._store.begin(new_id(), self._conversation(task), "task", "", None)
+            answer = self._store.begin(new_id(), self._conversation(task)[0], "task", "", None)
             if status == "done":
                 self._store.finish(answer, status, text)
             else:
@@ -107,13 +108,17 @@ class TaskRuns:
         self._announce(answer.id, status, silent=not task.rings)
 
     async def _run_prompt(self, task: Task) -> None:
-        prompt = prompts.TASK.format(name=task.name, schedule=task.schedule, prompt=task.prompt)
+        def brief() -> Brief:
+            conversation_id, new = self._conversation(task)
+            prompt = prompts.TASK.format(name=task.name, schedule=task.schedule, prompt=task.prompt)
+            if task.follows and (said := context.lately(self._store, conversation_id)):
+                prompt = f"{prompts.TASK_FOLLOWS.format(exchanges=said)}\n\n{prompt}"
+            return Brief(conversation_id, prompt, opens=new)
 
         def started(answer: Message) -> None:
             self._note(task, started_at=time.time(), backend=answer.backend, result="running", message=answer.id)
 
-        answer = await self._engine.background(self._agent(task.agent_id), "task", self._conversation(task), prompt,
-                                               started)
+        answer = await self._engine.background(self._agent(task.agent_id), "task", brief, started)
         self._note(task, backend=answer.backend, result={"done": "succeeded"}.get(answer.status, answer.status))
         if self._is_silent(answer):
             self._note(task, message=None)
@@ -121,10 +126,15 @@ class TaskRuns:
             self._announce(answer.id, answer.status, silent=not task.rings)
 
     def _is_silent(self, answer: Message) -> bool:
-        """The agent had nothing to say: nothing is left of its turn."""
+        """The agent had nothing to say: nothing is left of its turn, nor of a conversation that only had this."""
         if answer.status != "done" or answer.text.strip() != prompts.SILENT:
             return False
-        self._store.delete_message(answer)
+        conversation = self._store.conversation(answer.conversation_id)
+        alone = [message.id for message in self._store.messages(answer.conversation_id)] == [answer.id]
+        if conversation and conversation.origin == "task" and alone:
+            self._store.delete_conversation(conversation.id)
+        else:
+            self._store.delete_message(answer)
         return True
 
     def _announce(self, message_id: str, status: str, silent: bool) -> None:
@@ -140,6 +150,6 @@ class TaskRuns:
         if self._store.conversation(conversation_id) is None:
             self._store.add_conversation(conversation_id, agent.id, name, titled=True, origin=f"webhook:{name}")
         prompt = prompts.WEBHOOK.format(name=name, prompt=route.prompt or prompts.WEBHOOK_DEFAULT, payload=payload)
-        answer = await self._engine.background(agent, "webhook", conversation_id, prompt)
+        answer = await self._engine.background(agent, "webhook", lambda: Brief(conversation_id, prompt))
         if not self._is_silent(answer):
             self._announce(answer.id, answer.status, silent=False)
