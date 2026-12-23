@@ -25,7 +25,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         let content = notification.request.content, notice = Notice(category: content.categoryIdentifier, content.userInfo)
         let agent = notice?.agent.flatMap { id in SharedFolder.group?.snapshot()?.agents.first { $0.id == id } }
         host.rootView = AnyView(AskedView(agent: content.title, conversation: content.subtitle, avatar: agent?.avatar,
-                                          words: notice?.phone?.summary ?? content.body, details: notice?.phone?.details ?? ""))
+                                          words: notice?.phone?.summary ?? content.body, details: notice?.phone?.line ?? ""))
         let room = host.sizeThatFits(in: CGSize(width: view.bounds.width, height: .greatestFiniteMagnitude))
         preferredContentSize = CGSize(width: view.bounds.width, height: room.height)
         extensionContext?.notificationActions = buttons(notice, content.userInfo["options"] as? [String] ?? [])

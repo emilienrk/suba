@@ -54,14 +54,23 @@ import Testing
         let calendar = Calendar(identifier: .gregorian)
         let evening = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 24, hour: 18)))
         for text in ["2026-12-24T18:00", "2026-12-24 18:00:00", "2026-12-24T18:00:00.000"] {
-            let read = try #require(Block.PhoneRequest.date(text))
+            let read = try #require(Moment(text))
             #expect(read.date == evening && read.hasTime)
         }
-        let zone = try #require(Block.PhoneRequest.date("2026-12-24T18:00:00+01:00"))
+        let zone = try #require(Moment("2026-12-24T18:00:00+01:00"))
         #expect(zone.date == Date(timeIntervalSince1970: 1_798_131_600) && zone.hasTime)
-        #expect(Block.PhoneRequest.date("2026-12-24T17:00:00Z")?.date == zone.date)
-        #expect(Block.PhoneRequest.date("2026-12-24")?.hasTime == false)
-        for text in ["demain", "2026-13-01", "2026-02-30", ""] { #expect(Block.PhoneRequest.date(text) == nil) }
+        #expect(Moment("2026-12-24T17:00:00Z")?.date == zone.date)
+        #expect(Moment("2026-12-24")?.hasTime == false)
+        for text in ["demain", "2026-13-01", "2026-02-30", ""] { #expect(Moment(text) == nil) }
+    }
+
+    /// The notification announces the end that the card shows and that the calendar will get, even when the agent gave none.
+    @Test func theNotificationSaysWhatIsDone() {
+        func event(_ start: String, _ end: String = "") -> String {
+            Block.PhoneRequest(action: .addEvent, title: "Dentiste", notes: "", list: "Perso", start: start, end: end, place: "").line
+        }
+        #expect(event("2026-12-24T18:00") == event("2026-12-24T18:00", "2026-12-24T19:00"))
+        #expect(event("2026-12-24").filter { $0 == "–" }.isEmpty && event("demain").hasPrefix("demain"))
     }
 }
 

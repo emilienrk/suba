@@ -83,7 +83,3 @@ extension Double {
         formatted(.number.grouping(.never).precision(.fractionLength(0...10)).locale(locale))
     }
 }
-
-extension String {
-    fileprivate var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
-}
