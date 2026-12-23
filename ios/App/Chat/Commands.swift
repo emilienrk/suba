@@ -51,7 +51,9 @@ extension ChatModel {
     @discardableResult
     func run(_ text: String) -> Bool {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines).split(maxSplits: 1, whereSeparator: \.isWhitespace)
-        guard let name = words.first, name.hasPrefix("/"), let command = AppCommand(rawValue: String(name.dropFirst())), canDo(command) else { return false }
+        guard let name = words.first, name.hasPrefix("/"), let command = AppCommand(rawValue: String(name.dropFirst())) else { return false }
+        // The agent may have ended just before: it is not to be told to stop.
+        guard canDo(command) || command == .stop else { return false }
         switch command {
         case .btw:
             guard words.count == 2 else { return true }  // the question is still to come
@@ -59,7 +61,7 @@ extension ChatModel {
         case .new where words.count == 1: startAnother()
         case .stop where words.count == 1:
             draft.text = ""
-            stop()
+            if canDo(.stop) { stop() }
         default: return false
         }
         return true
