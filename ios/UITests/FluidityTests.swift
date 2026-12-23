@@ -12,10 +12,22 @@ final class FluidityTests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func open(answer: String? = nil) {
-        app.launchArguments = ["-trial", "long"] + (answer.map { ["-answer", $0] } ?? [])
+    private func open(answer: String? = nil, _ more: [String] = []) {
+        app.launchArguments = ["-trial", "long"] + (answer.map { ["-answer", $0] } ?? []) + more
         app.launch()
     }
+
+    /// Milliseconds of delay a second while an answer is written, by `FrameMeter`: `XCTHitchMetric` sees nothing.
+    private func delay(for seconds: Int, _ more: String...) throws -> Double {
+        open(answer: "long", ["-meter", String(seconds)] + more.flatMap { [$0, "YES"] })
+        let result = app.staticTexts["meter"], isOver = NSPredicate(format: "label CONTAINS 'ms/s'")
+        Thread.sleep(forTimeInterval: Double(seconds))  // to look for it would be what is measured
+        wait(for: [expectation(for: isOver, evaluatedWith: result)], timeout: 30)
+        print("fluidity: \(result.label)")
+        return try XCTUnwrap(result.label.split(separator: " ").first.flatMap { Double($0) })
+    }
+
+    private var isOnIPhone: Bool { ProcessInfo.processInfo.environment["SIMULATOR_UDID"] == nil }
 
     private func drag(from start: CGFloat, to end: CGFloat, _ velocity: XCUIGestureVelocity) {
         func point(_ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
@@ -28,21 +40,21 @@ final class FluidityTests: XCTestCase {
         return options
     }
 
-    /// Under 5 ms of hitches per second.
-    func testThrowsWhileAnAnswerIsWritten() {
-        open(answer: "long")
-        measure(metrics: [XCTHitchMetric(application: app)], options: once) {
-            for _ in 0..<4 { drag(from: 0.3, to: 0.8, .fast) }
-            for _ in 0..<4 { drag(from: 0.75, to: 0.2, .fast) }
-        }
+    /// Under 5 ms of delay a second.
+    func testThrowsWhileAnAnswerIsWritten() throws {
+        let delay = try delay(for: 24, "-throw")
+        if isOnIPhone { XCTAssertLessThan(delay, 5) }
     }
 
     /// The same measure without a finger, where every frame draws new text.
-    func testAnswerIsWritten() {
-        open(answer: "long")
-        measure(metrics: [XCTHitchMetric(application: app)], options: once) {
-            Thread.sleep(forTimeInterval: 8)
-        }
+    func testAnswerIsWritten() throws {
+        let delay = try delay(for: 14)
+        if isOnIPhone { XCTAssertLessThan(delay, 5) }
+    }
+
+    /// The counter works: the app stops for 80 ms every 60 frames.
+    func testAStallIsSeen() throws {
+        XCTAssertGreaterThan(try delay(for: 6, "-stall"), 60)
     }
 
     /// Under 100 ms, from the touch to the first frame.
@@ -68,6 +80,18 @@ final class FluidityTests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.7)
             XCTAssertEqual(try middle(), before)
         }
+    }
+
+    /// What waited below the screen is all there once the user goes to it, down to the last word.
+    func testGoesToTheEndOfALongAnswer() {
+        open(answer: "burst")
+        let newest = app.buttons["Aller au dernier message"]
+        XCTAssert(newest.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.staticTexts["Voilà, c’est tout."].exists)
+        newest.tap()
+        XCTAssert(app.staticTexts["Voilà, c’est tout."].waitForExistence(timeout: 10))
+        XCTAssert(app.buttons["Copier"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Partager"].firstMatch.isHittable)
     }
 
     private func middle() throws -> Data {

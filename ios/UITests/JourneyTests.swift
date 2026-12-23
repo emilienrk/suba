@@ -125,7 +125,12 @@ final class JourneyTests: TrialCase {
             relaunch(page: "suba://conversation/\(conversation)")
             waitFor("Dossier \(number)")
             try await Task.sleep(for: .seconds(1.5))
-            XCTAssertEqual(try messages(), written, "with \(number + 1) rows")
+            let read = try messages()
+            if read != written, let folder = ProcessInfo.processInfo.environment["SUBA_SHOTS"] {
+                try written.write(to: URL(filePath: folder).appending(path: "written.png"))
+                try read.write(to: URL(filePath: folder).appending(path: "read.png"))
+            }
+            XCTAssertEqual(read, written, "with \(number + 1) rows")
         }
     }
 

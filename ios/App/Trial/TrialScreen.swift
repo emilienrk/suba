@@ -23,12 +23,17 @@ struct TrialScreen: View {
                 ProgressView()
             }
         }
+        .overlay(alignment: .top) {
+            if let meter = FrameMeter.shared { Text(verbatim: meter.result).font(.caption2).accessibilityIdentifier("meter") }
+        }
         .task {
             server = try? await FalseServer(messages: name == "samples" ? FalseServer.samples : FalseServer.long())
             if name != "list" { path = [FalseServer.conversation] }
             guard let name = UserDefaults.standard.string(forKey: "answer"), let answer = FalseServer.Answer(rawValue: name),
                   (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
+            async let measure: Void? = FrameMeter.shared?.run()
             await server?.write(answer)
+            _ = await measure
         }
     }
 }

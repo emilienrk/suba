@@ -11,6 +11,8 @@ public final class FalseServer {
         /// Whole paragraphs, like Codex.
         case paragraphs
         case long
+        /// As long, and all at once: most of it waits below the screen.
+        case burst
     }
 
     public nonisolated static let conversation = "trial"
@@ -29,12 +31,13 @@ public final class FalseServer {
     }
 
     public func write(_ answer: Answer) async {
-        let text = answer == .long ? Samples.answers.map(\.text).joined(separator: "\n") : Samples.answer("disque-plein")
+        let isLong = answer == .long || answer == .burst
+        let text = isLong ? Samples.answers.map(\.text).joined(separator: "\n") + "\n\nVoilà, c’est tout." : Samples.answer("disque-plein")
         let id = UUID().uuidString
         await change(Self.message("q-\(id)", position + 1, "Fais-moi le tour complet."),
                      Self.message(id, position + 2, "", status: "running", rev: revision + 1))
         position += 2
-        for piece in answer == .paragraphs ? Self.paragraphs(text) : Self.words(text) {
+        for piece in answer == .burst ? [(text, .zero)] : answer == .paragraphs ? Self.paragraphs(text) : Self.words(text) {
             client.live.apply(event: Self.data(["message": id, "step": 1, "add": piece.text]))
             try? await Task.sleep(for: piece.pause)
         }
