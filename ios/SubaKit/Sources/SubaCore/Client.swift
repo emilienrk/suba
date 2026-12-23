@@ -183,6 +183,13 @@ public final class Client {
         discard(OutboxItem.id(ofBlock: block))
     }
 
+    /// Needs a connection, unless the server knows none of them. Nothing brings them back.
+    public func delete(_ conversations: [String]) async throws {
+        let known = conversations.filter { (try? store.conversation($0))?.rev != 0 }
+        if !known.isEmpty { try await api.deleteConversations(known) }
+        try store.forget(conversations)
+    }
+
     private func sendWaiting() {
         Task { await outbox.send() }
     }

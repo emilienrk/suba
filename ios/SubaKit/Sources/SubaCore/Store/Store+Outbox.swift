@@ -80,6 +80,17 @@ extension Store {
         }
     }
 
+    /// They were deleted on the server. What waited to leave goes with them, or it would make them again.
+    func forget(_ conversations: [String]) throws {
+        let ids = StatementArguments(conversations), marks = databaseQuestionMarks(count: conversations.count)
+        try database.write { db in
+            for table in ["outbox", "drafts"] {
+                try db.execute(sql: "DELETE FROM \(table) WHERE conversation_id IN (\(marks))", arguments: ids)
+            }
+            try db.execute(sql: "DELETE FROM conversations WHERE id IN (\(marks))", arguments: ids)
+        }
+    }
+
     private static func enqueue(
         _ db: Database, _ kind: OutboxItem.Kind, id: String, _ conversation: String, _ body: some Encodable, at date: Date = .now
     ) throws {

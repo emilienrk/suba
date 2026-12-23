@@ -14,8 +14,18 @@ public struct ConversationRow: Identifiable, Equatable, Sendable {
 
 public enum ConversationFilter: Hashable, Sendable {
     case all
+    /// Without those that a task or a webhook made, which are then in `automatic`.
+    case personal, automatic
     case agent(String)
     case archived
+
+    fileprivate var isAutomatic: Bool? {
+        switch self {
+        case .personal: false
+        case .automatic: true
+        default: nil
+        }
+    }
 }
 
 /// A conversation as the database has it: what its list has to show, without the text of the messages.
@@ -119,8 +129,9 @@ extension Store {
             SELECT coalesce(edited, json) AS json,
                 EXISTS (SELECT 1 FROM messages WHERE conversation_id = c.id AND json ->> '$.status' = 'running') AS works,
                 EXISTS (SELECT 1 FROM outbox WHERE conversation_id = c.id AND error IS NOT NULL) AS refused
-            FROM conversations c WHERE archived = ? AND (?2 IS NULL OR agent_id = ?2) ORDER BY pinned DESC, active_at DESC
-            """, arguments: [filter == .archived, agent]).compactMap { row in
+            FROM conversations c WHERE archived = ? AND (?2 IS NULL OR agent_id = ?2) AND (?3 IS NULL OR (origin != 'app') = ?3)
+            ORDER BY pinned DESC, active_at DESC
+            """, arguments: [filter == .archived, agent, filter.isAutomatic]).compactMap { row in
             guard let conversation: Conversation = try? Wire.decode(from: Data((row["json"] as String).utf8)) else { return nil }
             return ConversationRow(conversation: conversation, isAtWork: row["works"], isRefused: row["refused"])
         }

@@ -183,8 +183,10 @@ final class SettingsTests: TrialCase {
         handle.press(forDuration: 0.6, thenDragTo: handles.element(boundBy: 0))
         try await eventually("it has not moved") { try await other.agent(id).position < 3 }
         app.buttons["OK"].firstMatch.tap()
+        XCTAssert(app.buttons["Modifier"].waitForExistence(timeout: 5))
 
-        button(name).swipeLeft()
+        // The list ignores a swipe while its handles go away.
+        for _ in 0..<3 where !app.buttons["Supprimer"].firstMatch.waitForExistence(timeout: 1) { button(name).swipeLeft() }
         tap(app.buttons["Supprimer"].firstMatch)
         XCTAssert(app.staticTexts["Supprimer \(name) ?"].waitForExistence(timeout: 5))
         try shoot("agents-delete")
@@ -193,6 +195,8 @@ final class SettingsTests: TrialCase {
         try await Task.sleep(for: .seconds(1))
 
         tap(button(name))
+        // The row may still be open on its « Supprimer »: that tap has only closed it, as in any list of iOS.
+        if !element("instructions").waitForExistence(timeout: 3) { tap(button(name)) }
         XCTAssert(element("instructions").waitForExistence(timeout: 10))
         tap(button("Supprimer cet agent"))
         XCTAssert(app.buttons["Supprimer"].waitForExistence(timeout: 5))
