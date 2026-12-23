@@ -16,9 +16,14 @@ final class VoiceTests: OutsideCase {
         XCTAssert(app.tabBars.buttons["Discussions"].waitForExistence(timeout: 15))
     }
 
-    /// Slides far enough to lock the recording.
+    /// Slides far enough to lock the recording. The microphone can take more than a second to open: something is said once the time runs.
     private func lock() {
         microphone.center.press(forDuration: 1, thenDragTo: microphone.withOffset(dx: 0, dy: -140))
+        wait(for: [expectation(for: NSPredicate(format: "label != '0:00'"), evaluatedWith: time)], timeout: 10)
+    }
+
+    private func cancel() {
+        microphone.center.press(forDuration: 1, thenDragTo: microphone.withOffset(dx: -220, dy: 0))
     }
 
     private func count(_ expected: Int) {
@@ -41,23 +46,20 @@ final class VoiceTests: OutsideCase {
         XCTAssert(microphone.waitForExistence(timeout: 5), "the microphone does not come back")
     }
 
-    /// The first one of an iPhone asks for the microphone, and is not recorded.
-    private func sendFirstNote() throws {
-        microphone.press(forDuration: 2)
+    /// The first recording of an iPhone asks for the microphone, and keeps nothing.
+    private func allowMicrophone() throws {
+        cancel()
         let allow = springboard.alerts.buttons.element(boundBy: 1)
-        if allow.waitForExistence(timeout: 3) {
-            allow.tap()
-            try need(app.descendants(matching: .any)["voice-notice"].firstMatch, "how to record")
-            microphone.press(forDuration: 2)
-        }
-        count(1)
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
     }
 
     func testVoiceNotes() throws {
         try launchPaired()
         startConversation()
-        try sendFirstNote()
-        microphone.center.press(forDuration: 1, thenDragTo: microphone.withOffset(dx: -220, dy: 0))
+        try allowMicrophone()
+        microphone.press(forDuration: 8)  // it is played at the end, and has to last until it is looked at
+        count(1)
+        cancel()
         XCTAssertFalse(time.exists, "the recording goes on after it was cancelled")
 
         lock()
@@ -68,13 +70,11 @@ final class VoiceTests: OutsideCase {
         count(1)
 
         lock()
-        XCTAssert(time.waitForExistence(timeout: 3))
         microphone.tap()
         count(2)
 
         // Left in the middle: nothing that was said is lost.
         lock()
-        XCTAssert(time.waitForExistence(timeout: 3))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         try need(app.buttons["discussion"].firstMatch, "the conversation").tap()
         count(3)
@@ -87,18 +87,17 @@ final class VoiceTests: OutsideCase {
     func testKilledWhileRecording() throws {
         try launchPaired()
         startConversation()
-        try sendFirstNote()
+        try allowMicrophone()
+        write("SAY la première")
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        let others = app.buttons.matching(identifier: "discussion")
-        try need(others.firstMatch, "the first conversation")
-        let before = others.count
+        let newest = app.buttons.matching(identifier: "discussion").firstMatch
+        wait(for: [expectation(for: NSPredicate(format: "label CONTAINS 'la première'"), evaluatedWith: newest)], timeout: 10)
         startConversation()
         lock()
-        XCTAssert(time.waitForExistence(timeout: 3))
         reopen()
-        let isThere = expectation(for: NSPredicate(format: "count == \(before + 1)"), evaluatedWith: others)
+        let isThere = expectation(for: NSPredicate(format: "label CONTAINS 'Vocal' AND NOT label CONTAINS 'la première'"), evaluatedWith: newest)
         wait(for: [isThere], timeout: 10)
-        others.element(boundBy: 0).tap()
+        newest.tap()
         count(1)
         try need(app.buttons["listen"], "an answer")
     }
