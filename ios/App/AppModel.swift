@@ -40,6 +40,7 @@ final class AppModel {
     private func open(_ credentials: Credentials) {
         do {
             client = try Client(credentials, folder: Self.folder, shared: .group)
+            SpokenMessage.shared.recover()
         } catch {
             logger.error("the database does not open: \(error)")
         }
@@ -59,6 +60,7 @@ final class AppModel {
         self.client = nil
         self.goodbye = goodbye
         (router.tab, router.discussions, router.settings) = (.discussions, [], [])
+        await SpokenMessage.shared.cancel()
         Credentials.erase()
         await client.erase()
     }

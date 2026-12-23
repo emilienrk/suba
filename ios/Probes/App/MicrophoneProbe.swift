@@ -15,13 +15,6 @@ struct RecordProbeIntent: AudioRecordingIntent {
     }
 }
 
-struct ProbeShortcuts: AppShortcutsProvider {
-    static var appShortcuts: [AppShortcut] {
-        AppShortcut(intent: RecordProbeIntent(), phrases: ["Enregistrer avec \(.applicationName)"],
-                    shortTitle: "Sonde : micro", systemImageName: "mic")
-    }
-}
-
 @MainActor @Observable
 final class MicrophoneProbe {
     static let shared = MicrophoneProbe()
@@ -134,7 +127,7 @@ struct MicrophoneProbeScreen: View {
         List {
             Section {
                 Text("1. Touche « Essayer ici » et autorise le micro. Parle, puis arrête.")
-                Text("2. Réglages, Bouton Action, Raccourci, puis « Sonde : micro » de Suba.")
+                Text("2. App Raccourcis : un raccourci avec l’action « Sonde : micro », puis Réglages, Bouton Action, Raccourci.")
                 Text("3. Ferme l’app en la balayant. Appuie longuement sur le bouton Action, parle, appuie de nouveau.")
                 Text("4. Recommence avec l’iPhone verrouillé, puis reviens lire le journal.")
             }

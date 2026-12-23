@@ -1,4 +1,4 @@
-import Foundation
+import AVFAudio
 import Observation
 import SubaCore
 
@@ -24,7 +24,7 @@ final class Dictation {
     private(set) var error: (any Error)?
 
     /// Then it stops, and waits for the user.
-    static let limit = Duration.seconds(300)
+    nonisolated static let limit = TrialVoice.limit ?? .seconds(300)
 
     @ObservationIgnored private let desk: AudioDesk
     @ObservationIgnored private var opening: Task<Void, any Error>?
@@ -32,9 +32,17 @@ final class Dictation {
     @ObservationIgnored private var following: Task<Void, Never>?
     @ObservationIgnored private var limiting: Task<Void, Never>?
     @ObservationIgnored private var microphone: Microphone?
+    @ObservationIgnored private var trial: TrialVoice?
 
     init(desk: AudioDesk) {
         self.desk = desk
+    }
+
+    /// True when `start` has nothing to ask, and nothing to download.
+    static func isReady(_ language: Locale) async -> Bool {
+        if TrialVoice.words != nil { return true }
+        guard AVAudioApplication.shared.recordPermission == .granted else { return false }
+        return await Transcriber.readiness(language) == .ready
     }
 
     /// Throws a `VoiceError`, a `CancellationError` after `cancel`, or `Transcriber.Unavailable`: record a voice note instead.
@@ -42,6 +50,11 @@ final class Dictation {
         guard state == .idle else { throw VoiceError.busy }
         (state, text, error) = (.starting, DictatedText(), nil)
         let opening = Task {
+            if let words = TrialVoice.words {
+                let trial = TrialVoice(words)
+                self.trial = trial
+                return listen(to: trial.text)
+            }
             let transcriber = try await Transcriber(language: language, words: words)
             _ = try await Voice.allowMicrophone()
             if await Transcriber.readiness(language) == .needsModel {
@@ -57,10 +70,9 @@ final class Dictation {
                 microphone.close()
                 throw CancellationError()
             }
-            (self.microphone, state) = (microphone, .listening)
-            write(transcriber.text(of: microphone.sound))
+            self.microphone = microphone
+            listen(to: transcriber.text(of: microphone.sound))
             following = Task { for await moment in microphone.moments { height = moment.height } }
-            limiting = Task { if (try? await Task.sleep(for: Self.limit)) != nil { close() } }
         }
         self.opening = opening
         do {
@@ -89,6 +101,12 @@ final class Dictation {
         (state, text, download) = (.idle, DictatedText(), nil)
     }
 
+    private func listen(to text: AsyncThrowingStream<DictatedText, any Error>) {
+        state = .listening
+        write(text)
+        limiting = Task { if (try? await Task.sleep(for: Self.limit)) != nil { close() } }
+    }
+
     private func write(_ states: AsyncThrowingStream<DictatedText, any Error>) {
         writing = Task {
             do {
@@ -106,6 +124,7 @@ final class Dictation {
     private func close() {
         guard state == .listening else { return }
         microphone?.close()
+        trial?.close()
         limiting?.cancel()
         following?.cancel()
         (state, microphone, height) = (.finishing, nil, 0)

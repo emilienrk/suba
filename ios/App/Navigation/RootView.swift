@@ -13,6 +13,7 @@ struct RootView: View {
                 TabsView(router: app.router)
                     .environment(client)
                     .environment(app.router)
+                    .onChange(of: client.agents.map(\.name), initial: true) { SubaShortcuts.updateAppShortcutParameters() }
                     .onChange(of: client.isRemoved) { if client.isRemoved { Task { await app.unpair(.removed) } } }
                     .id(ObjectIdentifier(client))
             } else {
@@ -27,6 +28,7 @@ struct RootView: View {
         }
         .onChange(of: phase, initial: true) { app.phaseChanged(phase) }
         .onChange(of: theme, initial: true) { Self.apply(theme) }
+        .onChange(of: SpokenMessage.shared.state != .idle, initial: true) { _, isUnderWay in ListeningScreen.show(isUnderWay) }
         .alert("Cet iPhone est déjà relié", isPresented: Bindable(app).isAlreadyPaired) {} message: {
             Text("Délie-le d’abord dans Réglages, Serveur, pour le relier à un autre serveur.")
         }
