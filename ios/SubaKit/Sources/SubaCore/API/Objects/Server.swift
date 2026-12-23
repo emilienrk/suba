@@ -181,7 +181,7 @@ public struct Memory: Codable, Equatable, Sendable {
     public var changes: [Change]
 }
 
-public struct Voice: Codable, Identifiable, Equatable, Sendable {
+public struct ServerVoice: Codable, Identifiable, Equatable, Sendable {
     public var id: String
     public var name: String
     /// `fr-FR`.

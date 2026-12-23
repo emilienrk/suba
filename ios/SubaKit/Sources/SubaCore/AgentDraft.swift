@@ -116,7 +116,3 @@ extension AgentChanges {
         }
     }
 }
-
-extension String {
-    fileprivate var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
-}

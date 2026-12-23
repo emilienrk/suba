@@ -285,8 +285,8 @@ extension API {
         try await get("/usage")
     }
 
-    public func voices() async throws -> [Voice] {
-        struct Answer: Decodable { var voices: [Voice] }
+    public func voices() async throws -> [ServerVoice] {
+        struct Answer: Decodable { var voices: [ServerVoice] }
         let answer: Answer = try await get("/voices")
         return answer.voices
     }

@@ -35,7 +35,7 @@ extension Backend {
     }
 }
 
-extension Voice {
+extension ServerVoice {
     /// « Vivienne », of « Microsoft VivienneMultilingual Online (Natural) - French (France) », and « Google Aoede, voix féminine », of
     /// « Google Aoede (female) ». Another name stays as it is.
     public var shortName: String {

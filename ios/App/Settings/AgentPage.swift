@@ -12,7 +12,7 @@ struct AgentPage: View {
     @State private var draft: AgentDraft?
     @State private var backends = Remote<[Backend]>()
     @State private var secrets = Remote<[SecretName]>()
-    @State private var voices = Remote<[Voice]>()
+    @State private var voices = Remote<[ServerVoice]>()
     /// Null inside: the server is too old to list them.
     @State private var servers = Remote<[MCPServer]?>()
     @State private var errand = Errand()

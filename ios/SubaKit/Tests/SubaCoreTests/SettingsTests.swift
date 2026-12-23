@@ -85,6 +85,6 @@ import Testing
         ("Une autre (3)", "Une autre (3)"),
     ])
     func voices(name: String, short: String) {
-        #expect(Voice(id: "any", name: name, language: "fr-FR").shortName == short)
+        #expect(ServerVoice(id: "any", name: name, language: "fr-FR").shortName == short)
     }
 }

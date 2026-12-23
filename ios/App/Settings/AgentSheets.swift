@@ -66,7 +66,7 @@ struct AvatarSheet: View {
 /// The voices of the server, those of the iPhone's language first.
 struct VoiceSheet: View {
     @Binding var voice: String?
-    let voices: [Voice]
+    let voices: [ServerVoice]
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
@@ -88,7 +88,7 @@ struct VoiceSheet: View {
         }
     }
 
-    private struct Group { var language: String, name: String, voices: [Voice] }
+    private struct Group { var language: String, name: String, voices: [ServerVoice] }
 
     private var groups: [Group] {
         let mine = Locale.current.language.languageCode?.identifier ?? "fr"
