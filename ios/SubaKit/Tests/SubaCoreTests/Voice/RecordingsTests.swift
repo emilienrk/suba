@@ -82,6 +82,36 @@ import Testing
         }
     }
 
+    /// Left in the middle: it waits, and goes on from where it was. Only what the user sent leaves by itself.
+    @Test func aRecordingLeftInTheMiddle() async throws {
+        try await with { recordings in
+            let first = Conversation.Choice(agent: "coder", backend: "codex")
+            let recording = try recordings.begin(in: "chat", first: first)
+            try record(2, to: recordings.nextPart(of: recording))
+            try Data().write(to: recordings.nextPart(of: recording))  // the app died as the microphone opened
+
+            let again = try Recordings(folder: folder), found = try #require(again.waiting().first)
+            #expect(found.first == first && !again.isOver(found))
+            let progress = try #require(await again.progress(of: found))
+            #expect(abs(progress.seconds - 2) < 0.2 && progress.heights.count >= 19)
+            #expect(!again.isOver(found), "to look at it is not to send it")
+
+            try record(2, to: again.nextPart(of: found))
+            let note = try #require(await again.note(of: found))
+            #expect(abs(try #require(note.file.info.seconds) - 4) < 0.3)
+            #expect(note.first == first && again.isOver(found))
+        }
+    }
+
+    @Test(arguments: [0.0, 0.2])
+    func nothingWasSaidBeforeLeaving(seconds: Double) async throws {
+        try await with { recordings in
+            let recording = try recordings.begin(in: "chat")
+            if seconds > 0 { try record(seconds, to: recordings.nextPart(of: recording)) }
+            #expect(await recordings.progress(of: recording) == nil && recordings.waiting().isEmpty)
+        }
+    }
+
     /// The microphone of the headphones takes over from that of the iPhone, and the app dies: nothing was left in memory.
     @available(macOS 27, *)
     @Test func whatTheMicrophoneGives() async throws {
@@ -134,6 +164,9 @@ import Testing
             try Data(repeating: 7, count: 5_000).write(to: recordings.nextPart(of: recording))
             await #expect(throws: (any Error).self) { try await recordings.note(of: recording) }
             #expect(recordings.waiting().count == 1)
+            let another = try recordings.begin(in: "chat")
+            try Data(repeating: 7, count: 5_000).write(to: recordings.nextPart(of: another))
+            #expect(await recordings.progress(of: another) != nil && recordings.waiting().count == 2)
         }
     }
 

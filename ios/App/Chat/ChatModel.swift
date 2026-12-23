@@ -44,7 +44,10 @@ final class ChatModel {
     }
     private(set) var isEmpty = true
     let draft: Draft
-    @ObservationIgnored private(set) lazy var voice = VoiceInput(conversation: id) { [weak self] note in
+    @ObservationIgnored private(set) lazy var voice = VoiceInput(conversation: id, first: { [weak self] in
+        guard let self, conversation == nil else { return nil }
+        return first
+    }) { [weak self] note in
         guard let self else { throw CancellationError() }  // never: `close` waits for it
         justSent = note.file.id
         do { try client.send(note, first: first) } catch { justSent = nil; throw error }
@@ -86,6 +89,7 @@ final class ChatModel {
     /// From the moment it is on screen, until `close`.
     func open() {
         guard followers.isEmpty else { return }
+        voice.open()
         followers = [
             Task { [weak self, id, store = client.store] in
                 do {
@@ -113,6 +117,7 @@ final class ChatModel {
         Task {
             await voice.close()
             draft.save()  // the last words that were dictated
+            await Voice.shared.lookForLost(client)
         }
     }
 

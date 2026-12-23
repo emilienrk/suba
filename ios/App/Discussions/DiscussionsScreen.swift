@@ -46,6 +46,7 @@ struct DiscussionsScreen: View {
             .navigationDestination(for: Router.Chat.self) { ChatScreen(destination: $0).id($0.id) }
         }
         .sheet(isPresented: $isChoosing) { AgentSheet { router.newConversation(with: $0) } }
+        .asksForLostVoice()
     }
 
     private var list: some View {

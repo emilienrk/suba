@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import SubaCore
 
-/// Records a voice note. Everything is on the disk as it is said: whatever happens, `waiting` finds it again.
+/// Records a voice note. Everything is on the disk as it is said: whatever happens, `restore` finds it again.
 @MainActor @Observable
 final class VoiceRecorder {
     enum State {
@@ -41,13 +41,13 @@ final class VoiceRecorder {
     // MARK: What the user does
 
     /// Throws a `VoiceError`, or a `CancellationError` after `cancel`.
-    func start(in conversation: String, incognito: Bool = false) async throws {
+    func start(in conversation: String, first: Conversation.Choice? = nil, incognito: Bool = false) async throws {
         guard state == .idle else { throw VoiceError.busy }
         state = .starting
         try await open {
             if try await Voice.allowMicrophone() { throw VoiceError.justAllowed }
             let recordings = try Recordings(folder: incognito ? Self.incognitoFolder : self.folder)
-            (self.recordings, self.recording) = (recordings, try recordings.begin(in: conversation))
+            (self.recordings, self.recording) = (recordings, try recordings.begin(in: conversation, first: first))
         }
     }
 
@@ -83,14 +83,56 @@ final class VoiceRecorder {
         reset()
     }
 
-    /// The notes that the app did not have the time to send, the first ones first.
-    func waiting() async -> [VoiceNote] {
+    /// The screen leaves in the middle. What was said stays on the disk, for `restore`.
+    func leave() {
+        opening?.cancel()
+        close()
+        reset()
+    }
+
+    /// In pause again, what was left in this conversation. False when there is nothing, or when another one records.
+    func restore(in conversation: String) async -> Bool {
+        await writing?.value
+        guard let recordings = try? Recordings(folder: folder) else { return false }
+        for left in halves(recordings) where left.conversation == conversation {
+            guard let progress = await recordings.progress(of: left) else { continue }
+            guard state == .idle, !Task.isCancelled else { return false }
+            (self.recordings, recording, state) = (recordings, left, .paused)
+            (seconds, heights) = (progress.seconds, progress.heights.suffix(Self.shown))
+            return true
+        }
+        return false
+    }
+
+    /// The notes that the user sent, and that the app did not have the time to hand over, the first ones first.
+    func leaving() async -> [VoiceNote] {
         guard let recordings = try? Recordings(folder: folder) else { return [] }
         var notes: [VoiceNote] = []
-        for left in recordings.waiting() where left.id != recording?.id && !finishing.contains(left.id) {
+        for left in free(recordings) where recordings.isOver(left) {
             if let note = try? await recordings.note(of: left) { notes.append(note) }
         }
         return notes
+    }
+
+    /// The first one that was left in the middle, and that fits. With how long it is.
+    func half(where fits: (Recordings.Recording) -> Bool) async -> (Recordings.Recording, seconds: Double)? {
+        await writing?.value
+        guard let recordings = try? Recordings(folder: folder) else { return nil }
+        for left in halves(recordings) where fits(left) {
+            if let progress = await recordings.progress(of: left) { return (left, progress.seconds) }
+        }
+        return nil
+    }
+
+    func note(of left: Recordings.Recording) async throws -> VoiceNote? { try await Recordings(folder: folder).note(of: left) }
+
+    func discard(_ left: Recordings.Recording) { try? Recordings(folder: folder).discard(left) }
+
+    private func halves(_ recordings: Recordings) -> [Recordings.Recording] { free(recordings).filter { !recordings.isOver($0) } }
+
+    /// Neither the one that is being recorded, nor one that is on its way.
+    private func free(_ recordings: Recordings) -> [Recordings.Recording] {
+        recordings.waiting().filter { $0.id != recording?.id && !finishing.contains($0.id) }
     }
 
     /// Whether the app died, or failed, before the end of a note. Without a look inside.
@@ -113,7 +155,8 @@ final class VoiceRecorder {
     /// This iPhone is not paired any more.
     func forget() async {
         cancel()
-        for note in await waiting() { note.discard() }
+        await writing?.value
+        try? FileManager.default.removeItem(at: folder)
     }
 
     // MARK: The microphone
