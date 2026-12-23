@@ -21,7 +21,6 @@ final class NotificationTests: OutsideCase {
         try launchPaired(port: proxy.port)
         startConversation()
         write("SAY premier")
-        allowNotifications()
         waitFor("premier")
         // The server has the token of this iPhone.
         for _ in 0..<50 {
@@ -112,6 +111,15 @@ final class NotificationTests: OutsideCase {
         try press("Cette nuit")
         try await message(conversation, "the answer") { $0.text == "Cette nuit" }
         XCTAssertFalse(isOpen)
+    }
+
+    func testAnOptionWithTheAppOpen() async throws {
+        app.navigationBars.buttons.firstMatch.tap()
+        let conversation = try await say(Self.question, in: "Sauvegarde du homelab")
+        try unfold("La place est libérée")
+        try press("Jamais")
+        try await message(conversation, "the answer") { $0.text == "Jamais" }
+        XCTAssert(isOpen)
     }
 
     func testWordsForAQuestionWithTheAppInTheBackground() async throws {

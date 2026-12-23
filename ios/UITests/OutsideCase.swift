@@ -32,10 +32,4 @@ class OutsideCase: TrialCase {
         }
         return element
     }
-
-    /// The first message is what iOS asks for.
-    func allowNotifications() {
-        let allow = springboard.alerts.buttons["Autoriser"]
-        if allow.waitForExistence(timeout: 2) { allow.tap() }
-    }
 }
