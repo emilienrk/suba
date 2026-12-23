@@ -184,13 +184,12 @@ actor Uploads {
                     try await Self.cut(content, from: part * state.partSize, size: progress.bytes(part), into: url)
                 } catch where isMoving && FileProblem(error) == .noRoom {
                     starving.insert(file)
-                    // What was on its way may have arrived during the cut, when nobody was waiting for its room yet.
-                    if await !sender.running().keys.contains(where: { $0.file == file }), starving.remove(file) != nil { again.insert(file) }
                     return
                 }
             }
+            guard !isClosed else { return }  // the next launch goes on from there
             // Taken back while it was being cut.
-            guard !isClosed, self.progress[file] != nil else { return place.remove() }
+            guard self.progress[file] != nil else { return place.remove() }
             sender.send(.init(file, part), api.uploadRequest(file: file, part: part, key: key), from: url)
             isMoving = true
         }
@@ -227,8 +226,10 @@ actor Uploads {
             progress[file]?.left.remove(part.number)
             refusals[file] = nil
             await patiences[file]?.reset()
-            // It was the last one, as far as we know, or there is room for another now.
-            if progress[file]?.left.isEmpty != false || starving.remove(file) != nil { await follow(file) }
+            // It was the last one, or there is room for another now. When nothing else is on its way, `advance` may be busy with an
+            // answer of the server that is older than this part: it has to ask again.
+            let isRoom = starving.remove(file) != nil, isLast = await !sender.running().keys.contains { $0.file == file }
+            if isRoom || isLast || progress[file]?.left.isEmpty != false { await follow(file) }
         case .failure(let error as URLError) where error.code == .cancelled:
             break  // by us, or by the user who closed the app: `open` looks at what is missing
         case .failure(let error) where error.isPassing:
