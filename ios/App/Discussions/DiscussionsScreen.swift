@@ -9,6 +9,11 @@ struct DiscussionsScreen: View {
     @State private var rows: [ConversationRow]?
     @State private var query = ""
     @State private var isChoosing = false
+    @State private var renamed: Conversation?
+    @State private var deleted: [Conversation] = []
+    /// Null: nothing is being selected.
+    @State private var selected: Set<String>?
+    @AppStorage(Preferences.automaticApart) private var automaticApart = true
 
     var body: some View {
         @Bindable var router = router
@@ -24,40 +29,98 @@ struct DiscussionsScreen: View {
             .offlineBanner(client)
             .navigationTitle("Discussions")
             .toolbarTitleDisplayMode(.inlineLarge)
-            // A3 and A8: the selection, and the incognito button, go here.
+            // A8: the incognito button goes here.
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Nouvelle discussion", systemImage: "square.and.pencil", action: start).disabled(client.agents.isEmpty)
+                if selected == nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Nouvelle discussion", systemImage: "square.and.pencil", action: start).disabled(client.agents.isEmpty)
+                    }
+                } else {
+                    ToolbarItemGroup(placement: .bottomBar) { selectionBar }
                 }
             }
+            .toolbarVisibility(selected == nil ? .automatic : .hidden, for: .tabBar)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Rechercher partout")
+            .renaming($renamed)
+            .deleting($deleted) { selected = nil }
             .navigationDestination(for: Router.Chat.self) { ChatScreen(destination: $0).id($0.id) }
         }
         .sheet(isPresented: $isChoosing) { AgentSheet { router.newConversation(with: $0) } }
     }
 
     private var list: some View {
-        List {
-            FilterBar(filter: $filter)
+        List(selection: Binding { selected ?? [] } set: { if selected != nil { selected = $0 } }) {
+            FilterBar(filter: $filter, automaticApart: automaticApart)
+                .selectionDisabled()
                 .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 6, trailing: 0))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
-            ForEach(rows ?? []) { row in
-                Button { router.discussions = [.init(id: row.id)] } label: { DiscussionRow(row: row) }
-                    .buttonStyle(.plain)
-                    .listRowInsets(EdgeInsets(top: 9, leading: 16, bottom: 9, trailing: 16))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .accessibilityIdentifier("discussion")
-            }
-            if rows?.isEmpty == true { empty.listRowSeparator(.hidden).listRowBackground(Color.clear) }
+            ForEach(rows ?? []) { line($0) }
+            if rows?.isEmpty == true { empty.listRowSeparator(.hidden).listRowBackground(Color.clear).selectionDisabled() }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .task(id: filter) {
-            rows = try? client.store.conversations(filter)
-            do { for try await found in client.store.following(filter) { rows = found } } catch {}
+        .environment(\.editMode, .constant(selected == nil ? .inactive : .active))
+        .animation(.easeOut(duration: 0.2), value: selected == nil)
+        .task(id: shown) {
+            rows = try? client.store.conversations(shown)
+            do { for try await found in client.store.following(shown) { rows = found } } catch {}
         }
+        .onChange(of: automaticApart) { if filter == .automatic { filter = .all } }
+    }
+
+    private var shown: ConversationFilter { filter == .all && automaticApart ? .personal : filter }
+
+    private func line(_ row: ConversationRow) -> some View {
+        Button {
+            guard selected != nil else { return router.discussions = [.init(id: row.id)] }
+            selected?.formSymmetricDifference([row.id])
+        } label: {
+            DiscussionRow(row: row)
+        }
+        .buttonStyle(.plain)
+        .modifier(LineMenu(row: row, isOff: selected != nil, act: act))
+        .swipeActions(edge: .leading) {
+            Button(row.conversation.pinned ? "Désépingler" : "Épingler", systemImage: row.conversation.pinned ? "pin.slash" : "pin") {
+                client.change([row.id], ConversationChanges(pinned: !row.conversation.pinned))
+            }
+            .tint(Palette.accent)
+        }
+        .swipeActions(edge: .trailing) {
+            Button(row.conversation.archived ? "Désarchiver" : "Archiver", systemImage: row.conversation.archived ? "tray.and.arrow.up" : "archivebox") {
+                client.change([row.id], ConversationChanges(archived: !row.conversation.archived))
+            }
+            .tint(.gray)
+        }
+        .listRowInsets(EdgeInsets(top: 9, leading: 16, bottom: 9, trailing: 16))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .accessibilityIdentifier("discussion")
+    }
+
+    private func act(_ action: ConversationAction) {
+        switch action {
+        case .rename(let conversation): renamed = conversation
+        case .delete(let conversations): deleted = conversations
+        case .select(let conversation): selected = [conversation.id]
+        }
+    }
+
+    /// Those that are selected and still in the list.
+    private var chosen: [Conversation] { (rows ?? []).map(\.conversation).filter { selected?.contains($0.id) == true } }
+
+    @ViewBuilder private var selectionBar: some View {
+        Button("Annuler") { selected = nil }
+        Spacer()
+        Button(filter == .archived ? "Désarchiver" : "Archiver") {
+            client.change(chosen.map(\.id), ConversationChanges(archived: filter != .archived))
+            selected = nil
+        }
+        .disabled(chosen.isEmpty)
+        Spacer()
+        Button(chosen.isEmpty ? "Supprimer" : "Supprimer \(chosen.count)") { deleted = chosen }
+            .tint(Palette.danger)
+            .disabled(chosen.isEmpty)
     }
 
     private var empty: some View {
@@ -74,9 +137,28 @@ struct DiscussionsScreen: View {
     }
 }
 
-/// « Tous », each agent, « Archivées ».
+/// Above the menu, a peek at the conversation. Not at a locked one.
+private struct LineMenu: ViewModifier {
+    let row: ConversationRow
+    let isOff: Bool
+    let act: (ConversationAction) -> Void
+    @Environment(Client.self) private var client
+
+    func body(content: Content) -> some View {
+        if isOff {
+            content
+        } else if row.conversation.locked {
+            content.contextMenu { ConversationMenu(conversation: row.conversation, act: act) }
+        } else {
+            content.contextMenu { ConversationMenu(conversation: row.conversation, act: act) } preview: { ConversationPeek(row: row).environment(client) }
+        }
+    }
+}
+
+/// « Tous », each agent, « Automatiques », « Archivées ».
 private struct FilterBar: View {
     @Binding var filter: ConversationFilter
+    let automaticApart: Bool
     @Environment(Client.self) private var client
 
     var body: some View {
@@ -84,6 +166,7 @@ private struct FilterBar: View {
             HStack(spacing: 8) {
                 chip(.all, Text("Tous"))
                 if client.agents.count > 1 { ForEach(client.agents) { chip(.agent($0.id), Text($0.name)) } }
+                if automaticApart { chip(.automatic, Text("Automatiques")) }
                 chip(.archived, Text("Archivées"))
             }
             .padding(.horizontal, 16)

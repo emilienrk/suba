@@ -2,6 +2,13 @@ import LocalAuthentication
 import SubaUI
 import SwiftUI
 
+/// Face ID, or the code of the iPhone.
+enum Owner {
+    static func confirm(_ reason: String) async throws -> Bool {
+        try await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
+    }
+}
+
 /// A locked conversation asks for Face ID, or the code, each time. It locks again when it is left, and when the app is.
 struct LockGate<Content: View>: View {
     let isLocked: Bool
@@ -38,7 +45,7 @@ struct LockGate<Content: View>: View {
         isAsking = true
         defer { isAsking = false }
         do {
-            isOpen = try await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: String(localized: "Ouvrir une discussion verrouillée"))
+            isOpen = try await Owner.confirm(String(localized: "Ouvrir une discussion verrouillée"))
         } catch let error as LAError where error.code == .passcodeNotSet {
             problem = "Choisis un code dans les réglages de ton iPhone pour pouvoir l’ouvrir."
         } catch {}  // cancelled: the button is there

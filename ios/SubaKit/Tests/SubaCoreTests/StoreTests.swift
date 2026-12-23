@@ -295,3 +295,33 @@ extension Store {
         #expect(try store.search("longtail").isEmpty)
     }
 }
+
+@Suite struct TidyingTests {
+    @Test func theAutomaticOnesApart() async throws {
+        let store = try Store()
+        try await store.restart(from: Wrote.everything([
+            Wrote.conversation("mine"), Wrote.conversation("task", ["origin": "task"]), Wrote.conversation("hook", ["origin": "webhook:ci"]),
+            Wrote.conversation("old", ["origin": "task", "archived": true]),
+        ]))
+        func ids(_ filter: ConversationFilter) throws -> Set<String> { Set(try store.conversations(filter).map(\.id)) }
+        #expect(try ids(.all) == ["mine", "task", "hook"])
+        #expect(try ids(.personal) == ["mine"])
+        #expect(try ids(.automatic) == ["task", "hook"])
+        #expect(try ids(.archived) == ["old"])
+    }
+
+    /// A message that was refused, or that waits, must not make it again.
+    @Test func nothingBringsBackADeletedConversation() async throws {
+        let store = try Store()
+        try await store.restart(from: Wrote.everything([Wrote.conversation("c"), Wrote.conversation("other")]))
+        try store.send(OutgoingMessage(id: "waits", text: "pamplemousse"), to: "c")
+        try store.send(OutgoingMessage(id: "new", text: "pamplemousse"), to: "unknown")
+        try store.keep(draft: "pamplemousse", of: "c")
+        try store.forget(["c", "unknown"])
+        try await store.apply(["deleted": [["kind": "conversation", "id": "c"]]], 2)
+        #expect(try store.conversations(.all).map(\.id) == ["other"])
+        #expect(try store.waitingConversations().isEmpty)
+        #expect(try store.draft("c").isEmpty)
+        #expect(try store.search("pamplemousse").isEmpty)
+    }
+}
