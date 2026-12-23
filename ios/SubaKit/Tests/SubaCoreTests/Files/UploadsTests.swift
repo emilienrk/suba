@@ -1,0 +1,257 @@
+import CryptoKit
+import Foundation
+import GRDB
+import SubaTesting
+import Testing
+@testable import SubaCore
+
+/// Testing has one of its own.
+typealias Attachment = SubaCore.Attachment
+
+/// The files, against the real server.
+@MainActor @Suite(.serialized) struct UploadsTests {
+    private static let repository = (0..<6).reduce(URL(filePath: #filePath)) { url, _ in url.deletingLastPathComponent() }
+    private let folder = URL.temporaryDirectory.appending(path: "files-\(UUID().uuidString)", directoryHint: .isDirectory)
+
+    init() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    private func launch() async throws -> LaunchedServer {
+        try await LaunchedServer(repository: Self.repository.appending(path: "server"))
+    }
+
+    private func pair(_ server: TrialServer, port: UInt16? = nil) async throws -> Credentials {
+        try await API.pair(#require(PairingLink(server.link(port: port))), name: "Test")
+    }
+
+    /// `folder` is the one of the app: the same one is the same iPhone.
+    private func client(_ credentials: Credentials, shared: SharedFolder? = nil) throws -> Client {
+        let app = folder.appending(path: "app")
+        return try Client(api: API(credentials, shelf: .none), store: Store(folder: app), folder: app, shared: shared, background: .default)
+    }
+
+    private func until(_ what: Comment, seconds: Double = 20, _ condition: () async throws -> Bool) async throws {
+        let end = ContinuousClock.now + .seconds(seconds)
+        while try await !condition() {
+            try #require(ContinuousClock.now < end, what)
+            try await Task.sleep(for: .milliseconds(30))
+        }
+    }
+
+    /// Of bytes that nothing can guess, a megabyte at a time.
+    private func file(_ name: String, size: Int) throws -> Attachment {
+        let id = newID(), place = FilePlace(id, in: folder.appending(path: "drafts"))
+        try place.make()
+        let url = place.content(name)
+        try Data().write(to: url)
+        let output = try FileHandle(forWritingTo: url)
+        var left = size
+        while left > 0 {
+            var bytes = Data(count: min(left, 1 << 20))
+            bytes.withUnsafeMutableBytes { arc4random_buf($0.baseAddress, $0.count) }
+            try output.write(contentsOf: bytes)
+            left -= bytes.count
+        }
+        try output.close()
+        return Attachment(file: NewFile(id: id, name: name, size: size, kind: .document, mime: "application/octet-stream"), url: url)
+    }
+
+    private func digest(_ url: URL) throws -> SHA256Digest {
+        let input = try FileHandle(forReadingFrom: url)
+        var hash = SHA256()
+        while try autoreleasepool(invoking: {
+            guard let bytes = try input.read(upToCount: 1 << 20), !bytes.isEmpty else { return false }
+            hash.update(data: bytes)
+            return true
+        }) {}
+        return hash.finalize()
+    }
+
+    private func received(_ server: TrialServer, _ attachment: Attachment) -> URL {
+        server.folder.appending(path: "suba/files/\(attachment.id)/\(attachment.file.name)")
+    }
+
+    /// What this process takes, in bytes.
+    private func memory() -> Int {
+        var info = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return result == KERN_SUCCESS ? Int(info.phys_footprint) : 0
+    }
+
+    /// 200 MB, a network that breaks all the time, and an app that dies twice on the way.
+    @Test func aBigFileArrivesWhole() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let launched = try await launch(), server = launched.server, proxy = try await Proxy(to: server.port)
+        let credentials = try await pair(server, port: proxy.port), conversation = newID()
+        let video = try file("Vacances.mov", size: 200 << 20), expected = try digest(video.url)
+        var client = try client(credentials), before = memory(), most = 0
+        var cuts = 0
+        let cutting = Task {
+            while !Task.isCancelled {
+                // Then long enough to end: a part that is cut each time never arrives.
+                try await Task.sleep(for: .milliseconds(cuts < 40 ? .random(in: 5...50) : 400))
+                proxy.cut()
+                (cuts, most) = (cuts + 1, max(most, memory()))
+            }
+        }
+        client.resume()
+        try client.send(OutgoingMessage(id: "m", text: "SAY vu"), with: [video], to: conversation)
+        try? FileManager.default.removeItem(at: video.url)  // the app has its own copy
+        before = memory()
+        for _ in 0..<2 {
+            let start = try await missing(server, video) ?? 13
+            try await until("a few parts arrive", seconds: 60) { try await missing(server, video) ?? 13 <= start - 3 }
+            await client.close()
+            client = try self.client(credentials)
+            client.resume()
+        }
+        try await until("it is there", seconds: 180) { received(server, video).exists }
+        cutting.cancel()
+        #expect(try digest(received(server, video)) == expected)
+        print("memory: \(before >> 20) MB before, \(most >> 20) MB at most, with \(cuts) cuts and \(proxy.accepted) connections")
+        #expect(most - before < 100 << 20 && cuts > 10)  // most of it is the proxy's
+        try await answered(client, conversation, seconds: 45)
+        // Nothing is left to send, and it opens without a download.
+        try await until("it is put away", seconds: 45) { try client.store.uploads().isEmpty }
+        let file = try #require(try client.store.messages(["m"]).first?.files.first)
+        #expect(await client.files.local(file)?.lastPathComponent == "Vacances.mov")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "app/Outgoing/Files").path()).isEmpty)
+        await client.close()
+    }
+
+    private func answered(_ client: Client, _ conversation: String, seconds: Double = 20) async throws {
+        try await until("the agent answers", seconds: seconds) {
+            try client.store.messages(client.store.thread(conversation).messages.map(\.id)).contains { $0.role == .agent && $0.status == .done }
+        }
+    }
+
+    private func isLeaving(_ attachment: Attachment) -> Bool {
+        folder.appending(path: "app/Outgoing/Files/\(attachment.id)").exists
+    }
+
+    /// Several small files, and one of nothing at all. The app is not on the screen: iOS woke it up for the message.
+    @Test func theyFollowTheirMessageInTheBackground() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let launched = try await launch(), server = launched.server, client = try client(await pair(server)), conversation = newID()
+        let files = try (0..<5).map { try file("Photo \($0).jpg", size: $0 * 70_000) }
+        client.resume()
+        try await until("the first connection") { client.isConnected }
+        await client.pause()
+        try client.send(OutgoingMessage(text: ""), with: files, to: conversation)
+        client.resume()
+        await client.pause()
+        try await until("they leave") { files.allSatisfy { received(server, $0).exists } }
+        for file in files { #expect(try digest(received(server, file)) == digest(file.url)) }
+        try await until("they are put away") { try client.store.uploads().isEmpty }
+        client.resume()
+        try await answered(client, conversation)
+        await client.close()
+    }
+
+    /// While a message waits here, then while its files leave.
+    @Test func aMessageThatIsTakenBack() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let launched = try await launch(), server = launched.server, proxy = try await Proxy(to: server.port)
+        let client = try client(await pair(server, port: proxy.port)), conversation = newID()
+        let here = try file("ici.bin", size: 1_000), there = try file("là.bin", size: 60 << 20)
+        try client.send(OutgoingMessage(id: "here", text: ""), with: [here], to: conversation)
+        #expect(isLeaving(here) && client.files.transfer(here.id).state == .idle)
+        try await client.takeBack("here")
+        #expect(try !isLeaving(here) && client.store.uploads().isEmpty && client.store.conversation(conversation) == nil)
+
+        client.resume()
+        try client.send(OutgoingMessage(id: "there", text: ""), with: [there], to: conversation)
+        try await until("it is known") { try await missing(server, there) != nil }
+        proxy.stall(true)
+        try await until("its message is known here") { try client.store.outboxItem("there") == nil || proxy.accepted > 40 }
+        proxy.stall(false)
+        proxy.cut()
+        try await until("it is taken back") { (try? await client.takeBack("there")) != nil }
+        #expect(try !isLeaving(there) && client.store.uploads().isEmpty)
+        #expect(try await missing(server, there) == nil)
+        try await until("the conversation is empty") { try client.store.thread(conversation).messages.isEmpty }
+        await client.close()
+    }
+
+    /// Another device erases the message: nothing goes on in vain.
+    @Test func aMessageErasedElsewhere() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let launched = try await launch(), server = launched.server, proxy = try await Proxy(to: server.port)
+        let client = try client(await pair(server, port: proxy.port)), other = API(try await pair(server), shelf: .none)
+        let video = try file("a.mov", size: 40 << 20)
+        client.resume()
+        try client.send(OutgoingMessage(id: "m", text: ""), with: [video], to: "c")
+        try await until("it is known") { try await missing(server, video) != nil }
+        proxy.close()
+        try await other.deleteMessage("m")
+        try await proxy.open()
+        try await until("it is forgotten", seconds: 45) { try !isLeaving(video) && client.store.uploads().isEmpty }
+        #expect(try client.store.waitingConversations().isEmpty)
+        await client.close()
+    }
+
+    /// Something else erased it from this iPhone: it is said, and does not go on for ever.
+    @Test func aFileThatDisappears() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let launched = try await launch(), server = launched.server, client = try client(await pair(server)), lost = try file("a.bin", size: 100)
+        try client.send(OutgoingMessage(id: "m", text: ""), with: [lost], to: "c")
+        try FileManager.default.removeItem(at: folder.appending(path: "app/Outgoing/Files/\(lost.id)/a.bin"))
+        client.resume()
+        try await until("it is said") { client.files.transfer(lost.id).state == .failed(.gone) }
+        try await client.takeBack("m")
+        #expect(try await missing(server, lost) == nil)
+        await client.close()
+    }
+
+    /// Of what a message would have sent, had it been written: it is erased at the next launch. Nothing else is.
+    @Test func whatNoMessageHas() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let nowhere = Credentials(pairing: Pairing(url: URL(string: "http://127.0.0.1:9")!, headers: [:], device: "d"), key: DeviceKey())
+        var client = try client(nowhere)
+        let kept = try file("a.bin", size: 100), lost = try file("b.bin", size: 100)
+        try client.send(OutgoingMessage(id: "m", text: ""), with: [kept], to: "c")
+        try client.uploads.keep([lost])
+        await client.close()
+        client = try self.client(nowhere)
+        #expect(isLeaving(kept) && !isLeaving(lost))
+        await client.close()
+    }
+
+    @Test func nothingIsLeftOfAnIncognitoFile() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let launched = try await launch(), server = launched.server, client = try client(await pair(server)), conversation = newID()
+        client.resume()
+        try await until("the first connection") { client.isConnected }
+        try await client.api.openIncognito(conversation, agent: "assistant")
+        let photo = try file("très secret.bin", size: 20 << 20)
+        try await client.sendIncognito(OutgoingMessage(id: "m", text: "SAY vu"), with: [photo], to: conversation)
+        try await until("the agent has it") { client.live.rooms[conversation]?.messages.last?.role == .agent }
+        try await until("it is put away") { client.incognitoFiles(conversation).transfer(photo.id).state == .idle }
+        let received = try #require(client.live.rooms[conversation]?.messages.first?.files.first)
+        let url = try #require(await client.incognitoFiles(conversation).local(received))
+        #expect(try digest(url) == digest(photo.url) && url.path().contains("/Incognito/"))
+        #expect(try client.store.uploads().isEmpty && !isLeaving(photo) && !folder.appending(path: "app/Files").exists)
+        await client.forgetIncognitoFiles(conversation)
+        #expect(!url.exists)
+
+        // The app is killed before the end of another one.
+        try await client.api.openIncognito("other", agent: "assistant")
+        try await client.sendIncognito(OutgoingMessage(id: "n", text: "SAY vu"), with: [photo], to: "other")
+        #expect(Hideout.all.exists)
+        _ = try Client(trial: Store())
+        #expect(!Hideout.all.exists)
+        await client.close()
+    }
+
+    /// How many parts the server still misses. Null: it does not know this file.
+    private func missing(_ server: TrialServer, _ attachment: Attachment) async throws -> Int? {
+        let database = try DatabaseQueue(path: server.database.path(percentEncoded: false))
+        let numbers = try await database.read {
+            try String.fetchOne($0, sql: "SELECT coalesce(missing, '[]') FROM files WHERE id = ?", arguments: [attachment.id])
+        }
+        return try numbers.map { try JSONDecoder().decode([Int].self, from: Data($0.utf8)).count }
+    }
+}

@@ -25,6 +25,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// Something that waited in the outbox has left while the app was closed.
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String) async {
         guard let client = AppModel.shared.client else { return }
-        await withCheckedContinuation { continuation in client.whenDelivered { continuation.resume() } }
+        await withCheckedContinuation { continuation in client.whenDelivered(identifier) { continuation.resume() } }
     }
 }
