@@ -64,12 +64,30 @@ public struct AttachmentDrafts: Sendable {
     public func removeAll() {
         try? FileManager.default.removeItem(at: folder)
     }
+
+    /// Erases those of the conversations that were deleted, or that never began: nothing leads there once the app was closed.
+    /// What came after `date` may be on the screen.
+    @concurrent fileprivate static func sweep(_ drafts: URL, before date: Date, _ store: Store) async {
+        let places = (try? FileManager.default.contentsOfDirectory(at: drafts, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        guard !places.isEmpty, let known = try? Set(store.conversationIDs().map(FilePlace.tidy)) else { return }
+        for place in places where !known.contains(place.lastPathComponent) {
+            let changedAt = try? place.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            if let changedAt, changedAt < date { try? FileManager.default.removeItem(at: place) }
+        }
+    }
 }
 
 extension Client {
     /// For a new conversation too, before its first message.
     public func attachmentDrafts(_ conversation: String) -> AttachmentDrafts {
         AttachmentDrafts(folder: drafts.appending(path: FilePlace.tidy(conversation), directoryHint: .isDirectory))
+    }
+
+    /// Once, and only when the conversations here are those of the server: an update of the app may have erased them.
+    func sweepDrafts() {
+        guard let date = unsweptSince else { return }
+        unsweptSince = nil
+        Task { [drafts, store] in await AttachmentDrafts.sweep(drafts, before: date, store) }
     }
 
     private var drafts: URL { (folder ?? .temporaryDirectory).appending(path: "Attachments", directoryHint: .isDirectory) }

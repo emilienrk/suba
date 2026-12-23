@@ -97,6 +97,10 @@ extension Store {
         try database.read { try Self.conversation($0, id) }
     }
 
+    func conversationIDs() throws -> [String] {
+        try database.read { try String.fetchAll($0, sql: "SELECT id FROM conversations") }
+    }
+
     /// The conversation of a message that is here.
     public func conversation(of message: String) throws -> String? {
         try database.read { db in

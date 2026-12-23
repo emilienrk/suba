@@ -32,6 +32,8 @@ public final class Client {
     @ObservationIgnored var hideouts: [String: Hideout] = [:]
     @ObservationIgnored let shared: SharedFolder?
     @ObservationIgnored let folder: URL?
+    /// Until the abandoned drafts are erased.
+    @ObservationIgnored var unsweptSince: Date? = .now
     @ObservationIgnored private let cache: URL
     @ObservationIgnored private var followers: [Task<Void, Never>] = []
     @ObservationIgnored private var offlineSoon: Task<Void, Never>?
@@ -244,6 +246,7 @@ public final class Client {
         case .open:
             offlineSoon?.cancel()
             (offlineSoon, isOffline) = (nil, false)
+            sweepDrafts()
         case .connecting:
             guard isRunning, offlineSoon == nil else { return }
             offlineSoon = Task { [weak self] in

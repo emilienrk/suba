@@ -261,6 +261,33 @@ typealias Attachment = SubaCore.Attachment
         await client.close()
     }
 
+    @Test func whatNobodyWillSend() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let launched = try await launch(), credentials = try await pair(launched.server)
+        var client = try client(credentials)
+        client.resume()
+        for conversation in ["kept", "deleted"] {
+            try client.send(OutgoingMessage(text: "SAY oui"), to: conversation)
+            try await answered(client, conversation)
+        }
+        func attach(_ conversation: String) async throws {
+            let drafts = client.attachmentDrafts(conversation)
+            try drafts.keep(.ready(try await Preparation.prepare(try file("a.txt", size: 10).url, in: drafts.folder)))
+        }
+        for conversation in ["kept", "deleted", "never begun"] { try await attach(conversation) }
+        try await client.api.deleteConversations(["deleted"])
+        try await until("it is deleted here too") { try client.store.conversation("deleted") == nil }
+        await client.close()
+
+        client = try self.client(credentials)
+        try await attach("on the screen")
+        #expect(client.attachmentDrafts("never begun").waiting().count == 1, "nothing is erased before the server is there")
+        client.resume()
+        try await until("they are erased") { !client.attachmentDrafts("never begun").folder.exists && !client.attachmentDrafts("deleted").folder.exists }
+        #expect(client.attachmentDrafts("kept").waiting().count == 1 && client.attachmentDrafts("on the screen").waiting().count == 1)
+        await client.close()
+    }
+
     @Test func nothingIsLeftOfAnIncognitoFile() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let launched = try await launch(), server = launched.server, client = try client(await pair(server)), conversation = newID()
