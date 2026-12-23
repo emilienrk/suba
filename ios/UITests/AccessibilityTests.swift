@@ -8,6 +8,7 @@ final class AccessibilityTests: TrialCase {
     override func setUp() async throws {
         try await super.setUp()
         continueAfterFailure = true
+        addTeardownBlock { @MainActor in XCUIDevice.shared.appearance = .light }
     }
 
     private static let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -45,6 +46,8 @@ final class AccessibilityTests: TrialCase {
     private func audit(page: String, ready: String, then go: () -> Void = {}) throws {
         try pairOnce()
         for theme in ["light", "dark"] {
+            // The audit measures the title against the theme of the iPhone, not against that of the app.
+            XCUIDevice.shared.appearance = theme == "dark" ? .dark : .light
             open(page, ["-theme", theme])
             go()
             XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", ready)).firstMatch.waitForExistence(timeout: 10), ready)
