@@ -2,7 +2,7 @@ import SubaCore
 import SubaUI
 import SwiftUI
 
-/// How a turn ended, when it is not by an answer. A3 adds its buttons: « Reprendre », « Relancer », « Continuer avec… ».
+/// How a turn ended, when it is not by an answer, and what can be done about it.
 struct OutcomeView: View {
     let row: MessageRow
     let model: ChatModel
@@ -13,7 +13,11 @@ struct OutcomeView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(row.message.status == .failed ? Palette.danger : Palette.muted)
             if let date = row.message.retryAt {
-                Text("Reprend à \(date, format: .dateTime.hour().minute())").font(.subheadline).foregroundStyle(Palette.muted)
+                HStack(spacing: 24) {
+                    Text("Reprend à \(date, format: .dateTime.hour().minute())").font(.subheadline).foregroundStyle(Palette.muted)
+                    button("Annuler", color: Palette.danger, action: model.stop)
+                }
+                .padding(.vertical, -10)
             }
             if row.message.status == .failed, let error = row.message.error, !error.isEmpty {
                 DisclosureGroup("Message du moteur") {
@@ -23,12 +27,45 @@ struct OutcomeView: View {
                 .tint(Palette.muted)
                 .foregroundStyle(Palette.muted)
             }
+            buttons.padding(.vertical, -6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(Palette.card, in: .rect(cornerRadius: 20))
         .padding(.top, 12)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("outcome")
+    }
+
+    @ViewBuilder private var buttons: some View {
+        let message = row.message
+        switch message.status {
+        case .stopped, .interrupted:
+            if model.lastAnswer == row.id { button("Reprendre") { model.resume(row) } }
+        case .failed where message.failure == .quota:
+            VStack(alignment: .leading, spacing: 0) {
+                // Without a time, nothing else would bring this turn back.
+                if message.retryAt == nil { button("Relancer") { model.retry(row) } }
+                ForEach(model.client.backends.filter { $0.isReady && $0.name != message.backend }) { other in
+                    button("Continuer avec \(other.label)") { model.retry(row, with: other.name) }
+                }
+            }
+        case .failed where message.failure == .login:
+            HStack(spacing: 24) {
+                button("Reconnecter") { model.reconnecting = row }
+                // It may have been signed in from somewhere else.
+                button("Relancer") { model.retry(row) }
+            }
+        default: button("Relancer") { model.retry(row) }
+        }
+    }
+
+    private func button(_ title: LocalizedStringKey, color: Color = Palette.link, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(color).frame(minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.borderless)
+        .disabled(model.errand.isRunning || model.client.isOffline || model.working != nil)
     }
 
     private var symbol: String {

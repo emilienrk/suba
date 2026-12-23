@@ -2,8 +2,8 @@ import SubaCore
 import SubaUI
 import SwiftUI
 
-/// The bar of the mockup. What comes later has its place here: the + (A5) at the left of the field, the microphone (A7) in
-/// place of the arrow when the field is empty, and the choice of the model (A3) above it.
+/// The bar of the mockup. What comes later has its place here: the + (A5) at the left of the field, and the microphone (A7) in
+/// place of the arrow when the field is empty.
 struct ComposerView: View {
     let model: ChatModel
     /// The bar grows with the text, and the list has to make room.
@@ -15,7 +15,7 @@ struct ComposerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let row = model.working { ActivityLine(row: row) }
+            if let row = model.working { ActivityLine(row: row, model: model) }
             field
         }
         .padding(.horizontal, 12)

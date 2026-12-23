@@ -30,7 +30,7 @@ struct ChatScreen: View {
 
 /// A conversation that is open.
 struct ChatView: View {
-    let model: ChatModel
+    @Bindable var model: ChatModel
     var reveal: String?
     @Environment(\.scenePhase) private var phase
     @State private var isShown = false
@@ -50,12 +50,20 @@ struct ChatView: View {
             .onDisappear { isShown = false; model.draft.save() }
             .onChange(of: isShown && phase == .active, initial: true) { model.setVisible($1) }
             .task(id: reveal) { if let reveal { await model.reveal(reveal) } }
+            .task(id: model.client.isConnected) { if model.client.isConnected { await model.client.loadBackends() } }
+            .alert(model.errand)
+            // Here and not in the row, which may leave the screen while the page of the CLI is open.
+            .sheet(item: $model.reconnecting) { row in
+                LoginSheet(backend: row.message.backend ?? model.backend) {
+                    model.retry(row)
+                    Task { await model.client.loadBackends(again: true) }
+                }
+            }
     }
 
     private var subtitle: String {
-        let agent = model.agent
-        let backend = model.conversation?.backend ?? model.choice.backend ?? agent?.backend
-        return [agent?.name, backend.map(Backend.name)].compactMap(\.self).joined(separator: " · ")
+        guard let agent = model.agent else { return "" }
+        return "\(agent.name) · \(Backend.name(model.backend))"
     }
 }
 

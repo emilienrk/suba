@@ -31,7 +31,7 @@ struct RowID: Hashable {
 
 /// A message on screen, with its Markdown. Its views observe it: they change without the list.
 @MainActor @Observable
-final class MessageRow {
+final class MessageRow: Identifiable {
     enum Delivery: Equatable {
         case received
         /// In the outbox.
