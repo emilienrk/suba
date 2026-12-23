@@ -19,6 +19,8 @@ final class Outside {
         activities = Activities(client)
         replies = Replies(client, folder: AppModel.folder)
         client.onSend = { conversation in
+            // From a notification, there is nobody to ask, and iOS lets no activity begin.
+            guard UIApplication.shared.applicationState != .background else { return }
             Task { await Registration.askPermission() }
             Task { await AppModel.shared.wake { await $0.activities.start(conversation) } }
         }

@@ -15,7 +15,7 @@ enum PhoneRequests {
                 return
             }
             // Never from the notification, whose words may be cut. Without the server, nothing is done.
-            let request = try await replies.request(block, in: notice.conversation)
+            let request = try await replies.request(block, of: notice.message, in: notice.conversation)
             guard request.isDoneWithoutOpening, let perform else { return tell(.onlyInTheApp) }
             // Once it is done, the server has to know, even much later: hence the outbox. Otherwise the agent would ask again.
             _ = await replies.answer(await perform(request), to: block, of: notice.message, in: notice.conversation)

@@ -79,6 +79,7 @@ import Testing
         scene.proxy.close()
         #expect(await replies.answer(.text("SAY plus tard"), to: block, of: message, in: "c") == .waiting("block-\(block)"))
         #expect(await replies.send("SAY bonjour", to: "new", agent: nil, id: "hello") == .waiting("hello"))
+        await client.pause()  // as `wake` does at its end, before iOS stops the app
         await client.close()
         _ = try await scene.other.answer(block, .option(0))
 
@@ -126,12 +127,13 @@ import Testing
         try await scene.other.changeAgent("assistant", changes)
         let asked = #"TOOL iphone {"action": "add_event", "title": "Réunion", "start": "2026-12-24T18:00", "notes": "\#(notes)"}"#
         _ = try await scene.other.sendIncognito(OutgoingMessage(text: asked), to: "c")
-        let (_, block) = try await self.asked(client, "c")
-        #expect(try await replies.request(block, in: "c").notes == notes)
+        let (message, block) = try await self.asked(client, "c")
+        #expect(try await replies.request(block, of: message, in: "c").notes == notes)
+        #expect(try await replies.request(block, of: "not here yet", in: "c").notes == notes)
         _ = try await client.api.answer(block, .refused)
-        await #expect { try await replies.request(block, in: "c") } throws: { ($0 as? APIError)?.code == .conflict }
+        await #expect { try await replies.request(block, of: message, in: "c") } throws: { ($0 as? APIError)?.code == .conflict }
         scene.proxy.close()
-        await #expect(throws: URLError.self) { try await replies.request(block, in: "c") }
+        await #expect(throws: URLError.self) { try await replies.request(block, of: message, in: "c") }
         await client.close()
     }
 

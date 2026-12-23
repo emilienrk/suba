@@ -88,11 +88,14 @@ public final class Replies {
 
     /// What the iPhone is asked for, read again from the server before anything is done: the words of a notification may be cut.
     /// Throws when the server does not answer, and `conflict` when it does not wait for it any more.
-    public func request(_ block: String, in conversation: String) async throws -> Block.PhoneRequest {
+    public func request(_ block: String, of message: String, in conversation: String) async throws -> Block.PhoneRequest {
         struct Page: Decodable { var messages: [Message] }
-        // The agent waits for it: its answer is the last one.
-        let page = try Wire.decode(Page.self, from: await client.api.messages(conversation))
-        guard let block = page.messages.flatMap(\.blocks).first(where: { $0.id == block }), block.open, case .phone(let request) = block.content else {
+        let messages = if let position = try? client.store.position(of: message) {
+            try await client.api.messages(conversation, around: position)
+        } else {  // not here yet: then it is among the last ones
+            try Wire.decode(Page.self, from: await client.api.messages(conversation)).messages
+        }
+        guard let block = messages.flatMap(\.blocks).first(where: { $0.id == block }), block.open, case .phone(let request) = block.content else {
             throw APIError(code: .conflict, message: "this block is closed", status: 409)
         }
         return request
