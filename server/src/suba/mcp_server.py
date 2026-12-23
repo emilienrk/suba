@@ -72,6 +72,11 @@ TOOLS: list[dict[str, Any]] = [
                           "it (create, update)"},
                 "ring": {"type": "boolean", "description": "Whether the iPhone rings for a result. By default, only "
                          "for one-off tasks and commands: set it for a recurring reminder or alert (create, update)"},
+                "follows": {"type": "boolean", "description": "true when a run needs the previous ones (\"compare with "
+                            "yesterday\", \"what has changed\", \"the next lesson\"): all the runs then share one "
+                            "conversation, and each is given what was said there lately, the user's replies included. "
+                            "By default, each run has a conversation of its own and knows nothing of the others "
+                            "(create, update)"},
                 "id": {"type": "string", "description": "The task's id, from list (every other action)"},
             },
             "required": ["action"],

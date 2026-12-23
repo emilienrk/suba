@@ -85,24 +85,26 @@ class Tools:
 
     async def _task(self, turn: Running, agent: Agent, arguments: dict[str, Any]) -> str:
         assert self._scheduler is not None  # the tool is only for the conversations that are kept
-        action, ring = arguments.get("action"), arguments.get("ring")
+        action, ring, follows = arguments.get("action"), arguments.get("ring"), arguments.get("follows")
         given = {key: str(arguments[key]) for key in ("name", "schedule", "prompt", "command") if arguments.get(key)}
         other = arguments.get("agent")
         if other is not None and self._store.agent(str(other)) is None:
             known = ", ".join(one.id for one in self._store.agents())
             raise ValueError(f"there is no agent {other!r} (known: {known})")
-        if ring is not None and not isinstance(ring, bool):
-            raise ValueError("ring: expected true or false")
+        for key, value in (("ring", ring), ("follows", follows)):
+            if value is not None and not isinstance(value, bool):
+                raise ValueError(f"{key}: expected true or false")
         if given.get("command") and not agent.terminal:
             raise ValueError("without a terminal, you cannot run commands: give a prompt")
         if action == "list":
-            return "\n".join(f"{task.id}: {task.name} ({task.schedule}{', paused' if task.next_run is None else ''})\n"
+            return "\n".join(f"{task.id}: {task.name} ({task.schedule}{', follows' if task.follows else ''}"
+                             f"{', paused' if task.next_run is None else ''})\n"
                              f"  {f'command: {task.command}' if task.command else task.prompt}"
                              for task in self._store.tasks()) or "No task."
         if action == "create":
             once = date(given.get("schedule", "")) is not None
             task = self._scheduler.add(
-                given.pop("name", ""), given.pop("schedule", ""), **given, ring=ring,
+                given.pop("name", ""), given.pop("schedule", ""), **given, ring=ring, follows=bool(follows),
                 agent_id=str(other or agent.id), conversation_id=turn.conversation_id if once else None)
             first = datetime.fromtimestamp(task.next_run or 0, self._engine.config.tz)
             return f"Task {task.id} created, first run {first:%Y-%m-%d %H:%M %Z}. The user sees it among their tasks."
@@ -111,6 +113,7 @@ class Tools:
             return f"{task.name}: " + ("started." if self._scheduler.start(task) else "already running.")
         if action == "update":
             values: dict[str, Any] = {**given, **({} if ring is None else {"ring": ring}),
+                                      **({} if follows is None else {"follows": follows}),
                                       **({} if other is None else {"agent_id": str(other)})}
             self._scheduler.update(task, values)
         elif action == "delete":

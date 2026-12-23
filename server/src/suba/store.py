@@ -74,13 +74,15 @@ class Conversation:
     created_at: float
     active_at: float
     read_through: int
+    task_id: str | None  # the task that it is a run of, which may be gone
 
     def view(self) -> dict[str, Any]:
         """Without its preview, which Store.view adds."""
         return {"id": self.id, "rev": self.rev, "agent": self.agent_id, "backend": self.backend, "model": self.model,
-                "effort": self.effort, "title": self.title, "origin": self.origin, "parent": self.parent,
-                "pinned": bool(self.pinned), "locked": bool(self.locked), "archived": bool(self.archived),
-                "created_at": self.created_at, "active_at": self.active_at, "read_through": self.read_through}
+                "effort": self.effort, "title": self.title, "origin": self.origin, "task": self.task_id,
+                "parent": self.parent, "pinned": bool(self.pinned), "locked": bool(self.locked),
+                "archived": bool(self.archived), "created_at": self.created_at,
+                "active_at": self.active_at, "read_through": self.read_through}
 
 
 @dataclass(frozen=True)
@@ -143,7 +145,7 @@ class Task:
     id: str
     rev: int
     agent_id: str | None  # None: the default one
-    conversation_id: str | None  # where its answers go
+    conversation_id: str | None  # where its answers go, or its last one went
     name: str
     schedule: str
     prompt: str
@@ -152,6 +154,7 @@ class Task:
     ring: int | None  # None: see `rings`
     builtin: int
     last: dict[str, Any]  # started_at, backend, result and message
+    follows: int  # all its runs share one conversation, and know what was said there
 
     @property
     def once(self) -> bool:
@@ -166,7 +169,7 @@ class Task:
         return {"id": self.id, "rev": self.rev, "agent": self.agent_id, "conversation": self.conversation_id,
                 "name": self.name, "schedule": self.schedule, "prompt": self.prompt, "command": self.command,
                 "next_run": self.next_run, "once": self.once, "rings": self.rings, "builtin": bool(self.builtin),
-                "last": self.last}
+                "follows": bool(self.follows), "last": self.last}
 
 
 @dataclass(frozen=True)
@@ -452,13 +455,14 @@ class Store:
         return self._one(Conversation, "SELECT * FROM conversations WHERE id = ?", identifier)
 
     def add_conversation(self, identifier: str, agent_id: str, title: str, *, titled: bool = False,
-                         origin: str = "app") -> None:
+                         origin: str = "app", task_id: str | None = None) -> None:
         now = time.time()
         with self.write() as revision:
             self._db.execute(
-                "INSERT INTO conversations (id, rev, agent_id, title, titled, origin, created_at, active_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (identifier, revision, agent_id, " ".join(title.split())[:TITLE_CHARS], titled, origin, now, now))
+                "INSERT INTO conversations (id, rev, agent_id, title, titled, origin, task_id, created_at, active_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (identifier, revision, agent_id, " ".join(title.split())[:TITLE_CHARS], titled, origin, task_id, now,
+                 now))
             self._touch("conversations", identifier)
 
     def delete_conversation(self, identifier: str) -> None:
@@ -466,6 +470,11 @@ class Store:
         with self.write():
             for session in self.sessions(identifier):
                 self.lose_session(session)
+            for task in self._all(Task, "SELECT * FROM tasks WHERE conversation_id = ?", identifier):
+                former = None if task.follows else self._db.execute(
+                    "SELECT id FROM conversations WHERE task_id = ? AND id != ? ORDER BY created_at DESC LIMIT 1",
+                    (task.id, identifier)).fetchone()
+                self._set("tasks", task.id, {"conversation_id": former and former["id"]})
             self._db.execute("DELETE FROM conversations WHERE id = ?", (identifier,))
             self._deleted.append(("conversation", identifier))
         self.checkpoint()
@@ -724,10 +733,11 @@ class Store:
         self._db.execute("DELETE FROM activities WHERE message_id = ?", (message_id,))
 
     def unread(self) -> int:
-        """Conversations with something new, for the badge of the app."""
+        """Conversations with something new, for the badge of the app. All the runs of a task count for one."""
         return int(self._db.execute(
-            "SELECT count(*) FROM conversations c WHERE NOT archived AND EXISTS (SELECT 1 FROM messages m WHERE "
-            "m.conversation_id = c.id AND m.position > c.read_through AND m.role = 'agent' AND m.finished IS NOT NULL)",
+            "SELECT count(DISTINCT coalesce(task_id, id)) FROM conversations c WHERE NOT archived AND EXISTS "
+            "(SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.position > c.read_through "
+            "AND m.role = 'agent' AND m.finished IS NOT NULL)",
         ).fetchone()[0])
 
     # ── the queue ──
@@ -1037,13 +1047,13 @@ class Store:
 
     def add_task(self, identifier: str, name: str, schedule: str, next_run: float, *, prompt: str = "",
                  command: str = "", agent_id: str | None = None, conversation_id: str | None = None,
-                 ring: bool | None = None, builtin: bool = False) -> None:
+                 ring: bool | None = None, follows: bool = False, builtin: bool = False) -> None:
         with self.write() as revision:
             self._db.execute(
                 "INSERT INTO tasks (id, rev, agent_id, conversation_id, name, schedule, prompt, command, next_run, "
-                "ring, builtin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "ring, follows, builtin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (identifier, revision, agent_id, conversation_id, name, schedule, prompt, command, next_run, ring,
-                 builtin))
+                 follows, builtin))
             self._touch("tasks", identifier)
 
     def update_task(self, identifier: str, values: dict[str, Any]) -> None:

@@ -69,7 +69,8 @@ What the app has to do:
 ## Objects
 
 **Conversation**: `id`, `rev`, `agent`, `backend`, `model`, `effort` (null: its agent's), `title`, `origin` (`app`, `task`,
-`webhook:<name>`), `parent` (the message that it continues from), `pinned`, `locked`, `archived`, `created_at`,
+`webhook:<name>`), `task` (the id of the task that it is a run of; null elsewhere), `parent` (the message that it
+continues from), `pinned`, `locked`, `archived`, `created_at`,
 `active_at`, `read_through` (a position), `preview`, `unread`, `context`.
 
 - `context` is `{tokens, limit, estimated}`: how full the session of the present CLI is. `limit` is null when the CLI does
@@ -107,7 +108,15 @@ after the messages that join it.
 | `phone` | `action`, `title`, `notes`, `list`, `start`, `end`, `place` | `{"result": {…}}`, `{"refused": true}`, `{"error": "…"}` |
 
 **Task**: `id`, `rev`, `agent` (null: the default one), `conversation`, `name`, `schedule`, `prompt` or `command`,
-`next_run` (null: paused), `once`, `rings`, `builtin`, `last: {started_at, backend, result, message}`.
+`next_run` (null: paused), `once`, `rings`, `builtin`, `follows`, `last: {started_at, backend, result, message}`.
+
+- `follows` false: each run has a conversation of its own, with the task's name as its title, and writing there goes on
+  from that run. `conversation` is the latest one, and the runs are the conversations whose `task` is this task. They
+  outlive it, and are archived like any other.
+- `follows` true: all the runs share `conversation`, and each one is given what was said there lately.
+- With `once`, the answer goes where it was asked for, in `conversation`, whatever `follows` says.
+- A run with nothing to say leaves no message and no conversation: `last.message` is then null. It may also be the id of
+  a message that was deleted since.
 
 **Agent**: `id`, `rev`, `position`, `name`, `description`, `avatar`, `backend`, `models`, `effort`, `folder`, `voice`,
 `terminal`, `web`, `memory`, `phone`, `autonomous`, `secrets`, `mcp_servers` (null: all), `skills` (null: all). The first one is the
@@ -165,7 +174,7 @@ conversation like the others. `DELETE /incognito/{id}` forgets it, as do 15 minu
 | `GET /mcp-servers` | `{"servers": [{name, backends}]}`: the names that an agent's `mcp_servers` accepts, and the CLIs that each one is given to, installed or not. |
 | `GET /skills` | `{"skills": [{name, description}]}`: the names that an agent's `skills` accepts. |
 | `GET /secrets`, `PUT`, `DELETE /secrets/{name}` | `{"value", "agents"}`. Values never come back. |
-| `PATCH`, `DELETE /tasks/{id}`, `POST /tasks/{id}/run` | `paused`, `ring`, `name`, `schedule`, `prompt`, `command`, `agent`. |
+| `PATCH`, `DELETE /tasks/{id}`, `POST /tasks/{id}/run` | `paused`, `ring`, `follows`, `name`, `schedule`, `prompt`, `command`, `agent`. |
 | `GET /memory`, `PATCH /memory` | `{"file", "text"}`. `POST /memory/changes/{id}/undo`. |
 | `GET /usage` | The last statement of each quota. `refreshing`: a new one is on its way, ask again every few seconds until this is false. |
 | `GET /voices` | `{"voices": [{id, name, language}]}`, of Google and of Microsoft, as the server has them. An agent without a `voice` has the server's. |

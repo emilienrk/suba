@@ -34,7 +34,8 @@ class Scheduler:
         return task
 
     def add(self, name: str, schedule: str, *, prompt: str = "", command: str = "", agent_id: str | None = None,
-            conversation_id: str | None = None, ring: bool | None = None) -> Task:
+            conversation_id: str | None = None, ring: bool | None = None,
+            follows: bool = False) -> Task:
         """Raises ValueError when something is missing or the schedule is wrong."""
         prompt, command = prompt.strip(), command.strip()
         if not name.strip() or bool(prompt) == bool(command):
@@ -42,12 +43,12 @@ class Scheduler:
         identifier = secrets.token_hex(4)
         self._store.add_task(identifier, name.strip(), schedule.strip(), next_time(schedule, self._tz, time.time()),
                              prompt=prompt, command=command, agent_id=agent_id, conversation_id=conversation_id,
-                             ring=ring)
+                             ring=ring, follows=follows)
         self._changed.set()
         return self.get(identifier)
 
     def update(self, task: Task, values: dict[str, Any]) -> Task:
-        """Change what is given: name, schedule, prompt or command, ring, agent_id. Raises ValueError."""
+        """Change what is given: name, schedule, prompt or command, ring, follows, agent_id. Raises ValueError."""
         if task.builtin:
             raise ValueError(f"{task.name} is built in: change it in config.yaml")
         if not values or (values.get("prompt") and values.get("command")):

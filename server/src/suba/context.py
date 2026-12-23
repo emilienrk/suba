@@ -10,6 +10,8 @@ from .files import write_atomic
 from .store import Block, Message, Step, Store
 
 CONTEXT_CHARS = 48_000
+# Some 3,000 tokens: a week of daily results. Less than above, because every run of a task pays for it.
+FOLLOWED_CHARS = 12_000
 
 
 def now(tz: ZoneInfo) -> str:
@@ -69,6 +71,20 @@ def missed(store: Store, messages: list[Message], transcript: Path, seed: str = 
         write_atomic(transcript, "\n\n".join(text for text in (seed, said) if text), 0o600)
         latest = f"{prompts.EXCHANGES_CUT.format(path=transcript)}\n\n{latest}".strip()
     return prompts.MISSED_EXCHANGES.format(exchanges=latest) if latest else ""
+
+
+def lately(store: Store, conversation_id: str) -> str:
+    """What was last said in a conversation. The exchange that does not fit whole loses its end."""
+    texts: list[str] = []
+    room = FOLLOWED_CHARS
+    for message in reversed(store.messages(conversation_id)):
+        if room <= 0:
+            break
+        if message.finished is not None:
+            text = _exchange(store, message)
+            texts.append(text if len(text) <= room else f"{text[:room]} […]")
+            room -= len(text) + 2
+    return "\n\n".join(reversed(texts))
 
 
 def whole(store: Store, conversation_id: str) -> str:

@@ -155,6 +155,7 @@ class TaskChanges:
     command: str = ""
     agent: str | None = None
     ring: bool = False
+    follows: bool = False
     paused: bool = False
 
 

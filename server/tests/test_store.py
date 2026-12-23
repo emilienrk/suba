@@ -94,6 +94,30 @@ def test_a_database_of_the_first_versions_loses_nothing(tmp_path: Path, monkeypa
         "tokens": 5, "limit": 10, "estimated": False}
 
 
+def test_the_conversations_of_the_tasks_find_them_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "data.db"
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:4])
+        database = db.connect(file)
+    database.execute("INSERT INTO agents (id, rev, position, name, backend) VALUES ('a', 1, 1, 'A', 'claude')")
+    for name, origin in (("news", "task"), ("orphan", "task"), ("main", "app"), ("hook", "webhook:hook")):
+        database.execute("INSERT INTO conversations (id, rev, agent_id, title, origin, created_at, active_at) "
+                         "VALUES (?, 2, 'a', ?, ?, 1.0, 1.0)", (name, name, origin))
+    for name, schedule, conversation in (("t1", "2099-01-01 10:00", "news"), ("t2", "0 8 * * *", "news"),
+                                         ("t3", "2099-01-01 10:00", "main"), ("t4", "@daily", None)):
+        database.execute("INSERT INTO tasks (id, rev, conversation_id, name, schedule, last) VALUES (?, 3, ?, ?, ?, ?)",
+                         (name, conversation, name, schedule, '{"result": "succeeded", "message": "m"}'))
+    database.execute("UPDATE clock SET rev = 7")
+    database.close()
+    store = Store(file, print)
+    moved = store.changes(7)  # what an app that was up to date is sent
+    assert moved is not None and moved.id == 8
+    assert {row["id"]: row["task"] for row in moved.data["conversations"]} == {"news": "t2", "orphan": None}
+    assert {row["id"]: (row["conversation"], row["follows"], row["last"]["message"]) for row in moved.data["tasks"]} == {
+        "t1": ("news", False, "m"), "t2": ("news", False, "m"), "t3": ("main", False, "m"), "t4": (None, False, "m")}
+    assert store.conversation("main").task_id is None and len(store.everything()["conversations"]) == 4  # type: ignore[union-attr]
+
+
 def test_an_old_sqlite_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sqlite3, "sqlite_version_info", (3, 41, 2))
     with pytest.raises(db.DatabaseError, match=r"needs version 3\.42"):
