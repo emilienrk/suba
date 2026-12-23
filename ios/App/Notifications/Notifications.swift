@@ -73,12 +73,6 @@ extension Notifications: @MainActor UNUserNotificationCenterDelegate {
     ) {
         let content = response.notification.request.content, button = Notice.Button(id: response.actionIdentifier)
         let typed = (response as? UNTextInputNotificationResponse)?.userText, notice = Notice(category: content.categoryIdentifier, content.userInfo)
-        if content.userInfo["probe"] != nil {
-            let options = content.userInfo["options"] as? [String] ?? []
-            let chosen: String? = if case .option(let place) = button, options.indices.contains(place) { options[place] } else { typed }
-            NotificationProbe.shared.received(response.actionIdentifier, chosen)
-            return done()
-        }
         let isTouched = response.actionIdentifier == UNNotificationDefaultActionIdentifier
         Task {
             if let notice, let button {

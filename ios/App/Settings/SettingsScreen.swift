@@ -7,7 +7,6 @@ enum SettingsPage: Hashable {
     case agent(String), newAgent
     case application, notifications, permissions, usage, secrets, memory, tidying, devices, server
     case secret(String)
-    case microphoneProbe, dictationProbe, notificationProbe
 
     /// `suba://settings/<name>`.
     init?(link: String) {
@@ -117,9 +116,6 @@ struct SettingsScreen: View {
         case .tidying: TidyingPage()
         case .devices: DevicesPage()
         case .server: ServerPage()
-        case .microphoneProbe: MicrophoneProbeScreen()
-        case .dictationProbe: DictationProbeScreen()
-        case .notificationProbe: NotificationProbeScreen()
         }
     }
 }

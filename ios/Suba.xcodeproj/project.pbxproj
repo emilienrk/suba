@@ -262,11 +262,6 @@
 			path = UITests;
 			sourceTree = "<group>";
 		};
-		3DA73F3ACCDCF78523957FFA = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = Shared;
-			sourceTree = "<group>";
-		};
 		3FB46D847EA41686272E5B64 = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = App;
@@ -275,11 +270,6 @@
 		DCED213503053BCFCCD8564A = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = NotificationContent;
-			sourceTree = "<group>";
-		};
-		E83AF96A712B5117C51E407A = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = App;
 			sourceTree = "<group>";
 		};
 		38AD5D00A69942E5C5DAC92E = {
@@ -358,15 +348,6 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		178803E3E64971A4E50D93E6 = {
-			isa = PBXGroup;
-			children = (
-				E83AF96A712B5117C51E407A,
-				3DA73F3ACCDCF78523957FFA,
-			);
-			path = Probes;
-			sourceTree = "<group>";
-		};
 		2245023265AE4CF87D02C8B6 = {
 			isa = PBXGroup;
 			children = (
@@ -402,7 +383,6 @@
 				3FB46D847EA41686272E5B64,
 				07FC17E10DB8801601E7069E,
 				DCED213503053BCFCCD8564A,
-				178803E3E64971A4E50D93E6,
 				239BEA376DDCF588E86549AF,
 				2245023265AE4CF87D02C8B6,
 				86024CAD1E83101D97359D73,
@@ -434,8 +414,6 @@
 			);
 			fileSystemSynchronizedGroups = (
 				3FB46D847EA41686272E5B64,
-				E83AF96A712B5117C51E407A,
-				3DA73F3ACCDCF78523957FFA,
 				38AD5D00A69942E5C5DAC92E,
 			);
 			name = Suba;
@@ -462,7 +440,6 @@
 			);
 			fileSystemSynchronizedGroups = (
 				07FC17E10DB8801601E7069E,
-				3DA73F3ACCDCF78523957FFA,
 				38AD5D00A69942E5C5DAC92E,
 			);
 			name = SubaWidgets;

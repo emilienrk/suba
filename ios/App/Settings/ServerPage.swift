@@ -39,11 +39,6 @@ struct ServerPage: View {
                 Text("Tes discussions restent sur le serveur. Elles sont effacées de cet iPhone.").foregroundStyle(Palette.muted)
             }
             Section {
-                NavigationLink("Micro depuis le bouton Action", value: SettingsPage.microphoneProbe)
-                NavigationLink("Dictée en français", value: SettingsPage.dictationProbe)
-                NavigationLink("Boutons d’une notification", value: SettingsPage.notificationProbe)
-            } header: {
-                Text("Sondes")
             } footer: {
                 Text("Suba \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity)
