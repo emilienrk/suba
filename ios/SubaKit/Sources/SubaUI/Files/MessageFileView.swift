@@ -26,7 +26,7 @@ public struct MessageFileView: View {
         }
         .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(verbatim: "\(file.kind.name), \(file.name)"))
+        .accessibilityLabel(Text(verbatim: "\(file.kind.name), \(file.title)"))
         .accessibilityValue(Text(verbatim: line))
         .accessibilityAddTraits(.isButton)
         .accessibilityActions { if let cancel { Button(action: cancel) { Text("Annuler", bundle: .module) } } }
@@ -121,7 +121,7 @@ public struct MessageFileView: View {
             }
             .frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: file.name).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                Text(verbatim: file.title).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.middle)
                 Text(verbatim: line).font(.footnote).monospacedDigit().foregroundStyle(isFailed ? Palette.danger : Palette.muted).lineLimit(1)
             }
             Spacer(minLength: 0)

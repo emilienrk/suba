@@ -27,6 +27,9 @@ extension File.Kind {
 }
 
 extension File {
+    /// The name of a page without its `.html`, which says nothing to anybody.
+    public var title: String { kind == .page ? (name as NSString).deletingPathExtension : name }
+
     /// « PDF · 2,4 Mo », or « Page » for what an agent wrote to be read.
     public var details: String {
         let size = Int64(size).formatted(.byteCount(style: .file))
