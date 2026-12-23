@@ -32,4 +32,33 @@ import Testing
         for _ in 0..<60 { answer.advance(1 / 60) }
         #expect(answer.blocks.count == 3 && answer.blocks[0] === first)
     }
+
+    @Test func followsTheWholeText() {
+        let text = AnswerText()
+        text.follow("Je regarde l’é")
+        while text.isBehind { text.advance(1 / 60) }
+        text.follow("Je regarde l’état 🏋️ du disque.")
+        while text.isBehind { text.advance(1 / 60) }
+        #expect(text.blocks.map(\.content) == MarkdownParser.blocks("Je regarde l’état 🏋️ du disque."))
+        text.follow("# Le disque est plein\n\nVoilà.")
+        text.finish()
+        while text.isWriting { text.advance(1 / 60) }
+        #expect(text.blocks.map(\.content) == MarkdownParser.blocks("# Le disque est plein\n\nVoilà."))
+    }
+
+    /// Below the screen, by pieces: it ends the same, and says each block that changed.
+    @Test(arguments: Samples.answers.map(\.name)) func catchesUp(name: String) {
+        let source = Samples.answer(name), text = AnswerText()
+        text.follow(source)
+        text.finish(MarkdownParser.blocks(source))
+        var known: [MarkdownBlock] = []
+        while text.isWriting {
+            text.catchUp(90)
+            for index in text.takeChanged().sorted() where index < text.blocks.count {
+                if index == known.count { known.append(text.blocks[index].content) } else { known[index] = text.blocks[index].content }
+            }
+        }
+        #expect(text.blocks.map(\.content) == MarkdownParser.blocks(source))
+        #expect(Array(known.prefix(text.blocks.count)) == MarkdownParser.blocks(source))
+    }
 }

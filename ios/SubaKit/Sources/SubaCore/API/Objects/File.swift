@@ -1,0 +1,70 @@
+import Foundation
+
+public struct File: Codable, Identifiable, Equatable, Sendable {
+    public enum Kind: String, Word { case image, video, audio, voice, page, document, unknown }
+
+    /// The app's own, but `transcript`.
+    public struct Info: Codable, Equatable, Sendable {
+        public var width: Double?
+        public var height: Double?
+        public var seconds: Double?
+        /// Between 0 and 1.
+        public var waveform: [Double]?
+        public var transcript: String?
+
+        public init(width: Double? = nil, height: Double? = nil, seconds: Double? = nil, waveform: [Double]? = nil,
+                    transcript: String? = nil) {
+            self.width = width
+            self.height = height
+            self.seconds = seconds
+            self.waveform = waveform
+            self.transcript = transcript
+        }
+    }
+
+    public var id: String
+    public var kind: Kind
+    public var name: String
+    public var mime: String
+    public var size: Int
+    public var info: Info
+    public var complete: Bool
+    public var createdAt: Date
+
+    // Only in the list of all the files.
+    public var message: String?
+    public var conversation: String?
+    public var role: Message.Role?
+}
+
+/// A file as a message announces it, before its content is sent.
+public struct NewFile: Codable, Identifiable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var size: Int
+    public var kind: File.Kind
+    public var mime: String
+    public var info: File.Info
+
+    public init(id: String = newID(), name: String, size: Int, kind: File.Kind, mime: String, info: File.Info = .init()) {
+        self.id = id
+        self.name = name
+        self.size = size
+        self.kind = kind
+        self.mime = mime
+        self.info = info
+    }
+}
+
+/// What the server still expects of a file, and how to send it.
+public struct Upload: Codable, Equatable, Sendable {
+    /// Null in the answer of `GET /files/{id}/parts`.
+    public var id: String?
+    public var partSize: Int
+    public var parts: Int
+    public var missing: [Int]
+    public var key: String?
+}
+
+/// For a conversation, a message or a file.
+public func newID() -> String { UUID().uuidString.lowercased() }

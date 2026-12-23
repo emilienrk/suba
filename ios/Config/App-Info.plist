@@ -4,10 +4,54 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(SUBA_BUNDLE_ID)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>suba</string>
+			</array>
+		</dict>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Pour qu’un agent puisse lire ton calendrier, et y ajouter un événement avec ton accord.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Pour scanner le code de ton serveur, prendre une photo ou numériser un document.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Pour ouvrir tes discussions verrouillées.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Pour joindre un serveur Suba qui est sur le même réseau que ton iPhone.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Pour donner ta position à un agent, quand tu l’acceptes.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Pour dicter un message ou enregistrer un vocal.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Pour enregistrer dans Photos les images que tes agents t’envoient.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Pour joindre tes photos et tes vidéos à un message.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Pour qu’un agent puisse lire tes rappels, et en ajouter un avec ton accord.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Pour écrire ce que tu dictes, sur ton iPhone.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>INSendMessageIntent</string>
+	</array>
+	<key>SubaAppGroup</key>
+	<string>group.$(SUBA_BUNDLE_ID)</string>
+	<key>SubaKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(SUBA_BUNDLE_ID)</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

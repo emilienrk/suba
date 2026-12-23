@@ -3,7 +3,7 @@ import UserNotifications
 
 /// Probe 3: a notification, once unfolded, has the buttons of its own question. `NotificationContent` sets them.
 @MainActor @Observable
-final class NotificationProbe: NSObject {
+final class NotificationProbe {
     static let shared = NotificationProbe()
 
     private static let questions = [
@@ -14,14 +14,6 @@ final class NotificationProbe: NSObject {
 
     private(set) var log: [String] = UserDefaults.standard.stringArray(forKey: "notification") ?? []
     private var next = 0
-
-    func start() {
-        let center = UNUserNotificationCenter.current()
-        center.delegate = self
-        center.setNotificationCategories([
-            UNNotificationCategory(identifier: "QUESTION", actions: [], intentIdentifiers: [], options: []),
-        ])
-    }
 
     func ask() async {
         let center = UNUserNotificationCenter.current()
@@ -34,11 +26,17 @@ final class NotificationProbe: NSObject {
         content.title = "Assistant"
         content.body = question
         content.categoryIdentifier = "QUESTION"
-        content.userInfo = ["options": options]
+        content.userInfo = ["options": options, "probe": true]
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 5, repeats: false)
         try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger))
         write("Question posée : \(options.joined(separator: " / "))")
+    }
+
+    /// Called by `Notifications`, which hears of every notification.
+    func received(_ action: String, _ typed: String?) {
+        let isOpened = action == UNNotificationDefaultActionIdentifier
+        write(isOpened ? "Notification touchée, sans bouton" : "✓ bouton reçu : \(typed ?? action)")
     }
 
     func clear() {
@@ -49,23 +47,6 @@ final class NotificationProbe: NSObject {
     private func write(_ line: String) {
         log.append("\(Date.now.formatted(date: .omitted, time: .standard))  \(line)")
         UserDefaults.standard.set(log, forKey: "notification")
-    }
-}
-
-extension NotificationProbe: UNUserNotificationCenterDelegate {
-    nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
-    ) async {
-        let action = response.actionIdentifier
-        let isOpened = action == UNNotificationDefaultActionIdentifier
-        let typed = (response as? UNTextInputNotificationResponse)?.userText
-        await write(isOpened ? "Notification touchée, sans bouton" : "✓ bouton reçu : \(typed ?? action)")
-    }
-
-    nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
     }
 }
 

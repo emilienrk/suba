@@ -1,13 +1,13 @@
-import OSLog
 import SafariServices
 import SubaCore
 import SubaUI
 import SwiftUI
 import UIKit
 
-/// The messages of a conversation. Two rules make it calm:
+/// The messages of a conversation. Three rules make it calm:
 ///
-/// - What is being read never moves when rows grow or come: `keepingPlace` makes up for it in the same frame.
+/// - What is being read never moves when rows grow or come: `RowList` makes up for it in the same frame.
+/// - Each frame does one small thing: a row to measure, a piece of text, or a row to build ahead of the scroll.
 /// - Only `glide` moves the list by itself, a little at each frame, towards the place that `following` asks for.
 final class MessageListController: UIViewController {
     private enum Following {
@@ -19,35 +19,33 @@ final class MessageListController: UIViewController {
         case nothing
     }
 
-    static let signposter = OSSignposter(subsystem: "suba", category: "chat")
-
-    private let conversation: TrialConversation
-    private let table = FlippedTableView(frame: .zero, style: .plain)
+    let model: ChatModel
+    private let list = RowList()
     private let composer: UIHostingController<ComposerView>
     private lazy var composerHeight = composer.view.heightAnchor.constraint(equalToConstant: 60)
     private let newestButton = UIButton(configuration: .glass())
     private let topShade = ShadeView(), bottomShade = ShadeView()
-    /// Newest first: the first one is at the bottom of the screen.
-    private var ids: [RowID] = []
-    private var shown: Set<String> = []
     private lazy var link = CADisplayLink(target: self, selector: #selector(tick))
     private let haptic = UIImpactFeedbackGenerator(style: .soft)
     private var following = Following.newest
-    /// Every height known so far. A row keeps its own when it comes back on screen.
-    private var heights: [RowID: CGFloat] = [:]
-    /// Cells built to be measured, that the table will ask for a few frames later.
-    private var prepared: [(id: RowID, cell: UITableViewCell)] = []
     private var rowsChanged = false
-    private var lastHiddenText: CFTimeInterval = 0
-    private var opening: OSSignpostIntervalState?
-    private var width: CGFloat = 0
+    /// The size of the text is another one. The cells know it one frame later, and only then can they be measured.
+    private var textChanged = false
+    /// Rows with another content, whose height has to be taken again, in this order.
+    private var unfitted: [RowID] = []
+    /// An answer is over, and its last heights are still to come: only then is it known where the list stays.
+    private var isEnding = false
+    /// The last message that the list knows of.
+    private var newest: String?
+    /// The end of an answer was felt.
+    private var ended: String?
 
-    init(conversation: TrialConversation) {
-        opening = Self.signposter.beginInterval("Open")
-        self.conversation = conversation
-        composer = UIHostingController(rootView: ComposerView(conversation: conversation) { _ in })
+    init(model: ChatModel) {
+        self.model = model
+        newest = model.rows.first?.id
+        composer = UIHostingController(rootView: ComposerView(model: model) { _ in })
         super.init(nibName: nil, bundle: nil)
-        composer.rootView = ComposerView(conversation: conversation) { [weak self] in self?.resizeComposer($0) }
+        composer.rootView = ComposerView(model: model) { [weak self] in self?.resizeComposer($0) }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -58,24 +56,21 @@ final class MessageListController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = UIColor(Palette.background)
 
-        for kind in ["bubble", "paragraph", "heading", "list", "code", "table", "other"] {
-            table.register(FlippedCell.self, forCellReuseIdentifier: kind)
+        list.kind = { [unowned self] in model.row($0.message)?.kind($0.part) ?? "" }
+        list.fill = { [unowned self] id, cell in
+            if let row = model.row(id.message) { cell.fill(configuration(id, row)) }
         }
-        table.backgroundColor = .clear
-        table.separatorStyle = .none
-        table.allowsSelection = false
-        table.scrollsToTop = false  // the top of the table is the bottom of the screen
-        table.keyboardDismissMode = .interactive
-        table.contentInsetAdjustmentBehavior = .never
-        table.estimatedRowHeight = 60
-        // Left to itself, the table follows a growing cell late, over the rows around it: `fitWritingRows` does it instead.
-        table.selfSizingInvalidation = .disabled
-        table.topEdgeEffect.isHidden = true
-        table.bottomEdgeEffect.isHidden = true
-        table.accessibilityIdentifier = "messages"
-        table.delegate = self
-        table.dataSource = self
-        table.prefetchDataSource = self
+        // The rows that wait for the text of an answer. Those that have some get their height from `fitNextRow`.
+        list.firstHeight = { [unowned self] id in
+            guard id.isText, id.part != .text(0), let row = model.row(id.message), row.isWriting else { return nil }
+            return 0
+        }
+        list.keyboardDismissMode = .interactive
+        list.topEdgeEffect.isHidden = true
+        list.bottomEdgeEffect.isHidden = true
+        list.accessibilityIdentifier = "messages"
+        list.delegate = self
+        list.addInteraction(UIContextMenuInteraction(delegate: self))
 
         composer.view.backgroundColor = .clear
         composer.safeAreaRegions = []
@@ -90,16 +85,16 @@ final class MessageListController: UIViewController {
 
         addChild(composer)
         topShade.isAtTop = true
-        for child in [table, topShade, bottomShade, newestButton, composer.view!] {
+        for child in [list, topShade, bottomShade, newestButton, composer.view!] {
             child.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(child)
         }
         composer.didMove(toParent: self)
         NSLayoutConstraint.activate([
-            table.topAnchor.constraint(equalTo: view.topAnchor),
-            table.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            table.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            table.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            list.topAnchor.constraint(equalTo: view.topAnchor),
+            list.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            list.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            list.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             composer.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             composer.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             composer.view.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
@@ -121,15 +116,11 @@ final class MessageListController: UIViewController {
         link.add(to: .main, forMode: .common)
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.isPaused = true
-        conversation.onChange = { [weak self] in self?.conversationChanged($0) }
-        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in self.measureAgain() }
-    }
-
-    /// The size of the text changed: no height is right any more.
-    private func measureAgain() {
-        heights.removeAll()
-        prepared.removeAll()
-        table.reloadData()
+        model.onChange = { [weak self] in self?.modelChanged($0) }
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
+            self.textChanged = true
+            self.resume()
+        }
     }
 
     private func resizeComposer(_ height: CGFloat) {
@@ -144,24 +135,23 @@ final class MessageListController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         placeUnderBars()
-        if width != view.bounds.width {  // rows are as tall as the width makes them: never before it is known
-            width = view.bounds.width
-            heights.removeAll()
+        if list.ids.isEmpty {  // rows are as tall as the width makes them: never before it is known
             applyRows()
+            resume()
         }
     }
 
     private func placeUnderBars() {
         let below = view.bounds.height - composer.view.frame.minY
-        let insets = UIEdgeInsets(top: below + 4, left: 0, bottom: view.safeAreaInsets.top + 8, right: 0)
-        guard insets != table.contentInset else { return }
+        let insets = UIEdgeInsets(top: below + 12, left: 0, bottom: view.safeAreaInsets.top + 8, right: 0)
+        guard insets != list.contentInset else { return }
         // What is above the keyboard rises with it, wherever the user is reading. A finger that closes it moves the list alone.
-        let offset = table.contentOffset.y + table.contentInset.top - insets.top
+        let offset = list.contentOffset.y + list.contentInset.top - insets.top
         // An answer that stopped under the title would come back there, away from the keyboard.
-        if following == .answer, let target, target > bottom + 1, abs(target - table.contentOffset.y) < 1 { following = .nothing }
-        table.contentInset = insets
-        table.verticalScrollIndicatorInsets = insets
-        if !table.isTracking { table.contentOffset.y = offset }
+        if following == .answer, let target, target > bottom + 1, abs(target - list.contentOffset.y) < 1 { following = .nothing }
+        list.contentInset = insets
+        list.verticalScrollIndicatorInsets = insets
+        if !list.isTracking { list.contentOffset.y = offset }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -172,19 +162,36 @@ final class MessageListController: UIViewController {
     /// The link holds its target: without this, a closed conversation would never go away.
     func close() {
         link.invalidate()
-        conversation.onChange = nil
+        model.close()
     }
 
     // MARK: Rows
 
     private func configuration(_ id: RowID, _ row: MessageRow) -> some UIContentConfiguration {
         UIHostingConfiguration {
-            let view = MessageRowView(row: row, block: id.block, width: width) { [weak self] in self?.open($0) ?? .discarded }
-            // These two have a state of their own, which a reused cell would give to another message.
-            if ["code", "table"].contains(row.kind(id.block)) { view.id(id) } else { view }
+            let view = MessageRowView(row: row, part: id.part, width: view.bounds.width, model: model) { [weak self] in
+                self?.open($0) ?? .discarded
+            } onResize: { [weak self] in
+                self?.resized(id, $0)
+            }
+            // These have a state of their own, which a reused cell would give to another message.
+            if ["code", "table", "part"].contains(row.kind(id.part)) { view.id(id) } else { view }
         }
         .margins(.all, 0)
         .minSize(width: 0, height: 0)
+    }
+
+    /// A card unfolded, or a field in it grew. What is under it moves, not what is above.
+    private func resized(_ id: RowID, _ height: CGFloat) {
+        guard let known = list.height(of: id), abs(known - height) > 0.5 else { return }
+        guard !isHeld else {
+            unfitted.append(id)
+            return
+        }
+        // Unfolded by the user, it is what they look at. A height that settles by a point is not.
+        if abs(known - height) > 8 { following = .nothing }
+        list.keepingPlace(growing: [id]) { list.setHeight(height, of: id) }
+        resume()
     }
 
     private func open(_ link: URL) -> OpenURLAction.Result {
@@ -194,141 +201,123 @@ final class MessageListController: UIViewController {
         return .handled
     }
 
-    private func path(of id: RowID) -> IndexPath? {
-        ids.firstIndex(of: id).map { IndexPath(row: $0, section: 0) }
+    // For the menu of a message.
+
+    func message(at point: CGPoint) -> String? {
+        list.visible.first { list.rect(at: $0).contains(point) }.map { list.ids[$0].message }
     }
 
-    /// Puts what is new at the bottom: messages, and blocks of the answer being written. The rest is not looked at.
+    func visibleCells(of message: String) -> [UIView] {
+        list.visible.map { list.ids[$0] }.filter { $0.message == message }.compactMap(list.cell)
+    }
+
+    /// Between the title and the field.
+    var readingArea: CGRect {
+        let top = view.safeAreaInsets.top
+        return CGRect(x: 0, y: top, width: view.bounds.width, height: composer.view.frame.minY - top)
+    }
+
+    /// Puts the rows in line with the model.
     private func applyRows() {
         rowsChanged = false
-        let recent = conversation.rows.prefix { !shown.contains($0.message.id) || $0 === conversation.writing }
-        guard !recent.isEmpty else { return }
-        let new = recent.flatMap(\.ids), messages = Set(recent.map(\.message.id))
-        let old = Array(ids.prefix { messages.contains($0.message) })
-        shown.formUnion(messages)
-        let changes = new.difference(from: old)
-        guard !changes.isEmpty else { return }
-        guard !ids.isEmpty else {
-            ids = new
-            table.reloadData()
-            return resume()
-        }
-        // A row that comes below the screen is measured now: guessed, it would move the text on the way back.
-        if following == .nothing || table.contentOffset.y > bottom + 1 {
-            for case .insert(_, let id, _) in changes { measure(id) }
-        }
-        keepingPlace {
-            table.performBatchUpdates {
-                ids.replaceSubrange(..<old.count, with: new)
-                for change in changes {
-                    switch change {
-                    case .insert(let index, _, _): table.insertRows(at: [IndexPath(row: index, section: 0)], with: .none)
-                    case .remove(let index, _, _): table.deleteRows(at: [IndexPath(row: index, section: 0)], with: .none)
-                    }
-                }
-            }
-        }
-    }
-
-    /// Changes rows without moving the highest one on screen. Its place is taken on the screen, not in the list: the table
-    /// sometimes moves its offset too, sometimes not.
-    private func keepingPlace(_ change: () -> Void) {
-        let highest = table.indexPathsForVisibleRows?.last
-        let id = highest.map { ids[$0.row] }
-        // The row being written grows by its end: the edge to keep is its beginning, the last one in a list upside down.
-        let isGrowing = highest == writingPath
-        func place() -> CGFloat? {
-            guard let id, let path = path(of: id) else { return nil }
-            let row = table.rectForRow(at: path)
-            return (isGrowing ? row.maxY : row.minY) - table.contentOffset.y
-        }
-        let before = place()
-        UIView.performWithoutAnimation {
-            change()
-            table.layoutIfNeeded()
-        }
-        if let before, let after = place(), after != before { table.contentOffset.y += after - before }
+        list.keepingPlace(growing: Set(unfitted)) { list.set(model.rows.flatMap(\.ids), forgetting: Set(unfitted)) }
     }
 
     /// Older rows go after the last one, out of sight: they can come during a scroll.
     private func applyOlderRows() {
-        guard let last = ids.last, let index = conversation.rows.firstIndex(where: { $0.message.id == last.message }) else { return }
-        let older = conversation.rows[(index + 1)...]
-        guard !older.isEmpty else { return }
-        shown.formUnion(older.map(\.message.id))
-        UIView.performWithoutAnimation {
-            table.performBatchUpdates {
-                let start = ids.count
-                ids += older.flatMap(\.ids)
-                table.insertRows(at: (start..<ids.count).map { IndexPath(row: $0, section: 0) }, with: .none)
-            }
-        }
+        let new = model.rows.flatMap(\.ids)
+        if isHeld, !new.starts(with: list.ids) { rowsChanged = true } else { list.keepingPlace { list.set(new) } }
+        resume()
     }
 
-    private func makeCell(_ id: RowID) -> UITableViewCell? {
-        guard let row = conversation.row(id.message),
-              let cell = table.dequeueReusableCell(withIdentifier: row.kind(id.block)) else { return nil }
-        cell.contentConfiguration = configuration(id, row)
-        return cell
+    /// Gives the next row that changed the height of its content. False when they all have it.
+    private func fitNextRow() -> Bool {
+        while !unfitted.isEmpty {
+            let id = unfitted.removeFirst()
+            guard list.index(of: id) != nil else { continue }
+            let height = list.measure(id)
+            guard height != list.height(of: id) else { return true }
+            list.keepingPlace(growing: [id]) { list.setHeight(height, of: id) }
+            return true
+        }
+        return false
     }
 
-    private func measure(_ id: RowID) {
-        let shown = path(of: id).flatMap(table.cellForRow)
-        guard let cell = shown ?? prepared.first(where: { $0.id == id })?.cell ?? makeCell(id) else { return }
-        if shown == nil {
-            prepared.removeAll { $0.id == id }
-            prepared = prepared.suffix(3) + [(id, cell)]
-        }
-        heights[id] = cell.contentView.systemLayoutSizeFitting(
-            CGSize(width: width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
-        ).height
+    private func fitLater(_ new: [RowID]) {
+        unfitted += new.filter { !unfitted.contains($0) }
     }
 
-    /// Gives the rows of the answer the height of their text, and a row to each new block.
-    private func fitWritingRows(_ row: MessageRow, _ answer: AnswerText) {
-        let new = row.ids
-        var isTaller = false
-        // Until the end, only what was the last block may have changed. The end may change any of them.
-        for id in answer.isWriting ? ids.prefix(1) : new[...] where path(of: id) != nil {
-            let before = heights[id]
-            measure(id)
-            if heights[id] != before { isTaller = true }
+    /// The text of the answer that comes on screen, a little at each frame.
+    private func write(_ row: MessageRow, _ answer: AnswerText, _ seconds: Double) -> Bool {
+        let hasMoved: Bool
+        if isWritingVisible {
+            hasMoved = answer.advance(seconds, animated: !UIAccessibility.isReduceMotionEnabled)
+        } else if answer.isBehind, list.contentOffset.y - bottom < room {
+            hasMoved = answer.catchUp()
+        } else {
+            if answer.isOver { feelEnd(row) }
+            return false  // far below the screen: it waits until the user comes closer
         }
-        if ids.first != new.first {
-            applyRows()
-        } else if isTaller {
-            keepingPlace { table.performBatchUpdates(nil) }
-        }
+        guard hasMoved else { return answer.isBehind }
+        if list.index(of: row.writingID) == nil || !answer.isWriting { applyRows() }
+        fitLater(answer.takeChanged().sorted().map { RowID(message: row.id, part: .text($0)) })
+        if !answer.isWriting { answerEnded(row) }
+        return true
     }
 
-    private func conversationChanged(_ change: TrialConversation.Change) {
+    /// How far below the screen the text of an answer is made ready. All of it for VoiceOver, which reads ahead.
+    private var room: CGFloat {
+        UIAccessibility.isVoiceOverRunning ? .greatestFiniteMagnitude : 3 * list.bounds.height
+    }
+
+    private func modelChanged(_ change: ChatModel.Change) {
         switch change {
         case .sent:
             following = .answer
+            // An answer that was not read to its end is not the last one any more: the rest of it shows at once.
+            for row in model.rows.prefix(40) where row !== model.writing && row.isWriting && row.answer?.isOver == true {
+                row.answer?.catchUp(.max)
+                fitLater(row.ids.filter { list.cell(of: $0) != nil })
+            }
             rowsChanged = true
-        case .rows:
-            if following == .newest { following = .answer }
+        case .rows(let changed):
+            // Only for a message that has just come: the user may have gone to the bottom to see the end of the last one.
+            if following == .newest, model.rows.first?.id != newest { following = .answer }
+            fitLater(list.ids.filter(changed.contains))
             rowsChanged = true
         case .older:
             return applyOlderRows()
         case .text:
-            break
+            return resume()
+        case .reveal(let message):
+            return reveal(message)
+        }
+        newest = model.rows.first?.id
+        resume()
+    }
+
+    /// The beginning of this message, near the top of the screen.
+    private func reveal(_ message: String) {
+        applyRows()
+        following = .nothing
+        for _ in 0..<3 {  // the rows on the way had a guessed height the first time
+            guard let row = list.ids.lastIndex(where: { $0.message == message }) else { return }
+            let top = list.rect(at: row).maxY + list.contentInset.bottom - list.bounds.height
+            list.contentOffset.y = max(bottom, top)
+            list.layoutIfNeeded()
         }
         resume()
     }
 
     // MARK: Moving
 
-    private var isHeld: Bool { table.isTracking || table.isDragging || table.isDecelerating }
-    private var bottom: CGFloat { -table.contentInset.top }
-
-    /// The end of the answer being written, which is where it grows.
-    private var writingPath: IndexPath? {
-        conversation.writing?.ids.first.flatMap(path)
-    }
+    private var isHeld: Bool { list.isTracking || list.isDragging || list.isDecelerating }
+    private var bottom: CGFloat { -list.contentInset.top }
 
     private var isWritingVisible: Bool {
-        writingPath.map { table.indexPathsForVisibleRows?.contains($0) == true } ?? false
+        guard let index = model.writing.flatMap({ list.index(of: $0.writingID) }) else { return false }
+        let rect = list.rect(at: index)
+        return rect.minY < list.bounds.maxY && rect.maxY >= list.bounds.minY
     }
 
     private func resume() {
@@ -336,36 +325,51 @@ final class MessageListController: UIViewController {
     }
 
     @objc private func tick() {
-        if let opening, !ids.isEmpty {  // the frame before this one was the first with messages
-            Self.signposter.endInterval("Open", opening)
-            self.opening = nil
+        if let opening = model.opening, !list.ids.isEmpty {  // the frame before this one was the first with messages
+            ChatModel.signposter.endInterval("Open", opening)
+            model.opening = nil
+        }
+        if textChanged {
+            textChanged = false
+            list.measureAgain()
         }
         // Under a finger, nothing changes. What came in the meantime waits for the list to stop.
-        guard !isHeld else { return }
+        guard !isHeld else {
+            _ = prepareNext()
+            return
+        }
         let seconds = link.targetTimestamp - link.timestamp
         if rowsChanged { applyRows() }
-        var isBusy = false
-        if let row = conversation.writing, let answer = row.answer {
-            isBusy = answer.isBehind
-            let isVisible = isWritingVisible
-            // Below the screen, the text comes at once, now and then: it is there when the user scrolls down to it.
-            if isVisible || (isBusy && link.timestamp - lastHiddenText > 0.3) {
-                if !isVisible { lastHiddenText = link.timestamp }
-                if answer.advance(seconds, animated: isVisible && !UIAccessibility.isReduceMotionEnabled) {
-                    fitWritingRows(row, answer)
-                    isBusy = true
-                }
-                if !answer.isWriting { answerEnded() }
-            }
-        }
+        var isBusy = fitNextRow()
+        // First the height of what is already there.
+        if unfitted.isEmpty, let row = model.writing, let answer = row.answer, write(row, answer, seconds) { isBusy = true }
         if glide(seconds) { isBusy = true }
+        if isEnding, !isBusy, !rowsChanged {
+            isEnding = false
+            if following == .answer { following = list.contentOffset.y > bottom + 1 ? .nothing : .newest }
+        }
+        if prepareNext() { isBusy = true }
         if !isBusy { link.isPaused = true }
     }
 
-    private func answerEnded() {
-        conversation.answerShown()
-        if following == .answer { following = table.contentOffset.y > bottom + 1 ? .nothing : .newest }
-        if view.window != nil, UIApplication.shared.applicationState == .active { haptic.impactOccurred() }
+    /// Builds a row ahead of the scroll, if this frame has the time for it.
+    private func prepareNext() -> Bool {
+        CACurrentMediaTime() - link.timestamp > 0.004 || list.prepareNext()
+    }
+
+    private func answerEnded(_ row: MessageRow) {
+        isEnding = true
+        model.answerShown(row)
+        feelEnd(row)
+        // A cell follows its row one frame later. Until now the next frame made up for it: here is one more, or the last line of
+        // a table could be missing from its height.
+        unfitted += list.visible.map { list.ids[$0] }.filter { $0.message == row.id }
+    }
+
+    private func feelEnd(_ row: MessageRow) {
+        guard ended != row.id else { return }
+        ended = row.id
+        if view.window != nil, UIApplication.shared.applicationState == .active, Preferences.hasHaptics { haptic.impactOccurred() }
     }
 
     /// Where the list goes by itself.
@@ -374,34 +378,38 @@ final class MessageListController: UIViewController {
         case .nothing: return nil
         case .newest: return bottom
         case .answer:
-            guard let first = ids.first, let path = path(of: RowID(message: first.message, block: 0)) else { return nil }
-            return max(bottom, table.rectForRow(at: path).maxY - table.bounds.height + table.contentInset.bottom)
+            // The beginning of the newest message.
+            guard let first = list.ids.first else { return nil }
+            let index = list.ids.prefix { $0.message == first.message }.count - 1
+            return max(bottom, list.rect(at: index).maxY - list.bounds.height + list.contentInset.bottom)
         }
     }
 
     /// Takes the list closer to its target. False once it is there.
     private func glide(_ seconds: Double) -> Bool {
         guard let target else { return false }
-        let distance = target - table.contentOffset.y
+        let distance = target - list.contentOffset.y
         guard abs(distance) > 0.3, !UIAccessibility.isReduceMotionEnabled else {
-            if distance != 0 { table.contentOffset.y = target }
+            if distance != 0 { list.contentOffset.y = target }
             return false
         }
         // Far away, crossing every message would be slow to draw and dizzying: start from one screen away.
-        let screen = table.bounds.height
-        if abs(distance) > 2 * screen { table.contentOffset.y = target - (distance > 0 ? screen : -screen) }
-        table.contentOffset.y += (target - table.contentOffset.y) * (1 - exp(-seconds / 0.085))
+        let screen = list.bounds.height
+        if abs(distance) > 2 * screen { list.contentOffset.y = target - (distance > 0 ? screen : -screen) }
+        // At least a pixel: the scroll view rounds, and less would never arrive.
+        let left = target - list.contentOffset.y, step = abs(left) * (1 - exp(-seconds / 0.085))
+        list.contentOffset.y += copysign(min(abs(left), max(step, 1 / traitCollection.displayScale)), left)
         return true
     }
 
     private func goToNewest() {
-        table.setContentOffset(table.contentOffset, animated: false)  // stops a throw
+        list.setContentOffset(list.contentOffset, animated: false)  // stops a throw
         following = .newest
         resume()
     }
 
     private func showNewestButton() {
-        let isShown = table.contentOffset.y - bottom > 160
+        let isShown = list.contentOffset.y - bottom > 160
         guard (newestButton.alpha == 1) != isShown else { return }
         UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
             self.newestButton.alpha = isShown ? 1 : 0
@@ -410,37 +418,15 @@ final class MessageListController: UIViewController {
     }
 }
 
-extension MessageListController: UITableViewDataSource, UITableViewDelegate, UITableViewDataSourcePrefetching {
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { ids.count }
-
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let id = ids[indexPath.row]
-        if let index = prepared.firstIndex(where: { $0.id == id }) { return prepared.remove(at: index).cell }
-        return makeCell(id) ?? UITableViewCell()
-    }
-
-    func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        heights[ids[indexPath.row]] ?? UITableView.automaticDimension
-    }
-
-    func tableView(_ tableView: UITableView, estimatedHeightForRowAt indexPath: IndexPath) -> CGFloat {
-        heights[ids[indexPath.row]] ?? tableView.estimatedRowHeight
-    }
-
-    func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
-        heights[ids[indexPath.row]] = cell.bounds.height
-        if indexPath.row > ids.count - 120 { conversation.loadOlder() }
-        if indexPath == writingPath { resume() }
-    }
-
-    func tableView(_ tableView: UITableView, prefetchRowsAt indexPaths: [IndexPath]) {
-        for path in indexPaths where path.row < ids.count {
-            conversation.row(ids[path.row].message)?.prepare(ids[path.row].block)
-        }
-    }
-
+extension MessageListController: UIScrollViewDelegate {
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         showNewestButton()
+        guard !list.ids.isEmpty else { return }
+        if list.visible.upperBound > list.ids.count - 120 { model.loadOlder() }
+        for index in list.visible.upperBound..<min(list.visible.upperBound + 4, list.ids.count) {
+            model.row(list.ids[index].message)?.prepare(list.ids[index].part)
+        }
+        resume()  // to build what comes
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
@@ -456,7 +442,7 @@ extension MessageListController: UITableViewDataSource, UITableViewDelegate, UIT
     }
 
     private func listStopped() {
-        if table.contentOffset.y - bottom < 12 { following = .newest }
+        if list.contentOffset.y - bottom < 12 { following = .newest }
         resume()
     }
 }

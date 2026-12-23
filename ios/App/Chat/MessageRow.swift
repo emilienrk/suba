@@ -1,77 +1,215 @@
+import Observation
 import SubaCore
 import SubaUI
 import SwiftUI
 
-/// A row of the list: a message of the user, or one block of an answer.
+/// A row of the list: a part of a message. A long answer has a row for each of its blocks.
 struct RowID: Hashable {
-    let message: String
-    let block: Int
-}
-
-/// A message on screen, with its Markdown.
-@MainActor
-final class MessageRow {
-    let message: Message
-    let answer: AnswerText?
-
-    init(_ message: Message, writing: AnswerText? = nil) {
-        self.message = message
-        answer = writing
+    enum Part: Hashable {
+        // Of the user
+        case shared, bubble, refusal
+        /// A line in small letters, for what is not a message.
+        case event
+        // Of an agent
+        case work
+        /// A block of Markdown.
+        case text(Int)
+        case outcome, actions
+        // Of both
+        case file(String)
+        /// A part that the user can act on.
+        case block(String)
     }
 
+    let message: String
+    let part: Part
+
+    var isText: Bool {
+        if case .text = part { true } else { false }
+    }
+}
+
+/// A message on screen, with its Markdown. Its views observe it: they change without the list.
+@MainActor @Observable
+final class MessageRow {
+    enum Delivery: Equatable {
+        case received
+        /// In the outbox.
+        case leaving
+        /// The server refused it, with this code.
+        case refused(String)
+    }
+
+    let id: String
+    private(set) var message: Message
+    private(set) var delivery: Delivery
+    /// Only for an agent.
+    private(set) var answer: AnswerText?
+    /// The answers to its blocks that the server does not have: on their way, or refused.
+    private(set) var pendingAnswers: [String: MessageThread.Answer]
+    /// What the agent did. Null until it is asked for.
+    var steps: [Step]?
+    /// The steps are unfolded.
+    var isExpanded = false
+
     /// `blocks` were parsed away from the main thread.
-    init(_ message: Message, blocks: [MarkdownBlock]) {
-        self.message = message
-        answer = message.role == .agent ? AnswerText(finished: blocks) : nil
+    init(_ content: Content, blocks: [MarkdownBlock]) {
+        id = content.message.id
+        message = content.message
+        delivery = content.delivery
+        pendingAnswers = content.answers
+        guard message.role == .agent else { return }
+        answer = message.isUnderWay ? AnswerText() : AnswerText(finished: blocks)
+    }
+
+    /// What the database says of a message.
+    struct Content: Equatable, Sendable {
+        var message: Message
+        var delivery = Delivery.received
+        var answers: [String: MessageThread.Answer] = [:]
+    }
+
+    func update(_ content: Content, blocks: [MarkdownBlock]) {
+        let wasUnderWay = message.isUnderWay
+        (message, delivery, pendingAnswers) = (content.message, content.delivery, content.answers)
+        guard let answer, message.role == .agent else { return }
+        if message.isUnderWay {
+            if !wasUnderWay { self.answer = AnswerText() }  // it runs again
+        } else if wasUnderWay {
+            answer.follow(message.text)
+            answer.finish(blocks)
+        } else if answer.blocks.map(\.content) != blocks {
+            self.answer = AnswerText(finished: blocks)
+        }
+    }
+
+    /// Its text is still coming on screen.
+    var isWriting: Bool { answer?.isWriting == true }
+
+    var actionCount: Int {
+        message.isUnderWay ? steps?.count { $0.kind != .text } ?? 0 : message.actions ?? 0
     }
 
     /// Newest first, like the list: the end of an answer comes before its beginning.
     var ids: [RowID] {
-        (0..<max(answer?.blocks.count ?? 1, 1)).reversed().map { RowID(message: message.id, block: $0) }
+        var parts: [RowID.Part] = []
+        if message.kind == .event {
+            parts = [.event]
+        } else if let answer {
+            if actionCount > 0 { parts.append(.work) }
+            parts += (0..<Self.textRows(answer)).map(RowID.Part.text)
+            parts += message.files.map { .file($0.id) } + message.blocks.map { .block($0.id) }
+            if [.failed, .stopped, .interrupted].contains(message.status) { parts.append(.outcome) }
+            if message.status == .done, !message.text.isEmpty, !answer.isWriting { parts.append(.actions) }
+        } else {
+            if message.shared?.isEmpty == false { parts.append(.shared) }
+            parts += message.files.map { .file($0.id) }
+            if !message.text.isEmpty || parts.isEmpty { parts.append(.bubble) }
+            if case .refused = delivery { parts.append(.refusal) }
+        }
+        return parts.reversed().map { RowID(message: id, part: $0) }
+    }
+
+    /// While an answer is written, it has empty rows in advance, without any height: a new block fills one. To insert a row
+    /// each time costs the table more than a frame.
+    private static func textRows(_ answer: AnswerText) -> Int {
+        answer.isWriting ? (answer.blocks.count / 16 + 1) * 16 : answer.blocks.count
+    }
+
+    func isEmpty(_ part: RowID.Part) -> Bool {
+        guard case .text(let block) = part, let answer else { return false }
+        return block >= max(answer.blocks.count, 1)
+    }
+
+    /// The end of the text being written, which is where it grows.
+    var writingID: RowID {
+        RowID(message: id, part: .text(max((answer?.blocks.count ?? 1) - 1, 0)))
     }
 
     /// Rows of the same kind are drawn by the same views, which only change their content.
-    func kind(_ block: Int) -> String {
-        guard let answer else { return "bubble" }
-        guard block < answer.blocks.count else { return "other" }
-        return switch answer.blocks[block].content {
-        case .paragraph: "paragraph"
-        case .heading: "heading"
-        case .list: "list"
-        case .code: "code"
-        case .table: "table"
-        default: "other"
+    func kind(_ part: RowID.Part) -> String {
+        switch part {
+        case .bubble: return "bubble"
+        case .text(let block):
+            guard let answer, block < answer.blocks.count else { return "other" }
+            return switch answer.blocks[block].content {
+            case .paragraph: "paragraph"
+            case .heading: "heading"
+            case .list: "list"
+            case .code: "code"
+            case .table: "table"
+            default: "other"
+            }
+        default: return "part"
         }
     }
 
+    static let kinds = ["bubble", "paragraph", "heading", "list", "code", "table", "other", "part"]
+
     /// Colors the code before it comes on screen.
-    func prepare(_ block: Int) {
-        guard let answer, block < answer.blocks.count, case .code(let language, let code) = answer.blocks[block].content,
-              !language.isEmpty else { return }
+    func prepare(_ part: RowID.Part) {
+        guard case .text(let block) = part, let answer, block < answer.blocks.count,
+              case .code(let language, let code) = answer.blocks[block].content, !language.isEmpty else { return }
         Task { _ = await CodeHighlighter.shared.pieces(code, language: language) }
     }
 }
 
+extension Message {
+    /// An answer that is not over, even if its work has not begun.
+    var isUnderWay: Bool { role == .agent && (status == .running || status == .queued) }
+}
+
+/// Draws any row of the list. Each part has its view in a file of its own.
 struct MessageRowView: View {
     static let margin: CGFloat = 16
     let row: MessageRow
-    let block: Int
+    let part: RowID.Part
     let width: CGFloat
+    let model: ChatModel
     let openLink: (URL) -> OpenURLAction.Result
+    /// The height that this row asks for, when it changes by itself.
+    let onResize: (CGFloat) -> Void
 
     var body: some View {
-        Group {
-            if let answer = row.answer {
-                AnswerBlockView(answer, block: block, margin: Self.margin)
-            } else {
-                BubbleView(row.message.text)
-            }
+        content
+            .foregroundStyle(Palette.text)
+            .environment(\.contentWidth, width - 2 * Self.margin)
+            .environment(\.openURL, OpenURLAction(handler: openLink))
+            .environment(model.client)
+            .padding(.horizontal, Self.margin)
+            // Never below: the last block stops being the last one, and would shrink.
+            .padding(.top, isFirst ? 16 : 0)
+    }
+
+    private var isFirst: Bool { row.ids.last?.part == part }
+
+    @ViewBuilder private var content: some View {
+        switch part {
+        case .bubble:
+            MessageBubble(row: row)
+        case .text(let block):
+            if let answer = row.answer { AnswerBlockView(answer, block: block, margin: Self.margin) }
+        default:
+            // Its height follows its content: a card that unfolds needs nothing from the list.
+            partView
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { onResize($0 + (isFirst ? 16 : 0)) }
         }
-        .foregroundStyle(Palette.text)
-        .environment(\.contentWidth, width - 2 * Self.margin)
-        .environment(\.openURL, OpenURLAction(handler: openLink))
-        .padding(.horizontal, Self.margin)
-        // Never below: the last block stops being the last one, and would shrink.
-        .padding(.top, block == 0 ? 16 : 0)
+    }
+
+    @ViewBuilder private var partView: some View {
+        switch part {
+        case .shared: SharedTextView(text: row.message.shared ?? "")
+        case .event: EventLine(text: row.message.text)
+        case .refusal: RefusalView(row: row, model: model)
+        case .work: WorkView(row: row, model: model)
+        case .outcome: OutcomeView(row: row, model: model)
+        case .actions: AnswerActions(row: row, model: model)
+        case .file(let id):
+            if let file = row.message.files.first(where: { $0.id == id }) { FileRow(file: file, row: row) }
+        case .block(let id):
+            if let block = row.message.blocks.first(where: { $0.id == id }) { BlockRow(block: block, row: row, model: model) }
+        case .bubble, .text: EmptyView()
+        }
     }
 }

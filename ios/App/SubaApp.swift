@@ -1,3 +1,4 @@
+import SubaCore
 import SwiftUI
 
 @main
@@ -6,7 +7,8 @@ struct SubaApp: App {
 
     var body: some Scene {
         WindowGroup {
-            TrialScreen()
+            // `-trial long`: the measures of the message list, for the tests only.
+            if let trial = TrialScreen.asked { trial } else { RootView(app: .shared) }
         }
     }
 }
@@ -15,7 +17,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(
         _ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        NotificationProbe.shared.start()
+        Notifications.shared.start()
+        if TrialScreen.asked == nil { AppModel.shared.start() }
         return true
+    }
+
+    /// Something that waited in the outbox has left while the app was closed.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String) async {
+        guard let client = AppModel.shared.client else { return }
+        await withCheckedContinuation { continuation in client.whenDelivered { continuation.resume() } }
     }
 }

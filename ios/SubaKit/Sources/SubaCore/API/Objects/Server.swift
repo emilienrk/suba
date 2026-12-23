@@ -1,0 +1,228 @@
+import Foundation
+
+public struct Device: Codable, Identifiable, Equatable, Sendable {
+    /// What it wants to hear about.
+    public struct Choices: Codable, Equatable, Sendable {
+        public var answers: Bool
+        public var questions: Bool
+        public var failures: Bool
+        public var tasks: Bool
+        /// Nothing of what is said, only that something was.
+        public var hide: Bool
+
+        public init(from decoder: Decoder) throws {  // the server only keeps what was chosen
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            answers = try container.decodeIfPresent(Bool.self, forKey: .answers) ?? true
+            questions = try container.decodeIfPresent(Bool.self, forKey: .questions) ?? true
+            failures = try container.decodeIfPresent(Bool.self, forKey: .failures) ?? true
+            tasks = try container.decodeIfPresent(Bool.self, forKey: .tasks) ?? true
+            hide = try container.decodeIfPresent(Bool.self, forKey: .hide) ?? false
+        }
+    }
+
+    public var id: String
+    public var rev: Int
+    public var name: String
+    public var createdAt: Date
+    public var seenAt: Date
+    /// The server has Apple's token.
+    public var push: Bool
+    public var notify: Choices
+}
+
+/// What `PATCH /devices/{id}` takes.
+public struct DeviceChanges: Encodable, Equatable, Sendable {
+    public struct Push: Encodable, Equatable, Sendable {
+        public enum Environment: String, Encodable, Sendable { case production, development }
+
+        public var token: String
+        public var environment: Environment
+
+        public init(token: String, environment: Environment) {
+            self.token = token
+            self.environment = environment
+        }
+    }
+
+    public var name: String?
+    public var push: Push?
+    /// All of them: the server replaces what it had.
+    public var notify: Device.Choices?
+
+    public init(name: String? = nil, push: Push? = nil, notify: Device.Choices? = nil) {
+        self.name = name
+        self.push = push
+        self.notify = notify
+    }
+}
+
+public struct ServerSettings: Codable, Equatable, Sendable {
+    /// Null: never.
+    public var archiveAfterDays: Int?
+}
+
+/// One of the CLIs.
+public struct Backend: Codable, Identifiable, Equatable, Sendable {
+    public enum Problem: String, Word {
+        case none = "", outdated, login, unknown
+        case notInstalled = "not_installed"
+    }
+
+    public struct Model: Codable, Identifiable, Equatable, Sendable {
+        public var id: String
+        public var label: String
+    }
+
+    public var name: String
+    public var label: String
+    public var installed: Bool
+    public var version: String
+    public var problem: Problem
+    /// What the CLI says of its problem.
+    public var detail: String?
+    public var models: [Model]
+    /// From the lightest: `none`, `low`, `medium`, `high`, `xhigh`, `max`.
+    public var efforts: [String]
+    /// The rights that it can be deprived of, among those of an agent.
+    public var withholds: [String]
+    /// The kinds of accounts that it can sign in with.
+    public var accounts: [String]
+
+    public var id: String { name }
+}
+
+/// An attempt to sign a CLI in.
+public struct Login: Codable, Equatable, Sendable {
+    public enum Status: String, Word { case starting, waiting, checking, done, failed, cancelled, unknown }
+
+    public var status: Status
+    public var link: String
+    /// To enter on the page.
+    public var code: String
+    /// It is the page that gives a code, to send back.
+    public var takesCode: Bool
+    public var problem: String
+}
+
+public struct Command: Codable, Identifiable, Equatable, Sendable {
+    public var name: String
+    public var description: String
+    public var skill: Bool
+
+    public var id: String { name }
+}
+
+/// The name of a secret, and the agents that get it. The values never come back.
+public struct SecretName: Codable, Identifiable, Equatable, Sendable {
+    public var name: String
+    public var agents: [String]
+
+    public var id: String { name }
+}
+
+public struct Usage: Codable, Equatable, Sendable {
+    public struct Window: Codable, Equatable, Sendable {
+        public var label: String
+        /// Percent.
+        public var used: Double
+        public var resetsAt: Date?
+    }
+
+    public struct Subscription: Codable, Identifiable, Equatable, Sendable {
+        public var name: String
+        public var label: String
+        /// When this was said. Null: never.
+        public var at: Date?
+        public var windows: [Window]
+
+        public var id: String { name }
+    }
+
+    /// A new statement is on its way: ask again in a few seconds.
+    public var refreshing: Bool
+    public var backends: [Subscription]
+}
+
+public struct Memory: Codable, Equatable, Sendable {
+    public struct Fact: Codable, Equatable, Sendable {
+        public var text: String
+        /// The user's words that it comes from, one a line. Empty when it was written by hand.
+        public var quotes: String
+    }
+
+    public struct Document: Codable, Identifiable, Equatable, Sendable {
+        public var name: String
+        public var text: String
+        public var facts: [Fact]
+
+        public var id: String { name }
+    }
+
+    public struct Change: Codable, Identifiable, Equatable, Sendable {
+        public var id: String
+        public var date: String
+        public var file: String
+        public var before: String
+        public var after: String
+        public var quotes: String
+    }
+
+    public var files: [Document]
+    /// The latest first.
+    public var changes: [Change]
+}
+
+public struct Voice: Codable, Identifiable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    /// `fr-FR`.
+    public var language: String
+}
+
+public struct ServerStatus: Codable, Equatable, Sendable {
+    public struct Update: Codable, Equatable, Sendable {
+        public struct Result: Codable, Equatable, Sendable {
+            public enum Problem: String, Word { case none = "", outdated, failed, silent, broken, unknown }
+
+            public var name: String
+            public var before: String
+            public var after: String
+            public var problem: Problem
+            public var detail: String
+        }
+
+        public var running: Bool
+        public var results: [Result]
+    }
+
+    public struct Check: Codable, Equatable, Sendable {
+        public enum Level: String, Word { case ok, warning, problem, unknown }
+
+        public var level: Level
+        public var text: String
+    }
+
+    public var version: String
+    // Bytes.
+    public var files: Int
+    public var database: Int
+    public var free: Int
+    public var update: Update
+    /// Only when they were asked for.
+    public var checks: [Check]?
+}
+
+/// A result of `GET /search`, or of the search in the iPhone: a conversation by its title, or one of its messages.
+public struct Found: Codable, Identifiable, Equatable, Sendable {
+    public var conversation: String
+    public var title: String
+    public var at: Date
+    public var locked: Bool
+    public var message: String?
+    /// Empty for a locked conversation.
+    public var extract: String
+    /// To ask for the next results.
+    public var n: Int
+
+    public var id: String { message ?? conversation }
+}

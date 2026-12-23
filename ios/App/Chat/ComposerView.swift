@@ -1,34 +1,38 @@
+import SubaCore
 import SubaUI
 import SwiftUI
 
-/// The bar of the mockup. In A1, + starts the trials: attachments, voice and the choice of the model come later.
+/// The bar of the mockup. What comes later has its place here: the + (A5) at the left of the field, the microphone (A7) in
+/// place of the arrow when the field is empty, and the choice of the model (A3) above it.
 struct ComposerView: View {
-    let conversation: TrialConversation
+    let model: ChatModel
     /// The bar grows with the text, and the list has to make room.
     let onResize: (CGFloat) -> Void
-    @State private var text = ""
+    @State private var isFull = false
     @FocusState private var isFocused: Bool
 
-    private var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var isEmpty: Bool { model.draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-        GlassEffectContainer(spacing: 8) {
-            HStack(alignment: .bottom, spacing: 8) {
-                Menu {
-                    ForEach(TrialConversation.Trial.allCases, id: \.self) { trial in
-                        Button(trial.title) { conversation.start(trial) }
-                    }
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 20, weight: .medium))
-                        .foregroundStyle(Palette.text)
-                        .frame(width: 44, height: 44)
-                        .contentShape(.circle)
-                }
-                .glassEffect(.regular.interactive(), in: .circle)
-                .accessibilityLabel("Essais")
+        VStack(alignment: .leading, spacing: 8) {
+            if let row = model.working { ActivityLine(row: row) }
+            field
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self, of: \.size.height, action: onResize)
+        .frame(maxHeight: .infinity, alignment: .bottom)
+        .alert("Il n’y a plus de place sur ton iPhone", isPresented: $isFull) {} message: {
+            Text("Ton message est resté dans le champ. Libère de la place, puis envoie-le à nouveau.")
+        }
+    }
 
-                TextField("Message", text: $text, prompt: Text("Message").foregroundStyle(Palette.muted), axis: .vertical)
+    private var field: some View {
+        @Bindable var draft = model.draft
+        return GlassEffectContainer(spacing: 8) {
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField("Message", text: $draft.text, prompt: Text("Message").foregroundStyle(Palette.muted), axis: .vertical)
                     .lineLimit(1...6)
                     .focused($isFocused)
                     .font(.body)
@@ -42,8 +46,7 @@ struct ComposerView: View {
                     .accessibilityIdentifier("field")
 
                 Button {
-                    conversation.send(text)
-                    text = ""
+                    if model.send(draft.text) { draft.text = "" } else { isFull = true }
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 19, weight: .semibold))
@@ -57,10 +60,5 @@ struct ComposerView: View {
                 .accessibilityIdentifier("send")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self, of: \.size.height, action: onResize)
-        .frame(maxHeight: .infinity, alignment: .bottom)
     }
 }

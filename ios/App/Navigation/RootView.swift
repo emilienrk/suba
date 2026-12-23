@@ -1,0 +1,76 @@
+import SubaCore
+import SubaUI
+import SwiftUI
+
+struct RootView: View {
+    let app: AppModel
+    @Environment(\.scenePhase) private var phase
+    @AppStorage(Preferences.theme) private var theme = Preferences.Theme.system
+
+    var body: some View {
+        Group {
+            if let client = app.client {
+                TabsView(router: app.router)
+                    .environment(client)
+                    .environment(app.router)
+                    .onChange(of: client.isRemoved) { if client.isRemoved { Task { await app.unpair(.removed) } } }
+                    .id(ObjectIdentifier(client))
+            } else {
+                PairScreen(app: app)
+            }
+        }
+        .environment(app)
+        .onOpenURL { app.open($0) }
+        .onAppear {
+            // `-open suba://…`, for the tests: iOS asks for a confirmation before it opens a link.
+            if let link = UserDefaults.standard.string(forKey: "open").flatMap(URL.init) { app.open(link) }
+        }
+        .onChange(of: phase, initial: true) { app.phaseChanged(phase) }
+        .onChange(of: theme, initial: true) { Self.apply(theme) }
+        .alert("Cet iPhone est déjà relié", isPresented: Bindable(app).isAlreadyPaired) {} message: {
+            Text("Délie-le d’abord dans Réglages, Serveur, pour le relier à un autre serveur.")
+        }
+    }
+
+    /// On the windows: `preferredColorScheme` does not reach what UIKit presents, nor goes back to the iPhone's theme.
+    private static func apply(_ theme: Preferences.Theme) {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows { window.overrideUserInterfaceStyle = theme.style }
+        }
+    }
+}
+
+struct TabsView: View {
+    @Bindable var router: Router
+
+    var body: some View {
+        TabView(selection: $router.tab) {
+            Tab("Discussions", systemImage: "bubble", value: Router.Tab.discussions) { DiscussionsScreen() }
+            Tab("Tâches", systemImage: "clock", value: Router.Tab.tasks) { TasksScreen() }
+            Tab("Fichiers", systemImage: "folder", value: Router.Tab.files) { FilesScreen() }
+            Tab("Réglages", systemImage: "slider.horizontal.3", value: Router.Tab.settings) { SettingsScreen() }
+        }
+        .tint(Palette.link)
+    }
+}
+
+extension View {
+    /// Under the title, after three seconds without the server.
+    func offlineBanner(_ client: Client) -> some View {
+        safeAreaInset(edge: .top, spacing: 0) {
+            if client.isOffline {
+                Label("Hors connexion", systemImage: "wifi.slash")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Palette.text)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .glassEffect(.regular, in: .capsule)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity)
+                    .transition(.opacity)
+                    .accessibilityIdentifier("offline")
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: client.isOffline)
+    }
+}

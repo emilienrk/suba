@@ -1,0 +1,297 @@
+import Foundation
+import GRDB
+import Testing
+@testable import SubaCore
+
+/// Objects as the server writes them.
+enum Wrote {
+    static func conversation(_ id: String, rev: Int = 1, _ more: JSONObject = [:]) -> JSONObject {
+        ["id": id, "rev": rev, "agent": "assistant", "backend": NSNull(), "model": NSNull(), "effort": NSNull(), "title": "Titre \(id)",
+         "origin": "app", "parent": NSNull(), "pinned": false, "locked": false, "archived": false, "created_at": 100.5,
+         "active_at": 200.25 + Double(rev), "read_through": 0, "preview": "", "unread": 0].merging(more) { $1 }
+    }
+
+    static func message(_ id: String, _ position: Int, in conversation: String = "c", rev: Int = 1, _ more: JSONObject = [:]) -> JSONObject {
+        ["id": id, "rev": rev, "conversation": conversation, "position": position, "role": position % 2 == 1 ? "user" : "agent",
+         "kind": "chat", "status": "done", "text": "Message \(id)", "created_at": 300.5, "files": [], "blocks": []].merging(more) { $1 }
+    }
+
+    static func data(_ object: JSONObject) -> Data { try! JSONSerialization.data(withJSONObject: object) }
+
+    static func everything(rev: Int = 1, epoch: String = "e", _ conversations: [JSONObject]) -> Data {
+        data(["epoch": epoch, "rev": rev, "conversations": conversations, "settings": ["archive_after_days": 30], "tasks": [], "devices": [],
+              "agents": [["id": "assistant", "rev": 1, "position": 1, "name": "Assistant", "description": "", "avatar": [:], "backend": "claude",
+                          "models": [:], "effort": NSNull(), "folder": NSNull(), "voice": NSNull(), "terminal": true, "web": true,
+                          "memory": true, "phone": false, "autonomous": false, "secrets": [], "mcp_servers": NSNull()]]])
+    }
+}
+
+extension Store {
+    /// A change, from its objects.
+    @discardableResult
+    func apply(_ change: JSONObject, _ revision: Int) async throws -> Applied {
+        try await apply(change: Wrote.data(change), revision: revision)
+    }
+
+    func ids(_ conversation: String = "c") throws -> [String] {
+        try thread(conversation).messages.map(\.id)
+    }
+
+    /// Asks for a page, as `Sync` does.
+    @discardableResult
+    func add(_ messages: [JSONObject], to conversation: String = "c") async throws -> Int? {
+        try await add(page: Wrote.data(["messages": messages]), to: conversation, since: #require(mark(conversation)))
+    }
+}
+
+@Suite struct StoreTests {
+    private func store(_ conversations: [JSONObject] = [Wrote.conversation("c")]) async throws -> Store {
+        let store = try Store()
+        try await store.restart(from: Wrote.everything(conversations))
+        return store
+    }
+
+    // MARK: What comes from the server
+
+    @Test func whatIsDeletedGoesFirst() async throws {
+        let store = try await store()
+        try await store.add([Wrote.message("a", 1), Wrote.message("b", 2)])
+        try await store.apply(["deleted": [["kind": "conversation", "id": "c"], ["kind": "message", "id": "b"]],
+                               "conversations": [Wrote.conversation("c", rev: 2)], "messages": [Wrote.message("b", 1, rev: 2)]], 2)
+        #expect(try store.ids() == ["b"])
+        #expect(try store.place() == .init(epoch: "e", revision: 2))
+    }
+
+    @Test func aRunStaysUnbroken() async throws {
+        let store = try await store()
+        // Nothing is here yet: a message alone would leave a hole behind it.
+        #expect(try await store.apply(["messages": [Wrote.message("m9", 9, rev: 2)]], 2).unfilled == ["c"])
+        #expect(try store.ids() == [] && store.unfilled(among: 30) == ["c"])
+        try await store.add((5...9).map { Wrote.message("m\($0)", $0) })
+        // Older than the beginning: it comes with its page.
+        try await store.apply(["messages": [Wrote.message("m2", 2, rev: 3), Wrote.message("m10", 10, rev: 3)]], 3)
+        #expect(try store.ids() == ["m5", "m6", "m7", "m8", "m9", "m10"])
+        try await store.add((1...4).map { Wrote.message("m\($0)", $0) })
+        #expect(try store.ids().first == "m1" && store.ids().count == 10 && store.unfilled(among: 30) == [])
+    }
+
+    /// All its messages come with it.
+    @Test func aNewConversationIsWhole() async throws {
+        let store = try await store([])
+        let applied = try await store.apply(["conversations": [Wrote.conversation("new", rev: 2)], "messages": [
+            Wrote.message("a", 1, in: "new", rev: 2), Wrote.message("b", 2, in: "new", rev: 2, ["status": "running"]),
+        ]], 2)
+        #expect(applied == .init(settled: ["a"]))
+        #expect(try store.thread("new").isFilled && store.ids("new") == ["a", "b"])
+        #expect(try store.conversations(.all).map(\.isAtWork) == [true])
+    }
+
+    /// It left the server before the last change: it may not know it.
+    @Test func aPageThatIsLateIsRefused() async throws {
+        let store = try await store(), mark = try #require(try store.mark("c"))
+        try await store.apply(["messages": [Wrote.message("a", 1, rev: 2)]], 2)
+        #expect(try await store.add(page: Wrote.data(["messages": []]), to: "c", since: mark) == nil)
+        #expect(try await store.add([Wrote.message("a", 1, rev: 2)]) == 1)
+    }
+
+    @Test func anOlderVersionNeverWins() async throws {
+        let store = try await store()
+        try await store.add([Wrote.message("a", 1, rev: 5, ["text": "new"])])
+        try await store.add([Wrote.message("a", 1, rev: 3, ["text": "old"])])
+        #expect(try store.messages(["a"]).map(\.text) == ["new"])
+    }
+
+    @Test func startingAgainKeepsWhatTheServerDoesNotHave() async throws {
+        let store = try await store([Wrote.conversation("c"), Wrote.conversation("gone")])
+        try await store.add([Wrote.message("a", 1)])
+        try store.send(OutgoingMessage(id: "m", text: "Premier mot"), to: "mine")
+        try store.keep(draft: "à finir", of: "c")
+        try await store.restart(from: Wrote.everything(rev: 40, epoch: "other", [Wrote.conversation("c", rev: 12)]))
+        #expect(try store.conversations(.all).map(\.id) == ["mine", "c"])
+        #expect(try store.thread("mine").pending.map(\.message.text) == ["Premier mot"] && store.thread("mine").isFilled)
+        #expect(try store.ids() == ["a"] && !store.thread("c").isFilled)  // to be read until its page comes
+        #expect(try store.draft("c") == "à finir")
+        try await store.add([Wrote.message("b", 1, rev: 12)])
+        #expect(try store.ids() == ["b"])
+    }
+
+    @Test func aCopyOfAnotherShapeIsThrownAway() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var store = try Store(folder: folder)
+        try await store.restart(from: Wrote.everything([Wrote.conversation("c")]))
+        try store.send(OutgoingMessage(id: "m", text: "Pas encore parti"), to: "c")
+        try store.keep(draft: "Brouillon", of: "c")
+        try await store.database.write { try $0.execute(sql: "INSERT INTO uploads VALUES ('f', 0, 'part', NULL, 0); PRAGMA user_version = 7") }
+        store.close()
+        store = try Store(folder: folder)
+        #expect(try store.place() == nil && store.catalog().agents.isEmpty)
+        #expect(try store.thread("c").pending.map(\.message.text) == ["Pas encore parti"])
+        #expect(try store.draft("c") == "Brouillon")
+        #expect(try await store.database.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM uploads") } == 1)
+        let values = try folder.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        #expect(values.isExcludedFromBackup == true)
+    }
+
+    @Test func aBrokenFileIsReplaced() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(repeating: 7, count: 8_192).write(to: folder.appending(path: "suba.db"))
+        #expect(try Store(folder: folder).place() == nil)
+    }
+
+    /// Accepted, then erased by another device, before the answer to our request is read: it must not come back.
+    @Test func aLateAnswerBringsNothingBack() async throws {
+        let store = try await store()
+        try await store.add([Wrote.message("a", 1)])
+        try store.send(OutgoingMessage(id: "m", text: "Salut"), to: "c")
+        let leaving = try #require(try store.next(in: "c"))
+        try await store.apply(["messages": [Wrote.message("m", 2, rev: 2)], "conversations": [Wrote.conversation("c", rev: 2)]], 2)
+        try await store.apply(["deleted": [["kind": "message", "id": "m"]], "conversations": [Wrote.conversation("c", rev: 3)]], 3)
+        try await store.acknowledge(leaving, Wrote.data(Wrote.message("m", 2, rev: 2)))
+        #expect(try store.ids() == ["a"] && store.thread("c").pending.isEmpty)
+    }
+
+    /// The answer to a message says more than the stream: the copy has to be the same, whichever comes first.
+    @Test(arguments: [true, false]) func theCopyIsWhatTheStreamSays(streamFirst: Bool) async throws {
+        let store = try await store()
+        try await store.add([])
+        try store.send(OutgoingMessage(id: "m", text: "Salut"), to: "c")
+        let leaving = try #require(try store.next(in: "c")), message = Wrote.message("m", 1, rev: 2)
+        let answer = Wrote.data(message.merging(["uploads": []]) { $1 })
+        if streamFirst { try await store.apply(["messages": [message], "conversations": [Wrote.conversation("c", rev: 2)]], 2) }
+        try await store.acknowledge(leaving, answer)
+        let kept = try await store.database.read { try String.fetchOne($0, sql: "SELECT json FROM messages WHERE id = 'm'") }
+        #expect(try kept == JSONSerialization.text(message))
+    }
+
+    /// The same with the whole conversation, which came and went while the stream was cut.
+    @Test func aLateAnswerDoesNotMakeAConversation() async throws {
+        let store = try await store([])
+        try store.send(OutgoingMessage(id: "m", text: "Salut"), to: "new")
+        let leaving = try #require(try store.next(in: "new"))
+        try await store.apply(["deleted": [["kind": "conversation", "id": "new"]]], 4)
+        try await store.acknowledge(leaving, Wrote.data(Wrote.message("m", 1, in: "new", rev: 2)))
+        #expect(try store.conversations(.all).isEmpty && store.next(in: "new") == nil)
+    }
+
+    /// All that was here is erased, and older messages are left on the server: they have to be asked for.
+    @Test func anEmptiedRunIsFilledAgain() async throws {
+        let store = try await store()
+        try await store.add([Wrote.message("m5", 5), Wrote.message("m6", 6)])
+        let applied = try await store.apply(["deleted": [["kind": "message", "id": "m5"], ["kind": "message", "id": "m6"]],
+                                             "conversations": [Wrote.conversation("c", rev: 2)]], 2)
+        #expect(applied.unfilled == ["c"] && applied.hasDeleted)
+        #expect(try !store.thread("c").isFilled)
+    }
+
+    // MARK: What the user does
+
+    @Test func whatIsDoneShowsAtOnce() async throws {
+        let store = try await store([Wrote.conversation("c", rev: 3, ["unread": 2]), Wrote.conversation("d", rev: 9)])
+        try store.change(["c"], ConversationChanges(title: "Nouveau", pinned: true))
+        try store.markRead("c", through: 4)
+        var row = try store.conversations(.all)[0].conversation
+        #expect(row.id == "c" && row.title == "Nouveau" && row.unread == 0 && row.pinned)
+        // A change that knows nothing of it does not undo it.
+        try await store.apply(["conversations": [Wrote.conversation("c", rev: 10, ["preview": "Autre", "unread": 2])]], 10)
+        row = try store.conversations(.all)[0].conversation
+        #expect(row.title == "Nouveau" && row.preview == "Autre" && row.unread == 0)
+        // Neither does the server's answer, until the change that comes with it.
+        while let item = try store.next(in: "c") { try await store.acknowledge(item, Data("{}".utf8)) }
+        #expect(try store.conversation("c")?.title == "Nouveau")
+        let last = Wrote.conversation("c", rev: 11, ["title": "Nouveau", "pinned": true, "read_through": 4])
+        try await store.apply(["conversations": [last]], 11)
+        #expect(try await store.database.read { try String.fetchOne($0, sql: "SELECT edited FROM conversations WHERE id = 'c'") } == nil)
+    }
+
+    @Test func aRefusalUndoesIt() async throws {
+        let store = try await store()
+        try store.change(["c"], ConversationChanges(archived: true))
+        #expect(try store.conversations(.all).isEmpty && store.conversations(.archived).count == 1)
+        try await store.refuse(#require(try store.next(in: "c")), nil)
+        #expect(try store.conversations(.all).count == 1)
+    }
+
+    /// The last answer wins, even over one that is on its way.
+    @Test func onlyTheLastAnswerOfABlockIsLeft() async throws {
+        let store = try await store()
+        try store.answer("b", in: "c", .done([0]))
+        let leaving = try #require(try store.next(in: "c"))
+        try store.answer("b", in: "c", .done([0, 1]))
+        try await store.acknowledge(leaving, Wrote.data(Wrote.message("a", 1)))
+        #expect(try store.thread("c").answers == ["b": .init(answer: .done([0, 1]))])
+    }
+
+    /// Refused, it says so, until it is sent again or given up.
+    @Test func aRefusedAnswerSaysSo() async throws {
+        let store = try await store()
+        try store.answer("b", in: "c", .option(3))
+        let item = try #require(try store.next(in: "c"))
+        try await store.refuse(item, "invalid")
+        #expect(try store.thread("c").answers == ["b": .init(answer: .option(3), error: "invalid")] && store.next(in: "c") == nil)
+        try store.retry(OutboxItem.id(ofBlock: "b"))
+        #expect(try store.thread("c").answers == ["b": .init(answer: .option(3))] && store.next(in: "c")?.id == item.id)
+        try await store.refuse(item, "invalid")
+        // Another answer takes the place of the refused one.
+        try store.answer("b", in: "c", .option(1))
+        #expect(try store.thread("c").answers == ["b": .init(answer: .option(1))])
+        try store.discard(OutboxItem.id(ofBlock: "b"))
+        #expect(try store.thread("c").answers.isEmpty && store.next(in: "c") == nil && store.conversation("c") != nil)
+    }
+
+    @Test func aMessageIsShownOnce() async throws {
+        let store = try await store()
+        try await store.add([])
+        try store.send(OutgoingMessage(id: "m", text: "Salut"), to: "c")
+        #expect(try store.thread("c").pending.count == 1 && store.conversation("c")?.preview == "Salut")
+        // The stream may be faster than the answer to our request.
+        try await store.apply(["messages": [Wrote.message("m", 1, rev: 2)], "conversations": [Wrote.conversation("c", rev: 2)]], 2)
+        #expect(try store.thread("c").pending.isEmpty && store.ids() == ["m"])
+        try await store.acknowledge(#require(try store.next(in: "c")), Wrote.data(Wrote.message("m", 1, rev: 2)))
+        #expect(try store.next(in: "c") == nil && store.ids() == ["m"])
+    }
+
+    @Test func aNewConversationGoesWithItsOnlyMessage() async throws {
+        let store = try await store([])
+        try store.send(OutgoingMessage(id: "m", text: "Bonjour"), to: "new")
+        try await store.refuse(#require(try store.next(in: "new")), "invalid")
+        #expect(try store.conversations(.all).map(\.isRefused) == [true] && store.next(in: "new") == nil)
+        try store.retry("m")
+        #expect(try store.next(in: "new")?.id == "m")
+        try store.discard("m")
+        #expect(try store.conversations(.all).isEmpty)
+    }
+
+    /// Erased from another device while something waited here for it.
+    @Test func aMessageOutlivesItsConversation() async throws {
+        let store = try await store()
+        try await store.add([Wrote.message("a", 1)])
+        try store.send(OutgoingMessage(id: "m", text: "Encore là"), to: "c")
+        try store.markRead("c", through: 1)
+        try await store.apply(["deleted": [["kind": "conversation", "id": "c"]]], 2)
+        let thread = try store.thread("c")
+        #expect(thread.messages.isEmpty && thread.pending.map(\.message.agent) == ["assistant"] && thread.conversation?.rev == 0)
+        try await store.acknowledge(#require(try store.next(in: "c")), Wrote.data(Wrote.message("m", 1, rev: 3)))
+        #expect(try store.next(in: "c") == nil && store.ids() == ["m"])
+    }
+
+    // MARK: Search
+
+    @Test func search() async throws {
+        let store = try await store([
+            Wrote.conversation("c", ["title": "Vélo cargo"]), Wrote.conversation("l", ["title": "Vélos cachés", "locked": true]),
+        ])
+        try await store.add([Wrote.message("a", 1, ["text": "Compare les VÉLOS longtail, stp"]), Wrote.message("b", 2, ["text": "Oui."])])
+        try await store.add([Wrote.message("s", 1, in: "l", ["text": "un velo secret"])], to: "l")
+        let found = try store.search("velo")
+        #expect(Set(found.prefix(2).map(\.id)) == ["c", "l"] && Set(found.suffix(2).map(\.id)) == ["a", "s"])
+        #expect(found.first { $0.id == "a" }?.extract.contains("VÉLOS") == true)
+        #expect(found.first { $0.id == "s" }?.extract == "")
+        #expect(try store.search("long vel").map(\.id) == ["a"])
+        #expect(try store.search("\"*(").isEmpty && store.search("velo", agent: "coach").isEmpty)
+        try await store.apply(["messages": [Wrote.message("a", 1, rev: 2, ["text": "Autre chose"])]], 2)
+        #expect(try store.search("longtail").isEmpty)
+    }
+}

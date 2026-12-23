@@ -1,0 +1,326 @@
+import Foundation
+
+extension String {
+    /// For a name that goes into a path.
+    fileprivate var escaped: String { addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(["/"])) ?? self }
+}
+
+/// What the user writes and shares, as `POST /conversations/{id}/messages` takes it.
+public struct OutgoingMessage: Codable, Equatable, Sendable {
+    public var id: String
+    public var text: String
+    /// A text or a link from another app: not the user's words.
+    public var shared: String?
+    /// To be sent after the message.
+    public var files: [NewFile]?
+    /// Files that are already on the server.
+    public var attach: [String]?
+    // For the first message of a conversation. The server does not look at them later.
+    public var agent: String?
+    public var backend: String?
+    public var model: String?
+    public var effort: String?
+
+    public init(id: String = newID(), text: String, shared: String? = nil, files: [NewFile]? = nil, attach: [String]? = nil) {
+        self.id = id
+        self.text = text
+        self.shared = shared
+        self.files = files
+        self.attach = attach
+    }
+}
+
+// MARK: Conversations and messages
+
+extension API {
+    /// Everything but the messages, as JSON: the database keeps the objects as they are.
+    func bootstrap() async throws -> Data {
+        try await call(.get, "/bootstrap")
+    }
+
+    /// The last 40 messages, or the 40 before a position, as JSON.
+    func messages(_ conversation: String, before: Int? = nil) async throws -> Data {
+        try await call(.get, "/conversations/\(conversation)/messages", query: ["before": before.map(String.init)])
+    }
+
+    /// The messages on both sides of a position.
+    public func messages(_ conversation: String, around position: Int) async throws -> [Message] {
+        struct Answer: Decodable { var messages: [Message] }
+        let answer: Answer = try await get("/conversations/\(conversation)/messages", query: ["around": String(position)])
+        return answer.messages
+    }
+
+    /// Returns once the turn is over. Also cancels every `retryAt`.
+    public func stop(_ conversation: String) async throws {
+        _ = try await call(.post, "/conversations/\(conversation)/stop")
+    }
+
+    public func deleteConversations(_ ids: [String]) async throws {
+        _ = try await call(.post, "/conversations/delete", body: ["ids": ids])
+    }
+
+    /// `before` is the `n` of the last message found.
+    public func search(_ text: String, agent: String? = nil, before: Int? = nil) async throws -> [Found] {
+        struct Answer: Decodable { var found: [Found] }
+        let answer: Answer = try await get("/search", query: ["q": text, "agent": agent, "before": before.map(String.init)])
+        return answer.found
+    }
+
+    public func steps(_ message: String) async throws -> [Step] {
+        struct Answer: Decodable { var steps: [Step] }
+        let answer: Answer = try await get("/messages/\(message)/steps")
+        return answer.steps
+    }
+
+    /// A turn that failed. Another `backend` becomes the conversation's.
+    public func retry(_ message: String, backend: String? = nil) async throws {
+        _ = try await call(.post, "/messages/\(message)/retry", body: ["backend": backend])
+    }
+
+    /// The last turn, stopped or interrupted.
+    public func resume(_ message: String) async throws {
+        _ = try await call(.post, "/messages/\(message)/resume")
+    }
+
+    /// A message that no agent has had yet.
+    public func deleteMessage(_ message: String) async throws {
+        _ = try await call(.delete, "/messages/\(message)")
+    }
+
+    /// This message and what follows, up to the last one shown. `conflict`: more has come since.
+    public func goBack(to message: String, through last: String) async throws {
+        _ = try await call(.delete, "/messages/\(message)", query: ["through": last])
+    }
+
+    /// A new conversation from this answer. Its messages come by the stream.
+    public func branch(_ message: String, into conversation: String) async throws {
+        _ = try await call(.post, "/messages/\(message)/branch", body: ["conversation": conversation])
+    }
+
+    /// An answer read aloud: the address of an MP3, for the caller to move.
+    public func speech(_ message: String) async throws -> URL {
+        try await download("/messages/\(message)/speech")
+    }
+
+    /// The token of the Live Activity of a message, or of its answer.
+    public func setActivity(_ message: String, token: String) async throws {
+        _ = try await call(.put, "/messages/\(message)/activity", body: ["token": token])
+    }
+
+    /// At once, for what never waits: a secret, and what the iPhone was asked. The rest goes by the outbox.
+    public func answer(_ block: String, _ answer: BlockAnswer) async throws -> Message {
+        try Wire.decode(from: await call(.post, "/blocks/\(block)", body: answer.body))
+    }
+
+    public func commands(backend: String, agent: String? = nil) async throws -> [Command] {
+        struct Answer: Decodable { var commands: [Command] }
+        let answer: Answer = try await get("/commands", query: ["backend": backend, "agent": agent])
+        return answer.commands
+    }
+}
+
+// MARK: Files
+
+extension API {
+    /// The latest first. `before` is the date of the last one found.
+    public func files(_ text: String = "", kind: File.Kind? = nil, before: Date? = nil) async throws -> [File] {
+        struct Answer: Decodable { var files: [File] }
+        let answer: Answer = try await get("/files", query: [
+            "q": text, "kind": kind?.rawValue, "before": before.map { String($0.timeIntervalSince1970) },
+        ])
+        return answer.files
+    }
+
+    /// The address of a temporary copy, for the caller to move.
+    public func file(_ id: String) async throws -> URL {
+        try await download("/files/\(id)")
+    }
+
+    /// The same, for its preview. `not_found`: it has none.
+    public func preview(_ id: String) async throws -> URL {
+        try await download("/files/\(id)/preview")
+    }
+
+    /// A JPEG or a PNG, of 1 MB at most.
+    public func setPreview(_ id: String, _ image: Data) async throws {
+        _ = try await call(.put, "/files/\(id)/preview", content: image, type: "image/jpeg")
+    }
+
+    /// What is still missing of a file that this device sends.
+    public func parts(_ id: String) async throws -> Upload {
+        try await get("/files/\(id)/parts")
+    }
+}
+
+// MARK: Incognito
+
+extension API {
+    /// The conversation exists from now on: its state comes by the stream, in memory only.
+    public func openIncognito(_ id: String, agent: String) async throws {
+        _ = try await call(.post, "/incognito", body: ["id": id, "agent": agent])
+    }
+
+    /// Makes it a conversation like the others.
+    public func keepIncognito(_ id: String) async throws {
+        _ = try await call(.post, "/incognito/\(id)/keep")
+    }
+
+    public func closeIncognito(_ id: String) async throws {
+        _ = try await call(.delete, "/incognito/\(id)")
+    }
+
+    /// At once, without the outbox: nothing of it may be written on the iPhone.
+    public func sendIncognito(_ message: OutgoingMessage, to conversation: String) async throws -> [Upload] {
+        struct Answer: Decodable { var uploads: [Upload] }
+        let data = try await call(.post, "/conversations/\(conversation)/messages", body: message)
+        return try Wire.decode(Answer.self, from: data).uploads
+    }
+}
+
+// MARK: Agents and secrets
+
+extension API {
+    /// With its instructions.
+    public func agent(_ id: String) async throws -> Agent {
+        try await get("/agents/\(id)")
+    }
+
+    public func addAgent(_ agent: AgentChanges) async throws -> Agent {
+        try Wire.decode(from: await call(.post, "/agents", body: agent))
+    }
+
+    @discardableResult
+    public func changeAgent(_ id: String, _ changes: AgentChanges) async throws -> Agent {
+        try Wire.decode(from: await call(.patch, "/agents/\(id)", body: changes))
+    }
+
+    public func deleteAgent(_ id: String) async throws {
+        _ = try await call(.delete, "/agents/\(id)")
+    }
+
+    /// Takes a few seconds: the server asks each CLI.
+    public func backends() async throws -> [Backend] {
+        struct Answer: Decodable { var backends: [Backend] }
+        let answer: Answer = try await get("/backends")
+        return answer.backends
+    }
+
+    /// Returns once the link is there, up to a minute later.
+    public func startLogin(_ backend: String, account: String? = nil) async throws -> Login {
+        try Wire.decode(from: await call(.post, "/backends/\(backend)/login", body: ["account": account], timeout: 70))
+    }
+
+    public func login(_ backend: String) async throws -> Login {
+        try await get("/backends/\(backend)/login")
+    }
+
+    public func giveLoginCode(_ backend: String, _ code: String) async throws -> Login {
+        try Wire.decode(from: await call(.post, "/backends/\(backend)/login/code", body: ["code": code]))
+    }
+
+    public func cancelLogin(_ backend: String) async throws {
+        _ = try await call(.delete, "/backends/\(backend)/login")
+    }
+
+    public func secrets() async throws -> [SecretName] {
+        struct Answer: Decodable { var secrets: [SecretName] }
+        let answer: Answer = try await get("/secrets")
+        return answer.secrets
+    }
+
+    /// A new value, or the agents that get it, or both.
+    public func setSecret(_ name: String, value: String? = nil, agents: [String]? = nil) async throws {
+        struct Body: Encodable {
+            var value: String?
+            var agents: [String]?
+        }
+        _ = try await call(.put, "/secrets/\(name.escaped)", body: Body(value: value, agents: agents))
+    }
+
+    public func deleteSecret(_ name: String) async throws {
+        _ = try await call(.delete, "/secrets/\(name.escaped)")
+    }
+}
+
+// MARK: Tasks, memory and the server
+
+extension API {
+    @discardableResult
+    public func changeTask(_ id: String, _ changes: TaskChanges) async throws -> ScheduledTask {
+        try Wire.decode(from: await call(.patch, "/tasks/\(id)", body: changes))
+    }
+
+    public func deleteTask(_ id: String) async throws {
+        _ = try await call(.delete, "/tasks/\(id)")
+    }
+
+    public func runTask(_ id: String) async throws {
+        _ = try await call(.post, "/tasks/\(id)/run")
+    }
+
+    public func memory() async throws -> Memory {
+        try await get("/memory")
+    }
+
+    public func changeMemory(file: String, text: String) async throws -> Memory {
+        try Wire.decode(from: await call(.patch, "/memory", body: ["file": file, "text": text]))
+    }
+
+    public func undoMemory(_ change: String) async throws -> Memory {
+        try Wire.decode(from: await call(.post, "/memory/changes/\(change)/undo"))
+    }
+
+    public func usage() async throws -> Usage {
+        try await get("/usage")
+    }
+
+    public func voices() async throws -> [Voice] {
+        struct Answer: Decodable { var voices: [Voice] }
+        let answer: Answer = try await get("/voices")
+        return answer.voices
+    }
+
+    /// With `checks`, it takes a few seconds.
+    public func status(checks: Bool = false) async throws -> ServerStatus {
+        try await get("/status", query: ["checks": checks ? "1" : nil])
+    }
+
+    /// Its progress is in `status`.
+    public func update() async throws {
+        _ = try await call(.post, "/update")
+    }
+
+    /// The address of a temporary `.tar.gz`, for the caller to move.
+    public func export() async throws -> URL {
+        try await download("/export")
+    }
+
+    /// Null: never.
+    public func archive(afterDays days: Int?) async throws -> ServerSettings {
+        try Wire.decode(from: await call(.patch, "/settings", body: ["archive_after_days": days]))
+    }
+
+    // The screens read `Client.devices`, which the stream keeps up to date, and change the conversations through the outbox:
+    // these two are for the extensions and the tests.
+
+    public func devices() async throws -> [Device] {
+        struct Answer: Decodable { var devices: [Device] }
+        let answer: Answer = try await get("/devices")
+        return answer.devices
+    }
+
+    public func changeConversations(_ ids: [String], _ changes: ConversationChanges) async throws {
+        var body = try Wire.decode([String: JSON].self, from: Wire.encode(changes))
+        body["ids"] = .array(ids.map(JSON.string))
+        _ = try await call(.patch, "/conversations", body: body)
+    }
+
+    public func changeDevice(_ id: String, _ changes: DeviceChanges) async throws {
+        _ = try await call(.patch, "/devices/\(id)", body: changes)
+    }
+
+    /// Its access ends at once.
+    public func removeDevice(_ id: String) async throws {
+        _ = try await call(.delete, "/devices/\(id)")
+    }
+}

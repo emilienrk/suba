@@ -1,0 +1,93 @@
+import Observation
+import OSLog
+import SubaCore
+import SwiftUI
+
+/// Whether this iPhone is paired, and what works while it is.
+@MainActor @Observable
+final class AppModel {
+    static let shared = AppModel()
+
+    enum Goodbye { case removed, asked }
+
+    /// Null: this iPhone is not paired.
+    private(set) var client: Client?
+    /// Why it is not any more.
+    private(set) var goodbye: Goodbye?
+    let router = Router()
+    /// A link seen before the pairing screen, or while it is there.
+    var link: PairingLink?
+    var isAlreadyPaired = false
+
+    @ObservationIgnored private var background = UIBackgroundTaskIdentifier.invalid
+    @ObservationIgnored private let logger = Logger(subsystem: "suba", category: "app")
+
+    private static var folder: URL { .applicationSupportDirectory.appending(path: "Suba", directoryHint: .isDirectory) }
+
+    /// At launch, and again when the app opens: before the first unlock of the iPhone, the keychain does not answer.
+    func start() {
+        // For the tests: as on a new iPhone.
+        if UserDefaults.standard.bool(forKey: "unpair"), client == nil {
+            Credentials.erase()
+            try? FileManager.default.removeItem(at: Self.folder)
+        }
+        guard client == nil, let credentials = Credentials.load() else { return }
+        open(credentials)
+    }
+
+    private func open(_ credentials: Credentials) {
+        do {
+            client = try Client(credentials, folder: Self.folder, shared: .group)
+        } catch {
+            logger.error("the database does not open: \(error)")
+        }
+    }
+
+    func pair(_ link: PairingLink) async throws {
+        let credentials = try await API.pair(link, name: UIDevice.current.name)
+        try credentials.save()
+        goodbye = nil
+        open(credentials)
+        client?.resume()
+    }
+
+    /// Everything that came from the server is erased from this iPhone.
+    func unpair(_ goodbye: Goodbye) async {
+        guard let client else { return }
+        self.client = nil
+        self.goodbye = goodbye
+        (router.tab, router.discussions, router.settings) = (.discussions, [], [])
+        Credentials.erase()
+        await client.erase()
+    }
+
+    func open(_ url: URL) {
+        if let link = PairingLink(url) {
+            if client == nil { self.link = link } else { isAlreadyPaired = true }
+        } else {
+            router.open(url)
+        }
+    }
+
+    func phaseChanged(_ phase: ScenePhase) {
+        switch phase {
+        case .active:
+            start()
+            client?.resume()
+        case .background:
+            guard let client else { return }
+            // Long enough to hand the outbox over to iOS.
+            background = UIApplication.shared.beginBackgroundTask { self.endBackground() }
+            Task {
+                await client.pause()
+                endBackground()
+            }
+        default: break
+        }
+    }
+
+    private func endBackground() {
+        UIApplication.shared.endBackgroundTask(background)
+        background = .invalid
+    }
+}
