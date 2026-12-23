@@ -46,6 +46,7 @@ struct RootView: View {
 struct TabsView: View {
     @Bindable var router: Router
     @Environment(Client.self) private var client
+    @State private var unread = 0
 
     /// The first thing to do on a new server. Not over a conversation: it says so itself, and has its field there.
     private var needsEngine: Bool {
@@ -55,12 +56,13 @@ struct TabsView: View {
 
     var body: some View {
         TabView(selection: $router.tab) {
-            Tab("Discussions", systemImage: "bubble", value: Router.Tab.discussions) { DiscussionsScreen() }
+            Tab("Discussions", systemImage: "bubble", value: Router.Tab.discussions) { DiscussionsScreen() }.badge(unread)
             Tab("Tâches", systemImage: "clock", value: Router.Tab.tasks) { TasksScreen() }
             Tab("Fichiers", systemImage: "folder", value: Router.Tab.files) { FilesScreen() }
             Tab("Réglages", systemImage: "slider.horizontal.3", value: Router.Tab.settings) { SettingsScreen() }
         }
         .tint(Palette.link)
+        .task { do { for try await count in client.store.followingUnread() { unread = count } } catch {} }
         .tabViewBottomAccessory(isEnabled: needsEngine) { ConnectEngine { router.open(.usage) } }
         .task(id: client.isConnected) { if client.isConnected { await client.loadBackends() } }
     }

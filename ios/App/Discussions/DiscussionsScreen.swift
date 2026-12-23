@@ -164,21 +164,24 @@ private struct FilterBar: View {
     @Binding var filter: ConversationFilter
     let automaticApart: Bool
     @Environment(Client.self) private var client
+    /// The tab counts them too, and they are not in « Tous ».
+    @State private var hasUnreadApart = false
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 chip(.all, Text("Tous"))
                 if client.agents.count > 1 { ForEach(client.agents) { chip(.agent($0.id), Text($0.name)) } }
-                if automaticApart { chip(.automatic, Text("Automatiques")) }
+                if automaticApart { chip(.automatic, Text("Automatiques"), hasDot: hasUnreadApart) }
                 chip(.archived, Text("Archivées"))
             }
             .padding(.horizontal, 16)
         }
         .scrollIndicators(.hidden)
+        .task { do { for try await count in client.store.followingUnread(isAutomatic: true) { hasUnreadApart = count > 0 } } catch {} }
     }
 
-    private func chip(_ value: ConversationFilter, _ name: Text) -> some View {
+    private func chip(_ value: ConversationFilter, _ name: Text, hasDot: Bool = false) -> some View {
         let isOn = filter == value
         return Button { filter = value } label: {
             name
@@ -187,9 +190,11 @@ private struct FilterBar: View {
                 .padding(.horizontal, 15)
                 .frame(minHeight: 44)
                 .background(isOn ? Palette.text : Palette.card, in: .capsule)
+                .overlay(alignment: .topTrailing) { if hasDot { Circle().fill(Palette.accent).frame(width: 11, height: 11) } }
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .accessibilityValue(hasDot ? Text("Non lues") : Text(""))
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

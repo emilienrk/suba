@@ -8,6 +8,7 @@ struct DiscussionRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var conversation: Conversation { row.conversation }
+    private var isUnread: Bool { conversation.unread > 0 }
     /// Offline, nobody knows whether it still works.
     private var isAtWork: Bool { row.isAtWork && !client.isOffline }
 
@@ -17,24 +18,24 @@ struct DiscussionRow: View {
             AvatarView(agent?.avatar, size: 54)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(conversation.name).font(.headline).lineLimit(1)
+                    Text(conversation.name).font(.body.weight(isUnread ? .bold : .medium)).lineLimit(1)
                     Spacer(minLength: 0)
                     if conversation.locked || conversation.pinned {
                         Image(systemName: conversation.locked ? "lock" : "pin").font(.footnote)
                             .foregroundStyle(Palette.muted)
                             .accessibilityLabel(conversation.locked ? "Verrouillée" : "Épinglée")
                     }
-                    Text(conversation.activeAt.short).font(.subheadline).foregroundStyle(Palette.muted)
+                    Text(conversation.activeAt.short).font(.subheadline.weight(isUnread ? .semibold : .regular)).foregroundStyle(isUnread ? Palette.link : Palette.muted)
                 }
                 Text(agent?.name ?? "").font(.subheadline).foregroundStyle(Palette.muted)
                 HStack(spacing: 8) {
-                    preview.font(.subheadline).lineLimit(1)
+                    preview.font(.subheadline.weight(isUnread ? .medium : .regular)).lineLimit(1)
                     Spacer(minLength: 0)
                     if isAtWork {
                         Image(systemName: "circle.fill").font(.system(size: 10)).foregroundStyle(Palette.live)
                             .symbolEffect(.pulse, isActive: !reduceMotion)
                             .accessibilityHidden(true)
-                    } else if conversation.unread > 0 {
+                    } else if isUnread {
                         Text(conversation.unread, format: .number)
                             .font(.footnote.bold())
                             .foregroundStyle(.white)
@@ -55,7 +56,7 @@ struct DiscussionRow: View {
         if conversation.locked { return Text("Verrouillée").foregroundStyle(Palette.muted) }
         if row.isRefused { return Text("Un message n’est pas parti").foregroundStyle(Palette.danger) }
         if isAtWork { return Text("Répond en ce moment").foregroundStyle(Palette.live) }
-        return Text(verbatim: conversation.preview.inUserWords.plain).foregroundStyle(Palette.muted)
+        return Text(verbatim: conversation.preview.inUserWords.plain).foregroundStyle(isUnread ? Palette.text : Palette.muted)
     }
 }
 
