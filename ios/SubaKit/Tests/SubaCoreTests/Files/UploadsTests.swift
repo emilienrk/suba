@@ -186,8 +186,9 @@ typealias Attachment = SubaCore.Attachment
         let client = try client(await pair(server, port: proxy.port)), conversation = newID()
         let here = try file("ici.bin", size: 1_000), there = try file("là.bin", size: 60 << 20)
         try client.send(OutgoingMessage(id: "here", text: ""), with: [here], to: conversation)
-        #expect(isLeaving(here) && client.files.transfer(here.id).state == .idle)
+        #expect(isLeaving(here) && client.files.transfer(here.id).state == .waiting)
         try await client.takeBack("here")
+        try await until("nothing waits") { client.files.transfer(here.id).state == .idle }
         #expect(try !isLeaving(here) && client.store.uploads().isEmpty && client.store.conversation(conversation) == nil)
 
         client.resume()
