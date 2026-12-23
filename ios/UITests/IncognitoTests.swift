@@ -111,6 +111,9 @@ final class IncognitoTests: TrialCase {
         XCTAssert(app.buttons["keep"].waitForNonExistence(timeout: 10))
         waitFor("gardée \(word)")
         XCTAssertEqual(field.value as? String, "la suite")
+        // A title with a menu is a button.
+        let title = app.navigationBars.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "SAY gardée \(word)")).firstMatch
+        XCTAssert(title.waitForExistence(timeout: 5), "its title")
         try shoot("kept")
         leaveChat()
         XCTAssert(discussion(word).waitForExistence(timeout: 5))

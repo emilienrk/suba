@@ -394,6 +394,7 @@ typealias Attachment = SubaCore.Attachment
         try await client.keepIncognito(id, draft: "la suite")
         #expect(try client.store.conversation(id) != nil && client.store.draft(id) == "la suite")
         #expect(client.attachmentDrafts(id).waiting().count == 1)
+        #expect(try client.store.conversation(id)?.title == "SAY vu")
         try await until("its messages are here") { try client.store.thread(id).messages.count == 2 }
         await client.close()
         #expect(!folder.appending(path: "app/incognito.json").exists)

@@ -23,6 +23,7 @@ extension Client {
 
     /// Makes it a conversation like the others, with what was being written in it.
     public func keepIncognito(_ id: String, draft: String) async throws {
+        let first = live.rooms[id]?.messages.first { $0.role == .user }
         try await api.keepIncognito(id)
         shownIncognito[id] = nil
         try? remember(unclosed.subtracting([id]))
@@ -31,6 +32,10 @@ extension Client {
         try? FileManager.default.createDirectory(at: drafts.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? FileManager.default.moveItem(at: incognitoDrafts(id).folder, to: drafts)
         _ = await store.reaches(.seconds(3)) { (try? $0.conversation(id)) != nil }
+        // The server gives an incognito one no title. This is the one that it gives to the others.
+        if let first, try store.conversation(id)?.title.isEmpty == true {
+            change([id], ConversationChanges(title: first.text.isEmpty ? first.files.first?.name : first.text))
+        }
         await forgetIncognitoFiles(id)
     }
 
