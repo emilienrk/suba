@@ -29,6 +29,18 @@ import Testing
         }
     }
 
+    @Test func reach() async throws {
+        let launched = try await launch(), proxy = try await Proxy(to: launched.server.port)
+        let url = try #require(URL(string: "http://127.0.0.1:\(proxy.port)"))
+        func reaches() async -> Reach? {
+            for await reach in Reach.following(url) { return reach }
+            return nil
+        }
+        #expect(await reaches() == .answers)
+        proxy.close()  // its port closes an instant later
+        try await until("the port is closed") { await reaches() == .silent }
+    }
+
     @Test func fiveMessagesWrittenOffline() async throws {
         let launched = try await launch(), server = launched.server, proxy = try await Proxy(to: server.port)
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), conversation = newID()

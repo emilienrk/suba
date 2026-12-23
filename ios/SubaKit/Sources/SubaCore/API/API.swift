@@ -122,6 +122,7 @@ public final class API: Sendable {
         let session = URLSession(configuration: configuration), key = DeviceKey()
         defer { session.finishTasksAndInvalidate() }
         var request = request(link.url, link.headers, .post, "/pair")
+        request.timeoutInterval = 12  // someone waits in front of the screen
         request.httpBody = try Wire.encode([
             "code": link.code, "name": name, "key": key.publicKey, "signature": try key.sign(link.code),
         ])
