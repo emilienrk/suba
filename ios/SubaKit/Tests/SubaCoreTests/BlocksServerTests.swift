@@ -19,19 +19,24 @@ import Testing
             return try await until("\(tool) \(data)") { try await last().flatMap { $0.1.id == before ? nil : $0 } }
         }
 
+        /// None before the first one is sent: the server does not know the conversation yet.
         func messages() async throws -> [Message] {
             struct Answer: Decodable { var messages: [Message] }
-            return try Wire.decode(Answer.self, from: await api.messages(conversation)).messages
+            do {
+                return try Wire.decode(Answer.self, from: await api.messages(conversation)).messages
+            } catch let error as APIError where error.code == .notFound {
+                return []
+            }
         }
 
         func last() async throws -> (Message, Block)? {
-            try? await messages().reversed().lazy.compactMap { one in one.blocks.last.map { (one, $0) } }.first
+            try await messages().reversed().lazy.compactMap { one in one.blocks.last.map { (one, $0) } }.first
         }
 
         /// The agent is done: a message sent before would only join the last one.
         func rest() async throws {
             _ = try await until("the end of the work") {
-                ((try? await messages()) ?? []).allSatisfy { ![.waiting, .queued, .running].contains($0.status) } ? true : nil
+                try await messages().allSatisfy { ![.waiting, .queued, .running].contains($0.status) } ? true : nil
             }
         }
 
@@ -125,7 +130,8 @@ import Testing
             try await talk.rest()
         }
         let sent = try await talk.messages()
-        #expect(sent.filter(\.isOnlyPictures).count == 3 && Album.groups(sent).flatMap { $0 } == sent)
+        #expect(sent.filter(\.isOnlyPictures).count == 3 && Album.groups(sent).flatMap { $0 } == sent,
+                "\(sent.map { "\($0.role) \($0.status) \($0.files.count) \($0.text.prefix(40))" })")
     }
 }
 
