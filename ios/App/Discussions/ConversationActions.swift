@@ -25,6 +25,38 @@ struct ConversationMenu: View {
     }
 }
 
+/// Goes with `renaming`, on a view that stays: a menu is gone before its alert.
+struct RenameButton: View {
+    /// Null before its first message.
+    let conversation: Conversation?
+    @Binding var renamed: Conversation?
+
+    var body: some View {
+        Button("Renommer", systemImage: "pencil") {
+            UIApplication.shared.closeKeyboard()
+            renamed = conversation
+        }
+        .disabled(conversation == nil)
+    }
+}
+
+/// « Confier à un autre agent ». Nothing when there is no other one.
+struct HandOverMenu: View {
+    /// Whose conversation it is.
+    let agent: String
+    let onChoice: (String) -> Void
+    @Environment(Client.self) private var client
+
+    var body: some View {
+        let others = client.agents.filter { $0.id != agent }
+        if !others.isEmpty {
+            Menu("Confier à un autre agent", systemImage: "person.2") {
+                ForEach(others) { other in Button(other.name) { onChoice(other.id) } }
+            }
+        }
+    }
+}
+
 /// What has to be asked first, or that belongs to the list.
 enum ConversationAction {
     case rename(Conversation), select(Conversation), delete([Conversation])

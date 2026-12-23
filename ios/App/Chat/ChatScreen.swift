@@ -121,6 +121,7 @@ extension Backend {
 private struct OwnMenu: ViewModifier {
     let model: ChatModel
     @Environment(Router.self) private var router
+    @State private var renamed: Conversation?
 
     func body(content: Content) -> some View {
         if model.isIncognito {
@@ -134,7 +135,10 @@ private struct OwnMenu: ViewModifier {
                     model.isSearching = true
                 }
                 .disabled(model.isEmpty)
+                RenameButton(conversation: model.conversation, renamed: $renamed)
+                HandOverMenu(agent: model.choice.agent) { model.change(ConversationChanges(agent: $0)) }
             }
+            .renaming($renamed)
         }
     }
 }

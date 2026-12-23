@@ -59,6 +59,37 @@ final class FromAMessageTests: TrialCase {
         XCTAssert(bubble("SAY aiguille-\(number)").isHittable)
     }
 
+    func testRenameAndHandOver() async throws {
+        var changes = AgentChanges()
+        (changes.name, changes.description, changes.backend) = ("Coach \(number)", "", "claude")
+        let coach = try await other.addAgent(changes)
+        let conversation = try await conversation(["SAY titre \(number)"])
+        try open(conversation)
+        waitFor("titre \(number)")
+        let title = app.navigationBars.buttons.matching(NSPredicate(format: "label ENDSWITH 'Menu d’actions'")).firstMatch
+        title.tap()
+        XCTAssert(app.buttons["Renommer"].waitForExistence(timeout: 5))
+        try shoot("title-menu")
+        app.buttons["Renommer"].tap()
+        let name = app.alerts.textFields.firstMatch
+        XCTAssert(name.waitForExistence(timeout: 5))
+        name.typeText(" bis")
+        app.alerts.buttons["Renommer"].tap()
+        XCTAssert(app.navigationBars.buttons.matching(NSPredicate(format: "label CONTAINS ' bis'")).firstMatch.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.matching(NSPredicate(format: "label CONTAINS ' bis'")).firstMatch.tap()
+        app.buttons["Confier à un autre agent"].tap()
+        XCTAssert(app.buttons[coach.name].waitForExistence(timeout: 5))
+        try shoot("title-menu-agents")
+        app.buttons[coach.name].tap()
+        write("SAY après \(number)")
+        waitFor("après \(number)")
+        XCTAssert(app.staticTexts["\(coach.name) · Claude"].exists, "who answers")
+        try shoot("handed-over")
+        let found = try await other.search("titre \(number) bis")
+        XCTAssertEqual(found.first?.conversation, conversation, "the server has the title")
+        try await other.deleteAgent(coach.id)
+    }
+
     func testGoBack() async throws {
         let conversation = try await conversation(["alpha", "bravo", "charlie"].map { "SAY \($0)-\(number)" })
         try open(conversation)
