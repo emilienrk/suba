@@ -209,6 +209,44 @@ typealias Attachment = SubaCore.Attachment
         await client.close()
     }
 
+    private func run(_ words: String...) throws {
+        let process = Process()
+        (process.executableURL, process.arguments, process.standardOutput) = (URL(filePath: words[0]), Array(words.dropFirst()), nil)
+        try process.run()
+        process.waitUntilExit()
+        try #require(process.terminationStatus == 0)
+    }
+
+    /// Room for the file and one of its parts, but not for all of them: they leave one after the other. Then no room at all.
+    @Test func anIPhoneThatIsFull() async throws {
+        let image = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).dmg")
+        try run("/usr/bin/hdiutil", "create", "-quiet", "-size", "90m", "-fs", "APFS", "-volname", "Suba", image.path())
+        try run("/usr/bin/hdiutil", "attach", "-quiet", "-nobrowse", "-mountpoint", folder.path(), image.path())
+        defer {
+            try? run("/usr/bin/hdiutil", "detach", "-quiet", "-force", folder.path())
+            for url in [image, folder] { try? FileManager.default.removeItem(at: url) }
+        }
+        let launched = try await launch(), server = launched.server, client = try client(await pair(server))
+        let video = try file("vidéo.mov", size: 45 << 20), expected = try digest(video.url)
+        try client.send(OutgoingMessage(id: "m", text: ""), with: [video], to: "c")
+        client.resume()
+        try await until("it is there", seconds: 30) { received(server, video).exists }
+        #expect(try digest(received(server, video)) == expected)
+        try await until("it is put away") { try client.store.uploads().isEmpty }
+
+        // The rest of the disk is taken: the message is not written by halves.
+        let output = try FileHandle(forWritingTo: { try Data().write(to: $0); return $0 }(folder.appending(path: "autre")))
+        while (try? output.write(contentsOf: Data(count: 1 << 18))) != nil {}
+        let photo = folder.appending(path: "drafts/photo.jpg"), elsewhere = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).jpg")
+        defer { try? FileManager.default.removeItem(at: elsewhere) }
+        try Data(count: 5 << 20).write(to: elsewhere)
+        let new = NewFile(name: photo.lastPathComponent, size: 5 << 20, kind: .image, mime: "image/jpeg")
+        #expect(throws: FileProblem.noRoom) { try client.send(OutgoingMessage(id: "n", text: ""), with: [Attachment(file: new, url: elsewhere)], to: "c") }
+        #expect(try client.store.outboxItem("n") == nil && client.store.uploads().isEmpty)
+        await #expect(throws: FileProblem.noRoom) { try await Preparation.prepare(elsewhere, original: true, in: folder.appending(path: "drafts")) }
+        await client.close()
+    }
+
     /// Of what a message would have sent, had it been written: it is erased at the next launch. Nothing else is.
     @Test func whatNoMessageHas() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
