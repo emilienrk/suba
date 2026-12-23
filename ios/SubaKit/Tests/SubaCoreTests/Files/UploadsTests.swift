@@ -220,7 +220,7 @@ typealias Attachment = SubaCore.Attachment
     /// Room for the file and one of its parts, but not for all of them: they leave one after the other. Then no room at all.
     @Test func anIPhoneThatIsFull() async throws {
         let image = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).dmg")
-        try run("/usr/bin/hdiutil", "create", "-quiet", "-size", "90m", "-fs", "APFS", "-volname", "Suba", image.path())
+        try run("/usr/bin/hdiutil", "create", "-quiet", "-size", "72m", "-fs", "APFS", "-volname", "Suba", image.path())
         try run("/usr/bin/hdiutil", "attach", "-quiet", "-nobrowse", "-mountpoint", folder.path(), image.path())
         defer {
             try? run("/usr/bin/hdiutil", "detach", "-quiet", "-force", folder.path())
