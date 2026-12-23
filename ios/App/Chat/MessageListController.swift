@@ -29,6 +29,8 @@ final class MessageListController: UIViewController {
     private let haptic = UIImpactFeedbackGenerator(style: .soft)
     private var following = Following.newest
     private var rowsChanged = false
+    /// The size of the text is another one. The cells know it one frame later, and only then can they be measured.
+    private var textChanged = false
     /// Rows with another content, whose height has to be taken again, in this order.
     private var unfitted: [RowID] = []
     /// An answer is over, and its last heights are still to come: only then is it known where the list stays.
@@ -115,7 +117,10 @@ final class MessageListController: UIViewController {
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.isPaused = true
         model.onChange = { [weak self] in self?.modelChanged($0) }
-        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in self.list.measureAgain() }
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
+            self.textChanged = true
+            self.resume()
+        }
     }
 
     private func resizeComposer(_ height: CGFloat) {
@@ -323,6 +328,10 @@ final class MessageListController: UIViewController {
         if let opening = model.opening, !list.ids.isEmpty {  // the frame before this one was the first with messages
             ChatModel.signposter.endInterval("Open", opening)
             model.opening = nil
+        }
+        if textChanged {
+            textChanged = false
+            list.measureAgain()
         }
         // Under a finger, nothing changes. What came in the meantime waits for the list to stop.
         guard !isHeld else {

@@ -13,7 +13,9 @@ struct TrialScreen: View {
 
     var body: some View {
         Group {
-            if let server {
+            if name == "rows" {
+                RowsTrial()
+            } else if let server {
                 NavigationStack(path: $path) {
                     List { NavigationLink(String("Discussion de 2 000 messages"), value: FalseServer.conversation) }
                         .navigationDestination(for: String.self) { ChatScreen(destination: .init(id: $0)) }
@@ -25,8 +27,10 @@ struct TrialScreen: View {
         }
         .overlay(alignment: .top) {
             if let meter = FrameMeter.shared { Text(verbatim: meter.result).font(.caption2).accessibilityIdentifier("meter") }
+            if let result = ListTour.shared.result { Text(verbatim: result).font(.caption2).accessibilityIdentifier("tour") }
         }
         .task {
+            guard name != "rows" else { return }
             server = try? await FalseServer(messages: name == "samples" ? FalseServer.samples : FalseServer.long())
             if name != "list" { path = [FalseServer.conversation] }
             guard let name = UserDefaults.standard.string(forKey: "answer"), let answer = FalseServer.Answer(rawValue: name),
@@ -34,6 +38,15 @@ struct TrialScreen: View {
             async let measure: Void? = FrameMeter.shared?.run()
             await server?.write(answer)
             _ = await measure
+        }
+        .task {
+            // `-grow YES`: the size of the text changes while the conversation is open, as from the Control Center.
+            guard UserDefaults.standard.bool(forKey: "grow"), (try? await Task.sleep(for: .seconds(8))) != nil else { return }
+            UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?
+                .traitOverrides.preferredContentSizeCategory = .accessibilityMedium
+        }
+        .task(id: path) {
+            if UserDefaults.standard.bool(forKey: "tour"), !path.isEmpty { await ListTour.shared.run() }
         }
     }
 }

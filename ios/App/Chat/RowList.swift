@@ -15,6 +15,8 @@ final class RowList: UIScrollView {
     var firstHeight: (RowID) -> CGFloat? = { _ in nil }
 
     private(set) var ids: [RowID] = []
+    /// For the tests: those that hold a row, and those that wait for one.
+    var cellCount: Int { cells.count + pool.values.reduce(0) { $0 + $1.count } }
     /// A cell was built since the last frame.
     private(set) var hasBuilt = false
 
@@ -76,11 +78,21 @@ final class RowList: UIScrollView {
         (cells[id] ?? build(id)).fit(width)
     }
 
-    /// Nothing is right any more: the size of the text changed.
+    /// Nothing is right any more: the size of the text changed. The first row that begins on the screen stays where it is.
     func measureAgain() {
-        for (id, cell) in cells { recycle(id, cell) }
+        let ceiling = bounds.maxY - contentInset.bottom
+        let reading = (visible.last { tops[$0 + 1] <= ceiling } ?? visible.last).map { ids[$0] }
+        func beginning() -> CGFloat? { reading.flatMap { indexes[$0] }.map { tops[$0 + 1] - contentOffset.y } }
+        let before = beginning()
+        for (id, cell) in cells where !cell.hasKeyboard { recycle(id, cell) }
         heights.removeAll()
         place(from: 0)
+        var isMissing = true
+        for _ in 0..<5 where isMissing {
+            if let before, let now = beginning() { contentOffset.y += now - before }
+            isMissing = takeHeights(in: visible)
+        }
+        if let before, let now = beginning() { contentOffset.y += now - before }
     }
 
     private func place(from start: Int) {
@@ -132,8 +144,9 @@ final class RowList: UIScrollView {
     override func layoutSubviews() {
         super.layoutSubviews()
         if width != bounds.width {
+            let isFirst = width == 0  // nothing is being read yet: the list opens at its bottom
             width = bounds.width
-            measureAgain()
+            if isFirst { place(from: 0) } else { measureAgain() }
         }
         guard width > 0, !ids.isEmpty else { return }
         // A height that was only guessed changes which rows are on screen.
@@ -143,7 +156,7 @@ final class RowList: UIScrollView {
         for (id, cell) in cells {
             guard let index = indexes[id] else { continue }
             let rect = rect(at: index)
-            if rect.maxY < kept.minY || rect.minY > kept.maxY { recycle(id, cell) } else { cell.place(in: rect) }
+            if (rect.maxY < kept.minY || rect.minY > kept.maxY), !cell.hasKeyboard { recycle(id, cell) } else { cell.place(in: rect) }
         }
     }
 
@@ -204,12 +217,16 @@ final class RowList: UIScrollView {
 
     private var visibleCells: [RowCell] { visible.reversed().compactMap { cells[ids[$0]] } }
 
+    /// A page at a time, with a little of the last one. Up goes to older rows, which are at the end of a list upside down.
     override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
-        switch direction {
-        case .up: super.accessibilityScroll(.down)
-        case .down: super.accessibilityScroll(.up)
-        default: super.accessibilityScroll(direction)
-        }
+        guard direction == .up || direction == .down else { return false }
+        let page = (bounds.height - contentInset.top - contentInset.bottom) * 0.85
+        let end = max(-contentInset.top, contentSize.height + contentInset.bottom - bounds.height), before = contentOffset.y
+        contentOffset.y = min(max(before + (direction == .up ? page : -page), -contentInset.top), end)
+        guard contentOffset.y != before else { return false }
+        layoutIfNeeded()
+        UIAccessibility.post(notification: .pageScrolled, argument: nil)
+        return true
     }
 }
 
@@ -236,6 +253,12 @@ final class RowCell: UIView {
             addSubview(new)
             content = new
         }
+    }
+
+    /// The user is typing in it: it must not become the row of another message, however far they scroll.
+    var hasKeyboard: Bool {
+        func holds(_ view: UIView) -> Bool { view.isFirstResponder || view.subviews.contains(where: holds) }
+        return holds(self)
     }
 
     func fit(_ width: CGFloat) -> CGFloat {

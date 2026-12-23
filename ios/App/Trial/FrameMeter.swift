@@ -22,7 +22,7 @@ final class FrameMeter {
     /// Points a second, of the throw that is under way.
     @ObservationIgnored private var speed = 0.0
     @ObservationIgnored private var throwsLeft: [Double] = UserDefaults.standard.bool(forKey: "throw")
-        ? [3_000, 4_500, 6_000, 3_000, -4_500, -6_000, -3_000, 5_000, -5_000] : []
+        ? [4_500, 6_000, -4_500, -6_000, 3_000, 6_000, -6_000, -3_000, 5_000, -5_000] : []
     @ObservationIgnored private weak var list: UIScrollView?
 
     func run() async {
@@ -68,11 +68,11 @@ final class FrameMeter {
     /// accessibility of the whole screen, and stops the app for about 100 ms.
     private func throwList(_ link: CADisplayLink) {
         if list == nil {
-            guard !throwsLeft.isEmpty, link.timestamp - start > 3 else { return }
+            guard !throwsLeft.isEmpty, link.timestamp - start > 1.5 else { return }
             list = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first.flatMap(Self.findList)
         }
         guard let list else { return }
-        if abs(speed) < 20 {
+        if abs(speed) < 200 {  // slower, it draws nothing new
             if speed != 0 { list.delegate?.scrollViewDidEndDecelerating?(list) }
             speed = throwsLeft.isEmpty ? 0 : throwsLeft.removeFirst()
             if speed != 0 { list.delegate?.scrollViewWillBeginDragging?(list) }
@@ -83,7 +83,7 @@ final class FrameMeter {
         speed *= pow(UIScrollView.DecelerationRate.normal.rawValue, seconds * 1_000)
     }
 
-    private static func findList(in view: UIView) -> UIScrollView? {
+    static func findList(in view: UIView) -> RowList? {
         if let list = view as? RowList { return list }
         return view.subviews.lazy.compactMap(findList).first
     }
