@@ -222,6 +222,17 @@ extension API {
         _ = try await call(.delete, "/backends/\(backend)/login")
     }
 
+    /// Null: a server that is too old to list them.
+    public func mcpServers() async throws -> [MCPServer]? {
+        struct Answer: Decodable { var servers: [MCPServer] }
+        do {
+            let answer: Answer = try await get("/mcp-servers")
+            return answer.servers
+        } catch let error as APIError where error.code == .notFound {
+            return nil
+        }
+    }
+
     public func secrets() async throws -> [SecretName] {
         struct Answer: Decodable { var secrets: [SecretName] }
         let answer: Answer = try await get("/secrets")
@@ -290,9 +301,9 @@ extension API {
         _ = try await call(.post, "/update")
     }
 
-    /// The address of a temporary `.tar.gz`, for the caller to move.
+    /// The address of a temporary `.tar.gz`, for the caller to move. The server says nothing while it writes it.
     public func export() async throws -> URL {
-        try await download("/export")
+        try await download("/export", timeout: 600)
     }
 
     /// Null: never.

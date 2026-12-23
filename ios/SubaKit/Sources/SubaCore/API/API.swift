@@ -136,8 +136,9 @@ public final class API: Sendable {
     }
 
     /// Downloads a file, a preview or a sound into a temporary file, for the caller to move.
-    func download(_ path: String) async throws -> URL {
-        let request = Self.request(pairing.url, pairing.headers, .get, path)
+    func download(_ path: String, timeout: TimeInterval? = nil) async throws -> URL {
+        var request = Self.request(pairing.url, pairing.headers, .get, path)
+        if let timeout { request.timeoutInterval = timeout }
         return try await authorized(request) { request in
             let (file, response) = try await session.download(for: request)
             try Self.check(response, (try? Data(contentsOf: file)) ?? Data(), isJSON: false)

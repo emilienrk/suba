@@ -120,6 +120,15 @@ public struct SecretName: Codable, Identifiable, Equatable, Sendable {
     public var id: String { name }
 }
 
+/// An MCP server of `config.yaml`: neither its address nor what opens it.
+public struct MCPServer: Codable, Identifiable, Equatable, Sendable {
+    public var name: String
+    /// The CLIs that get it. Null: all of them.
+    public var backends: [String]?
+
+    public var id: String { name }
+}
+
 public struct Usage: Codable, Equatable, Sendable {
     public struct Window: Codable, Equatable, Sendable {
         public var label: String
