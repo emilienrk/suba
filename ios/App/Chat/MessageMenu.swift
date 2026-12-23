@@ -29,19 +29,23 @@ struct MessageMenu {
     }
 }
 
-extension MessageListController {
-    func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
-        guard let id = message(at: indexPath), let row = model.row(id) else { return nil }
+extension MessageListController: UIContextMenuInteractionDelegate {
+    func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+        guard let id = message(at: location), let row = model.row(id) else { return nil }
         let menu = MessageMenu(row: row, model: model, controller: self).menu
         guard !menu.children.isEmpty else { return nil }
         return UIContextMenuConfiguration(identifier: id as NSString, previewProvider: nil) { _ in menu }
     }
 
-    func tableView(_ tableView: UITableView, previewForHighlightingContextMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration, highlightPreviewForItemWithIdentifier identifier: any NSCopying
+    ) -> UITargetedPreview? {
         preview(of: configuration)
     }
 
-    func tableView(_ tableView: UITableView, previewForDismissingContextMenuWithConfiguration configuration: UIContextMenuConfiguration) -> UITargetedPreview? {
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration, dismissalPreviewForItemWithIdentifier identifier: any NSCopying
+    ) -> UITargetedPreview? {
         preview(of: configuration)
     }
 
@@ -56,13 +60,13 @@ extension MessageListController {
         picture.backgroundColor = UIColor(Palette.background)  // or what is under it would show through
         picture.layer.cornerRadius = 14
         for (cell, frame) in cells {
-            guard let part = cell.contentView.snapshotView(afterScreenUpdates: false) else { continue }
+            guard let part = cell.snapshotView(afterScreenUpdates: false) else { continue }
             part.frame = frame.offsetBy(dx: -shown.minX, dy: -shown.minY)
             picture.addSubview(part)
         }
         let parameters = UIPreviewParameters()
         parameters.backgroundColor = UIColor(Palette.background)
-        // Not in the table: it is upside down, and the picture would be too.
+        // Not in the list: it is upside down, and the picture would be too.
         let target = UIPreviewTarget(container: view, center: CGPoint(x: shown.midX, y: shown.midY))
         return UITargetedPreview(view: picture, parameters: parameters, target: target)
     }

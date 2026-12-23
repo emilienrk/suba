@@ -23,6 +23,10 @@ struct RowID: Hashable {
 
     let message: String
     let part: Part
+
+    var isText: Bool {
+        if case .text = part { true } else { false }
+    }
 }
 
 /// A message on screen, with its Markdown. Its views observe it: they change without the list.
@@ -73,7 +77,7 @@ final class MessageRow {
             if !wasUnderWay { self.answer = AnswerText() }  // it runs again
         } else if wasUnderWay {
             answer.follow(message.text)
-            answer.finish()
+            answer.finish(blocks)
         } else if answer.blocks.map(\.content) != blocks {
             self.answer = AnswerText(finished: blocks)
         }
@@ -93,7 +97,7 @@ final class MessageRow {
             parts = [.event]
         } else if let answer {
             if actionCount > 0 { parts.append(.work) }
-            parts += (0..<max(answer.blocks.count, answer.isWriting ? 1 : 0)).map(RowID.Part.text)
+            parts += (0..<Self.textRows(answer)).map(RowID.Part.text)
             parts += message.files.map { .file($0.id) } + message.blocks.map { .block($0.id) }
             if [.failed, .stopped, .interrupted].contains(message.status) { parts.append(.outcome) }
             if message.status == .done, !message.text.isEmpty, !answer.isWriting { parts.append(.actions) }
@@ -104,6 +108,17 @@ final class MessageRow {
             if case .refused = delivery { parts.append(.refusal) }
         }
         return parts.reversed().map { RowID(message: id, part: $0) }
+    }
+
+    /// While an answer is written, it has empty rows in advance, without any height: a new block fills one. To insert a row
+    /// each time costs the table more than a frame.
+    private static func textRows(_ answer: AnswerText) -> Int {
+        answer.isWriting ? (answer.blocks.count / 16 + 1) * 16 : answer.blocks.count
+    }
+
+    func isEmpty(_ part: RowID.Part) -> Bool {
+        guard case .text(let block) = part, let answer else { return false }
+        return block >= max(answer.blocks.count, 1)
     }
 
     /// The end of the text being written, which is where it grows.

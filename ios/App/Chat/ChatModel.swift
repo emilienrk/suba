@@ -132,8 +132,10 @@ final class ChatModel {
             }
             guard contents[id] != content else { return row }
             contents[id] = content
+            let wasWriting = row.isWriting
             row.update(content, blocks: blocks())
-            changed.formUnion(row.ids)
+            // The list follows the text of an answer being written by itself.
+            changed.formUnion(wasWriting ? row.ids.filter { !$0.isText } : row.ids)
             return row
         }
 
