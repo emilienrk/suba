@@ -31,6 +31,7 @@ public final class Client {
     @ObservationIgnored private var followers: [Task<Void, Never>] = []
     @ObservationIgnored private var offlineSoon: Task<Void, Never>?
     @ObservationIgnored private var isRunning = false
+    @ObservationIgnored private var isClosed = false
     @ObservationIgnored private var lifecycle: Task<Void, Never>?
 
     static let offlineAfter: Duration = .seconds(3)
@@ -77,7 +78,7 @@ public final class Client {
 
     /// The app is on the screen.
     public func resume() {
-        guard !isRunning else { return }
+        guard !isRunning, !isClosed else { return }
         isRunning = true
         shared?.empty { try store.send($0.message, to: $0.conversation, at: $0.createdAt) }
         show(Sync.Status.connecting)
@@ -123,12 +124,15 @@ public final class Client {
     }
 
     func close() async {
-        isRunning = false
+        (isRunning, isClosed) = (false, true)
         offlineSoon?.cancel()
         for follower in followers { follower.cancel() }
-        await inOrder { [sync] in await sync.stop() }.value
+        await api.close()  // first: what is under way ends now, and not when the network gives up
+        await inOrder { [sync, outbox] in
+            await outbox.close()
+            await sync.stop()
+        }.value
         courier.close()
-        api.close()
         store.close()
     }
 

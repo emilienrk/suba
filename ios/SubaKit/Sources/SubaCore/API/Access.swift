@@ -31,11 +31,16 @@ actor Access {
     /// `refused` is the token that the server has just refused.
     func token(insteadOf refused: String? = nil, ask: @escaping @Sendable (Data) async throws -> Data) async throws -> String {
         if let token, token != refused { return token }
-        if let renewal { return try await renewal.value }
+        if let renewal { return try await Self.value(of: renewal) }
         let renewal = Task { try await renew(ask) }
         self.renewal = renewal
         defer { self.renewal = nil }
-        return try await renewal.value
+        return try await Self.value(of: renewal)
+    }
+
+    /// Whoever gives up waiting ends it for all: it is a problem of network for the others, who ask again.
+    private static func value(of renewal: Task<String, Error>) async throws -> String {
+        try await withTaskCancellationHandler { try await renewal.value } onCancel: { renewal.cancel() }
     }
 
     private func renew(_ ask: @Sendable (Data) async throws -> Data) async throws -> String {

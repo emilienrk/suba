@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The server's API. `Routes.swift` has a function for each route.
 ///
@@ -7,6 +8,7 @@ public final class API: Sendable {
     public let pairing: Pairing
     private let access: Access
     private let session: URLSession
+    private let isClosed = Mutex(false)
 
     /// The token is shared with the extensions.
     public convenience init(_ credentials: Credentials) {
@@ -26,9 +28,15 @@ public final class API: Sendable {
         return configuration
     }
 
-    /// The requests that are under way fail.
-    func close() {
-        session.invalidateAndCancel()
+    /// The requests that are under way fail, and so do those to come. The session is not invalidated: a screen, or a token that
+    /// is being renewed, may still ask for something, and `URLSession` would stop the app.
+    func close() async {
+        isClosed.withLock { $0 = true }
+        for task in await session.allTasks { task.cancel() }
+    }
+
+    private func checkOpen() throws {
+        if isClosed.withLock({ $0 }) { throw URLError(.cancelled) }
     }
 
     // MARK: Requests
@@ -62,15 +70,19 @@ public final class API: Sendable {
         _ request: URLRequest, _ run: (URLRequest) async throws -> Answer
     ) async throws -> Answer {
         let token = try await token()
+        try checkOpen()
         do {
             return try await run(request.with(token: token))
         } catch let error as APIError where error.code == .unauthorized {
-            return try await run(request.with(token: try await self.token(insteadOf: token)))
+            let fresh = try await self.token(insteadOf: token)
+            try checkOpen()
+            return try await run(request.with(token: fresh))
         }
     }
 
     private func token(insteadOf refused: String? = nil) async throws -> String {
-        try await access.token(insteadOf: refused) { [pairing, session] body in
+        try await access.token(insteadOf: refused) { [self] body in
+            try checkOpen()
             var request = Self.request(pairing.url, pairing.headers, .post, "/token")
             request.httpBody = body
             return try await Self.answer(to: request, session: session)

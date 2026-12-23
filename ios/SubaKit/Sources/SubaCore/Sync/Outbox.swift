@@ -9,6 +9,7 @@ public actor Outbox {
     private let courier: Courier
     private var lines: [String: Line] = [:]
     private var isOpen = false
+    private var isClosed = false
 
     /// A conversation being sent.
     private struct Line {
@@ -26,6 +27,7 @@ public actor Outbox {
 
     /// Sends from now on. What the background session was busy with starts again from here: sent twice, it is received once.
     func open() async {
+        guard !isClosed else { return }
         isOpen = true
         await courier.cancel()
         send()
@@ -82,10 +84,20 @@ public actor Outbox {
         }
     }
 
+    /// Nothing leaves any more, and nothing is under way once this returns.
+    func close() async {
+        (isOpen, isClosed) = (false, true)
+        let tasks = lines.values.map(\.task)
+        lines.removeAll()
+        for task in tasks { task.cancel() }
+        for task in tasks { await task.value }
+    }
+
     // MARK: In the background
 
     /// The app leaves the screen: the next item of each conversation goes to a session that outlives it.
     func handOver() async {
+        guard !isClosed else { return }
         isOpen = false
         for line in lines.values { line.task.cancel() }
         lines.removeAll()
@@ -93,16 +105,16 @@ public actor Outbox {
     }
 
     private func handOver(_ conversation: String) async {
-        guard !isOpen, let item = try? store.next(in: conversation) else { return }
+        guard !isOpen, !isClosed, let item = try? store.next(in: conversation) else { return }
         let (method, path) = item.route
-        guard let request = try? await api.backgroundRequest(method, path) else { return }
+        guard let request = try? await api.backgroundRequest(method, path), !isOpen, !isClosed else { return }
         courier.carry(request, content: item.content, id: item.id)
     }
 
     /// What iOS wakes the app for: an item has left, or failed. The next one of the same conversation follows.
     func delivered(_ id: String, _ result: Result<Data, any Error>) async {
         // On the screen, everything is sent again from here. The item may even have changed since: this answer is not its own.
-        guard !isOpen, let item = try? store.outboxItem(id) else { return }
+        guard !isOpen, !isClosed, let item = try? store.outboxItem(id) else { return }
         // Without a network, iOS waits by itself: a failure here is better tried again when the app opens.
         guard await settle(item, result), let conversation = item.conversation else { return }
         await handOver(conversation)

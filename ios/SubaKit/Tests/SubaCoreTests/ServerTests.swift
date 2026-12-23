@@ -105,7 +105,7 @@ import Testing
         func note(_ what: String) { journal.append("\((ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds]))) \(what)") }
         while ContinuousClock.now < start + .seconds(30) {
             let conversation = shared.randomElement(using: &chance)!
-            switch Int.random(in: 0..<20, using: &chance) {
+            switch Int.random(in: 0..<24, using: &chance) {
             case 0..<4:
                 written.append("SAY mine \(written.count)")
                 try client.send(OutgoingMessage(text: written.last!), to: mine)
@@ -132,13 +132,14 @@ import Testing
                 client.change([conversation], ConversationChanges(title: title, pinned: Bool.random(using: &chance)))
             case 14:
                 if let last = try client.store.thread(conversation).messages.last { client.markRead(conversation, through: last.position) }
-            case 15:
+            case 15, 20, 21:
+                // Now and then, all that is here.
                 let messages = try client.store.thread(conversation).messages
-                guard messages.count > 4 else { break }
-                let (first, last) = (messages[messages.count - 3], messages[messages.count - 1])
+                guard messages.count > 1, let last = messages.last else { break }
+                let first = messages[messages.count - Int.random(in: 1...min(messages.count, 6), using: &chance)]
                 let isDone = (try? await other.goBack(to: first.id, through: last.id)) != nil
                 note("\(conversation): there goes back from \(first.position) to \(last.position), \(isDone ? "done" : "refused")")
-            case 16:
+            case 16, 22:
                 note("\(conversation): there erases it")
                 try? await other.deleteConversations([conversation])
                 shared = shared.filter { $0 != conversation } + ["shared-\(made)"]
@@ -302,6 +303,31 @@ import Testing
         await outbox.delivered("block-b", .success(Data("{}".utf8)))
         #expect(try store.outboxItem("block-b")?.body == #"{"done":[0,1]}"#)
         await outbox.handOver()
+    }
+
+    /// The device is removed, or unpaired, while something waits to leave. Nothing may use the session after that: it would
+    /// stop the app at once.
+    @Test func closingWhileAMessageWaits() async throws {
+        let launched = try await launch(), proxy = try await Proxy(to: launched.server.port), credentials = try await pair(launched.server, port: proxy.port)
+        for isStalled in [false, true] {  // no network at all, then a request that never gets its answer
+            if isStalled { try await proxy.open() } else { proxy.close() }
+            proxy.stall(isStalled)
+            for wait in [0, 5, 40, 1_100] {
+                let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), client = try client(credentials, folder: folder)
+                client.resume()
+                for conversation in ["a", "b", "c"] { try client.send(OutgoingMessage(text: "SAY \(conversation)"), to: conversation) }
+                try await Task.sleep(for: .milliseconds(wait))
+                client.markRead("a", through: 1)
+                let start = ContinuousClock.now
+                await client.erase()
+                #expect(ContinuousClock.now - start < .seconds(2))
+                // What was under way at that moment.
+                try? client.send(OutgoingMessage(text: "trop tard"), to: "a")
+                await client.pause()
+                #expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
+            }
+        }
+        try await Task.sleep(for: .milliseconds(2_500))  // longer than the first pauses of the outbox
     }
 
     /// It comes and goes faster than it connects.
