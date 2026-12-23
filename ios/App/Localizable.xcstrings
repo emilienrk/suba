@@ -1,6 +1,18 @@
 {
   "sourceLanguage" : "fr",
   "strings" : {
+    "ANSWER" : {
+      "comment" : "Words of a notification: the server only sends this key.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sa réponse est prête."
+          }
+        }
+      }
+    },
     "Aller au dernier message" : {
 
     },
@@ -22,8 +34,68 @@
     "Essais" : {
 
     },
+    "FAILURE" : {
+      "comment" : "Words of a notification: the server only sends this key.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’agent n’a pas pu répondre."
+          }
+        }
+      }
+    },
     "Fluidité" : {
 
+    },
+    "HIDDEN_ANSWER" : {
+      "comment" : "Words of a notification: the server only sends this key.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une réponse est prête."
+          }
+        }
+      }
+    },
+    "HIDDEN_FAILURE" : {
+      "comment" : "Words of a notification: the server only sends this key.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un agent n’a pas pu répondre."
+          }
+        }
+      }
+    },
+    "HIDDEN_PHONE" : {
+      "comment" : "Words of a notification: the server only sends this key.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un agent demande quelque chose à ton iPhone."
+          }
+        }
+      }
+    },
+    "HIDDEN_QUESTION" : {
+      "comment" : "Words of a notification: the server only sends this key.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un agent a une question."
+          }
+        }
+      }
     },
     "Message" : {
 
@@ -33,6 +105,30 @@
     },
     "Micro depuis le bouton Action" : {
 
+    },
+    "PHONE" : {
+      "comment" : "Words of a notification: the server only sends this key.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’agent demande quelque chose à ton iPhone."
+          }
+        }
+      }
+    },
+    "QUESTION" : {
+      "comment" : "Words of a notification: the server only sends this key.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’agent a une question."
+          }
+        }
+      }
     },
     "Réponse au fil de l’eau (Claude)" : {
 
