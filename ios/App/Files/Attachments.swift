@@ -192,7 +192,7 @@ final class Attachments {
 
     /// Something that is already on the server, such as a page to change.
     func add(_ file: File) {
-        guard (try? drafts.keep(.known(file))) != nil else { return }
+        guard !items.contains(where: { $0.state == .ready(.known(file)) }), (try? drafts.keep(.known(file))) != nil else { return }
         items.append(Self.item(.known(file)))
     }
 

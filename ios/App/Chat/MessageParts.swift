@@ -126,23 +126,16 @@ struct RefusalView: View {
     }
 }
 
-/// A file of a message: its name for now. Pictures, sounds and pages come in A5.
+/// A file of a message, but for its pictures.
 struct FileRow: View {
     let file: File
     let row: MessageRow
+    let model: ChatModel
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "doc").foregroundStyle(Palette.muted)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(file.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(Int64(file.size), format: .byteCount(style: .file)).font(.footnote).foregroundStyle(Palette.muted)
-            }
-        }
-        .padding(12)
-        .background(Palette.card, in: .rect(cornerRadius: 14))
-        .frame(maxWidth: .infinity, alignment: row.message.role == .user ? .trailing : .leading)
-        .padding(.top, 8)
+        let isMine = row.message.role == .user
+        MessageFileView(file, in: model.client.files, isMine: isMine, stop: isMine ? { model.takeBack(file) } : nil) { model.open(file) }
+            .padding(.top, 8)
     }
 }
 
@@ -155,9 +148,24 @@ struct PicturesRow: View {
     var body: some View {
         let isMine = row.message.role == .user
         AlbumView(row.album, picture: model.picture)
+            .overlay { if isMine { leaving } }
             .frame(width: isMine || row.album.count == 1 ? min(width * 0.81, 300) : width)
             .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
             .padding(.top, 8)
+    }
+
+    /// The first one that has not left. A picture that comes shows it in its own place.
+    @ViewBuilder private var leaving: some View {
+        if let file = row.album.first(where: { !$0.complete && model.client.files.transfer($0.id).state != .idle }) {
+            let state = model.client.files.transfer(file.id).state
+            if case .failed = state {
+                Button { model.stuck = file } label: { TransferRing(state) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Ce fichier n’est pas parti")
+            } else {
+                TransferRing(state) { model.takeBack(file) }.accessibilityIdentifier("leaving")
+            }
+        }
     }
 }
 

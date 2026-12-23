@@ -39,11 +39,16 @@ final class ChatModel {
     var reconnecting: MessageRow? {
         didSet {
             // A keyboard that comes back as the sheet closes hides the field: `keyboardLayoutGuide` does not see it.
-            if reconnecting != nil { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+            if reconnecting != nil { UIApplication.shared.closeKeyboard() }
         }
     }
     private(set) var isEmpty = true
     let draft: Draft
+    let attachments: Attachments
+    /// Shows the files of the messages.
+    let opener = FileOpener()
+    /// A file of the user that cannot leave: once more, or never?
+    var stuck: File?
     @ObservationIgnored private(set) lazy var voice = VoiceInput(conversation: id, first: { [weak self] in
         guard let self, conversation == nil else { return nil }
         return first
@@ -72,12 +77,13 @@ final class ChatModel {
     /// From here to the first frame with messages, which the list ends.
     @ObservationIgnored var opening: OSSignpostIntervalState?
 
-    init(id: String, agent: String?, client: Client) {
+    init(id: String, agent: String?, client: Client, attachments: Attachments) {
         opening = Self.signposter.beginInterval("Open")
         self.id = id
         self.client = client
         first = Conversation.Choice(agent: agent ?? client.agents.first?.id ?? "")
         draft = Draft(id, client.store)
+        self.attachments = attachments
         guard let thread = try? client.store.thread(id) else { return }
         let page = thread.messages.suffix(Self.firstPage)
         let found = Self.load(page.map(\.id), client.store)
@@ -117,7 +123,7 @@ final class ChatModel {
         Task {
             await voice.close()
             draft.save()  // the last words that were dictated
-            await Voice.shared.lookForLost(client)
+            await Voice.shared.lookForLost(in: id, client)
         }
     }
 
@@ -271,22 +277,40 @@ final class ChatModel {
 
     // MARK: What the user does
 
-    /// False when it could not even be written on the iPhone.
+    /// With what waits above the field. False when it could not even be written on the iPhone.
     func send(_ text: String) -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return false }
         var message = OutgoingMessage(text: text)
         if conversation == nil {
             (message.agent, message.backend, message.model, message.effort) = (first.agent, first.backend, first.model, first.effort)
         }
         justSent = message.id
         do {
-            try client.send(message, to: id)
+            try attachments.send(message)
             return true
         } catch {
             justSent = nil
             return false
         }
+    }
+
+    // MARK: Files
+
+    func open(_ file: File) {
+        if !file.complete, case .failed = client.files.transfer(file.id).state { return stuck = file }
+        UIApplication.shared.closeKeyboard()
+        opener.open(file, in: client.files)
+    }
+
+    /// Its whole message comes back: the server does not give an agent a part of it.
+    func takeBack(_ file: File) {
+        guard let row = rows.first(where: { row in row.message.files.contains { $0.id == file.id } }) else { return }
+        errand.run([.conflict: String(localized: "L’agent a déjà reçu ce message.")]) { [client] in try await client.takeBack(row.id) }
+    }
+
+    /// Words for the field, from a page. What the user was writing stays.
+    func propose(_ words: String) {
+        draft.text = Router.adding(words, to: draft.text)
     }
 
     // MARK: Voice
@@ -444,6 +468,13 @@ final class ChatModel {
 
     var agent: Agent? { client.agent(choice.agent) }
     var backend: String { choice.backend ?? agent?.backend ?? "" }
+}
+
+extension UIApplication {
+    /// Before something covers a conversation.
+    func closeKeyboard() {
+        sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
 }
 
 extension Message {

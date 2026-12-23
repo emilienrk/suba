@@ -2,7 +2,7 @@ import SubaCore
 import SubaUI
 import SwiftUI
 
-/// The bar of the mockup. The + (A5) will come at the left of the field.
+/// The bar of the mockup.
 struct ComposerView: View {
     let model: ChatModel
     /// The bar grows with the text, and the list has to make room.
@@ -10,13 +10,16 @@ struct ComposerView: View {
     @State private var isFull = false
     @FocusState private var isFocused: Bool
 
-    private var isEmpty: Bool { model.draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var isEmpty: Bool {
+        model.draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.attachments.isEmpty && !model.attachments.isLocating
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let row = model.working { ActivityLine(row: row, model: model) }
             EngineMenu(model: model)
             VoiceNotice(voice: model.voice)
+            AttachmentsRow(attachments: model.attachments)
             field
         }
         .padding(.horizontal, 12)
@@ -38,6 +41,8 @@ struct ComposerView: View {
         @Bindable var voice = model.voice
         return GlassEffectContainer(spacing: 8) {
             HStack(alignment: .bottom, spacing: 8) {
+                if !isRecording { AttachButton(attachments: model.attachments) }
+
                 // Under the bar and not in its place: the keyboard would close, and take the microphone away from the finger.
                 text($draft.text)
                     .allowsHitTesting(!isRecording)
@@ -65,6 +70,7 @@ struct ComposerView: View {
         TextField("Message", text: text, prompt: Text(prompt).foregroundStyle(Palette.muted), axis: .vertical)
             .lineLimit(1...6)
             .focused($isFocused)
+            .pastesPictures(into: model.attachments)
             .font(.body)
             .foregroundStyle(Palette.text)
             .padding(.horizontal, 18)
@@ -89,7 +95,8 @@ struct ComposerView: View {
                 .frame(width: 44, height: 44)
                 .contentShape(.circle)
         }
-        .glassEffect(.regular.tint(Palette.accent).interactive(), in: .circle)
+        .glassEffect(.regular.tint(Palette.accent.opacity(model.attachments.isReady ? 1 : 0.4)).interactive(), in: .circle)
+        .disabled(!model.attachments.isReady)
         .accessibilityLabel("Envoyer")
         .accessibilityIdentifier("send")
     }
