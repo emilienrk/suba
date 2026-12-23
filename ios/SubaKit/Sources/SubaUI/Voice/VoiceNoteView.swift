@@ -31,6 +31,7 @@ public struct VoiceNoteView: View {
     }
 
     @Environment(\.contentWidth) private var width
+    @Environment(\.bubble) private var bubble
     @Environment(\.dynamicTypeSize) private var typeSize
     private let info: File.Info
     private let playback: Playback?
@@ -67,11 +68,11 @@ public struct VoiceNoteView: View {
             }
             if let transcript = info.transcript?.trimmingCharacters(in: .whitespacesAndNewlines), !transcript.isEmpty { words(transcript) }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(bubble.words)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(width: width * 0.81)
-        .background(Palette.accent, in: .rect(
+        .background(bubble.fill, in: .rect(
             topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 6, topTrailingRadius: 20))
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
@@ -80,14 +81,14 @@ public struct VoiceNoteView: View {
         Button { perform(.toggle) } label: {
             Group {
                 if playback?.state == .loading {
-                    ProgressView().tint(Palette.accent)
+                    ProgressView().tint(bubble.fill)
                 } else {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.system(size: 19))
                 }
             }
-            .foregroundStyle(Palette.accent)
+            .foregroundStyle(bubble.fill)
             .frame(width: 44, height: 44)
-            .background(.white, in: .circle)
+            .background(bubble.words, in: .circle)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(isPlaying ? "Mettre le vocal en pause" : "Écouter le vocal", bundle: .module))
@@ -96,7 +97,7 @@ public struct VoiceNoteView: View {
     }
 
     private var waveform: some View {
-        WaveformView(heights: info.waveform ?? [], shape: .whole(progress: playback?.progress ?? 1), color: .white)
+        WaveformView(heights: info.waveform ?? [], shape: .whole(progress: playback?.progress ?? 1), color: bubble.words)
             .frame(height: 28)
             .frame(maxWidth: .infinity)
             .contentShape(.rect)
@@ -144,7 +145,7 @@ public struct VoiceNoteView: View {
                         .lineHeight(.multiple(factor: 1.35))
                         .padding(.leading, fade)
                         .background(LinearGradient(
-                            stops: [.init(color: Palette.accent.opacity(0), location: 0), .init(color: Palette.accent, location: 0.25)],
+                            stops: [.init(color: bubble.fill.opacity(0), location: 0), .init(color: bubble.fill, location: 0.25)],
                             startPoint: .leading, endPoint: .trailing))
                         .accessibilityHidden(true)
                 }

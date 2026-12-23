@@ -51,7 +51,9 @@ struct ChatView: View {
             .navigationSubtitle(subtitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { AvatarView(model.agent?.avatar) }.sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .topBarTrailing) {
+                    if model.isIncognito { IncognitoAvatar() } else { AvatarView(model.agent?.avatar) }
+                }.sharedBackgroundVisibility(.hidden)
             }
             .modifier(OwnMenu(model: model))
             .toolbarVisibility(.hidden, for: .tabBar)

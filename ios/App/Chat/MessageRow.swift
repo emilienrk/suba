@@ -200,6 +200,7 @@ struct MessageRowView: View {
         content
             .foregroundStyle(Palette.text)
             .environment(\.contentWidth, width - 2 * Self.margin)
+            .environment(\.isIncognito, model.isIncognito)
             .environment(\.openURL, OpenURLAction(handler: openLink))
             .environment(model.client)
             .padding(.horizontal, Self.margin)
