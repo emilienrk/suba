@@ -44,4 +44,11 @@ extension Store {
                 """, arguments: [message])
         }
     }
+
+    static func files(_ db: Database, ofDeleted kind: String, _ id: String) throws -> [String] {
+        guard let column = ["message": "id", "conversation": "conversation_id"][kind] else { return [] }
+        return try String.fetchAll(db, sql: """
+            SELECT value ->> '$.id' FROM messages, json_each(messages.json, '$.files') WHERE messages.\(column) = ?
+            """, arguments: [id])
+    }
 }

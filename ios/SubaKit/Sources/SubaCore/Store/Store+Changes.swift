@@ -21,6 +21,8 @@ extension Store {
         /// Answers that are not being written.
         var settled: Set<String> = []
         var hasDeleted = false
+        /// The files of the messages that were deleted: their copies go too.
+        var files: [String] = []
     }
 
     // MARK: From the stream
@@ -34,6 +36,7 @@ extension Store {
             // First what was deleted: something may have been made since with the same id.
             for deleted in change["deleted"] as? [JSONObject] ?? [] {
                 guard let kind = deleted["kind"] as? String, let id = deleted["id"] as? String else { continue }
+                applied.files += try Self.files(db, ofDeleted: kind, id)
                 try Self.delete(db, kind: kind, id: id)
                 applied.hasDeleted = true
             }

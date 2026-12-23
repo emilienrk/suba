@@ -72,7 +72,7 @@ public final class Client {
         Hideout.eraseAll()
         // The sync outlives nothing: `close` stops it.
         let (statuses, status) = AsyncStream.makeStream(of: Sync.Status.self)
-        sync = Sync(api: api, store: store, live: live, silence: silence) { status.yield($0) }
+        sync = Sync(api: api, store: store, live: live, silence: silence, onErase: { [files] in await files.forget($0) }) { status.yield($0) }
         courier.listen { [outbox] in await outbox.delivered($0, $1) }
         show(try store.catalog())
         followers = [

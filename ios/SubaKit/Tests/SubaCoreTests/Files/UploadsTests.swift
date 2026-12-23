@@ -119,6 +119,9 @@ typealias Attachment = SubaCore.Attachment
         let file = try #require(try client.store.messages(["m"]).first?.files.first)
         #expect(await client.files.local(file)?.lastPathComponent == "Vacances.mov")
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "app/Outgoing/Files").path()).isEmpty)
+        // Nor of what is deleted.
+        try await client.api.deleteConversations([conversation])
+        try await until("its copy is erased", seconds: 45) { await client.files.local(file) == nil }
         await client.close()
     }
 
