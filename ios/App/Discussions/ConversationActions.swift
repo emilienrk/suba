@@ -63,7 +63,7 @@ private struct Renaming: ViewModifier {
                 Button("Annuler", role: .cancel) {}
                 Button("Renommer") { client.change([conversation.id], ConversationChanges(title: title)) }.disabled(title.trimmed.isEmpty)
             }
-            .onChange(of: conversation?.id) { if let conversation { title = conversation.title } }
+            .onChange(of: conversation?.id) { if let conversation { title = conversation.name } }
     }
 }
 
@@ -93,7 +93,7 @@ private struct Deleting: ViewModifier {
     }
 
     private var question: LocalizedStringKey {
-        conversations.count == 1 ? "Supprimer « \(conversations[0].title) » ?" : "Supprimer ces \(conversations.count) discussions ?"
+        conversations.count == 1 ? "Supprimer « \(conversations[0].name) » ?" : "Supprimer ces \(conversations.count) discussions ?"
     }
 }
 
@@ -105,15 +105,15 @@ struct ConversationPeek: View {
     var body: some View {
         let messages = last
         VStack(alignment: .leading, spacing: 12) {
-            Text(row.conversation.title).font(.headline).lineLimit(2)
+            Text(row.conversation.name).font(.headline).lineLimit(2)
             ForEach(messages) { message in
                 if message.role == .user {
-                    BubbleView(message.text).lineLimit(4).environment(\.contentWidth, 304)
+                    BubbleView(message.words).lineLimit(4).environment(\.contentWidth, 304)
                 } else {
                     Text(verbatim: message.text.plain).lineLimit(12)
                 }
             }
-            if messages.isEmpty { Text(verbatim: row.conversation.preview.plain).foregroundStyle(Palette.muted) }
+            if messages.isEmpty { Text(verbatim: row.conversation.preview.inUserWords.plain).foregroundStyle(Palette.muted) }
         }
         .foregroundStyle(Palette.text)
         .padding(18)

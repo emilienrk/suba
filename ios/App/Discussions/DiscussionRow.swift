@@ -17,7 +17,7 @@ struct DiscussionRow: View {
             AvatarView(agent?.avatar, size: 54)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(conversation.title).font(.headline).lineLimit(1)
+                    Text(conversation.name).font(.headline).lineLimit(1)
                     Spacer(minLength: 0)
                     if conversation.locked || conversation.pinned {
                         Image(systemName: conversation.locked ? "lock" : "pin").font(.footnote)
@@ -55,7 +55,7 @@ struct DiscussionRow: View {
         if conversation.locked { return Text("Verrouillée").foregroundStyle(Palette.muted) }
         if row.isRefused { return Text("Un message n’est pas parti").foregroundStyle(Palette.danger) }
         if isAtWork { return Text("Répond en ce moment").foregroundStyle(Palette.live) }
-        return Text(verbatim: conversation.preview.plain).foregroundStyle(Palette.muted)
+        return Text(verbatim: conversation.preview.inUserWords.plain).foregroundStyle(Palette.muted)
     }
 }
 

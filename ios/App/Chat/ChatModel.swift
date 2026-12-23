@@ -479,7 +479,7 @@ final class ChatModel {
     private func play(_ id: String, speed: Double, _ work: @escaping (VoicePlayer, VoicePlayer.Item) async throws -> Void) {
         let player = Voice.shared.player, isLocked = isIncognito || conversation?.locked == true
         if player.item?.id != id { player.speed = speed }
-        let title = isLocked ? nil : conversation?.title
+        let title = isLocked ? nil : conversation?.name
         let item = VoicePlayer.Item(id: id, title: title ?? "Suba", subtitle: isLocked ? nil : agent?.name)
         Task {
             do {

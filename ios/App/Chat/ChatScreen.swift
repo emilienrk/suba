@@ -47,7 +47,7 @@ struct ChatView: View {
             .ignoresSafeArea()
             .overlay { if model.isIncognito, model.isEmpty { IncognitoWelcome().allowsHitTesting(false) } }
             .offlineBanner(model.client)
-            .navigationTitle(model.isIncognito ? String(localized: "Incognito") : model.conversation?.title ?? String(localized: "Nouvelle discussion"))
+            .navigationTitle(model.isIncognito ? String(localized: "Incognito") : model.conversation?.name ?? String(localized: "Nouvelle discussion"))
             .navigationSubtitle(subtitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
