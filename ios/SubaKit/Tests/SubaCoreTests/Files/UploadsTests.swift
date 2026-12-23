@@ -369,6 +369,18 @@ typealias Attachment = SubaCore.Attachment
         await client.close()
     }
 
+    /// The extension was closed while it was preparing a file: nothing but its files says so.
+    @Test func aShareThatWasGivenUp() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let shared = SharedFolder(folder.appending(path: "group")), waiting = try file("photo.jpg", size: 100)
+        for message in ["given up", "waiting"] { try waiting.copy(to: FilePlace(waiting.id, in: shared.files(of: message))) }
+        try shared.add(.init(conversation: "c", message: OutgoingMessage(id: "waiting", text: "", files: [waiting.file])))
+        shared.sweep()
+        #expect(shared.files(of: "given up").exists)  // it may be open
+        shared.sweep(before: .now + 1)
+        #expect(!shared.files(of: "given up").exists && shared.files(of: "waiting").exists)
+    }
+
     /// The server says no: the user is told at once, and nothing comes back later.
     @Test func aShareThatIsRefused() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }

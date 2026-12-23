@@ -21,11 +21,14 @@ public struct ShareSender: Sendable {
     /// Null: this iPhone is not paired.
     public init?(shared: SharedFolder) {
         guard let credentials = Credentials.load() else { return nil }
-        self.init(api: API(credentials), shared: shared) { name in
-            let configuration = PartSender.background(name)
-            configuration.sharedContainerIdentifier = Bundle.main.object(forInfoDictionaryKey: "SubaAppGroup") as? String
-            return configuration
-        }
+        self.init(api: API(credentials), shared: shared, configuration: Self.background)
+    }
+
+    /// The same in the app and in the extension: one finds what the other left there.
+    static func background(_ name: String) -> URLSessionConfiguration {
+        let configuration = PartSender.background(name)
+        configuration.sharedContainerIdentifier = SharedFolder.groupName
+        return configuration
     }
 
     init(api: API, shared: SharedFolder, configuration: @escaping @Sendable (_ name: String) -> URLSessionConfiguration) {
@@ -72,7 +75,6 @@ public struct ShareSender: Sendable {
         }
         for upload in uploads {
             guard let id = upload.id, let key = upload.key, let attachment = attachments.first(where: { $0.id == id }) else { continue }
-            if let preview = attachment.preview.flatMap({ try? Data(contentsOf: $0) }) { try? await api.setPreview(id, preview) }
             let place = FilePlace(id, in: shared.files(of: message.id))
             for part in upload.missing {
                 let start = part * upload.partSize, url = upload.parts > 1 ? place.part(part) : attachment.url
@@ -80,8 +82,15 @@ public struct ShareSender: Sendable {
                     // Without the room for a part, the app sends the rest.
                     guard (try? await Uploads.cut(attachment.url, from: start, size: min(upload.partSize, attachment.file.size - start), into: url)) != nil else { break }
                 }
+                // The app opened, and took everything over: iOS stops a process that sends a file that is not there.
+                guard url.exists else { return .sent }
                 sender.send(.init(id, part), api.uploadRequest(file: id, part: part, key: key), from: url)
             }
+        }
+        // Once iOS has everything: this may take long, and the app gives those that are missing.
+        for attachment in attachments {
+            guard let preview = attachment.preview.flatMap({ try? Data(contentsOf: $0) }) else { continue }
+            guard (try? await api.setPreview(attachment.id, preview)) != nil else { break }
         }
         return .sent
     }
@@ -96,6 +105,16 @@ extension SharedFolder {
     func forget(_ message: String) {
         try? FileManager.default.removeItem(at: url.appending(path: "inbox/\(message).json"))
         try? FileManager.default.removeItem(at: files(of: message))
+    }
+
+    /// Erases the files of what was never sent: the extension ended while the user was choosing. One that is open keeps its own.
+    func sweep(before date: Date = .now - 86_400) {
+        let folder = url.appending(path: "inbox/Files", directoryHint: .isDirectory)
+        for files in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        where !url.appending(path: "inbox/\(files.lastPathComponent).json").exists {
+            let changedAt = try? files.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            if let changedAt, changedAt < date { try? FileManager.default.removeItem(at: files) }
+        }
     }
 }
 
@@ -114,18 +133,19 @@ extension Client {
             // From here, the rest leaves with the app: the extension stops.
             Task {
                 if uploads.isBackground {
-                    let sender = PartSender(configuration: PartSender.background(ShareSender.session + item.message.id))
+                    let sender = PartSender(configuration: ShareSender.background(ShareSender.session + item.message.id))
                     await sender.cancel(nil)
                     sender.close()
                 }
                 try? FileManager.default.removeItem(at: folder)
             }
         }
+        shared.sweep()
     }
 
     /// iOS started the app because what the extension sent has left, or failed.
     func endShare(_ session: String) async {
-        let sender = PartSender(configuration: PartSender.background(session))
+        let sender = PartSender(configuration: ShareSender.background(session))
         await withCheckedContinuation { continuation in sender.whenDone { continuation.resume() } }
         sender.close()
         adoptShares()

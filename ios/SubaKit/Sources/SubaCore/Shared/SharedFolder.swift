@@ -5,6 +5,7 @@ import Foundation
 ///
 /// - `snapshot.json`: written by the app, read by the extensions.
 /// - `inbox/`: written by the share extension, emptied by the app.
+/// - `choices`: what the user chose in the settings, when an extension needs it too.
 public struct SharedFolder: Sendable {
     public let url: URL
 
@@ -12,11 +13,21 @@ public struct SharedFolder: Sendable {
         self.url = url
     }
 
+    static let groupName = Bundle.main.object(forInfoDictionaryKey: "SubaAppGroup") as? String
+
     /// The group is in the Info.plist of each target. Null without the right to it.
     public static let group: SharedFolder? = {
-        guard let group = Bundle.main.object(forInfoDictionaryKey: "SubaAppGroup") as? String else { return nil }
+        guard let group = groupName else { return nil }
         return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group).map(SharedFolder.init)
     }()
+
+    // MARK: Choices
+
+    public static var choices: UserDefaults { groupName.flatMap { UserDefaults(suiteName: $0) } ?? .standard }
+
+    /// Photos and videos leave as they are, instead of lighter.
+    public static let originalPhotos = "originalPhotos"
+    public static var sendsOriginals: Bool { choices.bool(forKey: originalPhotos) }
 
     // MARK: Snapshot
 
