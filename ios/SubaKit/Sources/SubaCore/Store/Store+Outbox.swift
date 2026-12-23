@@ -30,6 +30,7 @@ extension Store {
                                                     arguments: [conversation])
             }
             try Self.enqueue(db, .message, id: message.id, conversation, message, at: date)
+            try Self.keepUploads(db, message.files ?? [])
             try Self.adoptOrphans(db)
             try Self.edit(db, conversation)
             try db.execute(sql: "DELETE FROM drafts WHERE conversation_id = ?", arguments: [conversation])
