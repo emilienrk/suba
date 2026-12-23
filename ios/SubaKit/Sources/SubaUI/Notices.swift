@@ -15,14 +15,16 @@ extension UNNotificationAction {
         return switch button {
         case .reply:
             UNTextInputNotificationAction(
-                identifier: button.id, title: String(localized: "Répondre"), options: [], icon: .init(systemImageName: "arrowshape.turn.up.left"),
-                textInputButtonTitle: String(localized: "Envoyer"), textInputPlaceholder: String(localized: "Message"))
-        case .read: action(String(localized: "Marquer comme lu"), "checkmark")
-        case .retry: action(String(localized: "Relancer"), "arrow.clockwise")
+                identifier: button.id, title: String(localized: "Répondre", bundle: .module), options: [],
+                icon: .init(systemImageName: "arrowshape.turn.up.left"),
+                textInputButtonTitle: String(localized: "Envoyer", bundle: .module),
+                textInputPlaceholder: String(localized: "Message", bundle: .module))
+        case .read: action(String(localized: "Marquer comme lu", bundle: .module), "checkmark")
+        case .retry: action(String(localized: "Relancer", bundle: .module), "arrow.clockwise")
         // It writes on the iPhone: not for whoever holds it while it is locked.
-        case .accept: action(String(localized: "Ajouter"), "plus", .authenticationRequired)
-        case .refuse: action(String(localized: "Non"), "xmark")
-        case .open: action(String(localized: "Ouvrir"), "arrow.up.forward.app", .foreground)
+        case .accept: action(String(localized: "Ajouter", bundle: .module), "plus", .authenticationRequired)
+        case .refuse: action(String(localized: "Non", bundle: .module), "xmark")
+        case .open: action(String(localized: "Ouvrir", bundle: .module), "arrow.up.forward.app", .foreground)
         case .option: UNNotificationAction(identifier: button.id, title: words)
         }
     }
