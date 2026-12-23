@@ -63,7 +63,11 @@ async def test_a_stopped_turn_keeps_the_limit(suba: Harness) -> None:
     await suba.exchange("hello")
     suba.app.say("HOLD it")
     await suba.works(2)
-    await suba.until(lambda: suba.app.live.get(suba.app.answers()[-1]["id"]))
+
+    def acts() -> bool:  # its usage comes with its first action, after its first words
+        steps = suba.app.live.get(suba.app.answers()[-1]["id"], {})
+        return len(suba.app.answers()) == 2 and any(isinstance(step, dict) for step in steps.values())
+    await suba.until(acts)
     await suba.service.stop("main")
     await suba.ends("stopped")
     assert context(suba) == {"tokens": 1000, "limit": 8000, "estimated": True}

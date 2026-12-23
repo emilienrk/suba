@@ -138,6 +138,8 @@ async def test_folders(suba: Harness) -> None:
     for number in range(3):
         upload = (await client.say("", f"c{number}", files=[{"id": f"f{number}", "name": f"{number}.pdf", "size": 1}]))["uploads"][0]
         assert upload["id"] == f"f{number}" and await put(client, upload, b"x") == 200
+    for number in range(3):
+        await suba.ends(conversation=f"c{number}")  # a turn at work writes too, and the revisions are counted below
 
     async def folders() -> dict[str, int]:
         return {one["name"]: one["files"] for one in (await client.call("GET", "/files"))["folders"]}
