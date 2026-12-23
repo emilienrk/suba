@@ -95,6 +95,7 @@ struct ChatView: View {
             .onChange(of: model.next) {
                 guard let next = model.next else { return }
                 model.next = nil
+                if next.id == model.id { router.coming = model.attachments.kept() }
                 router.discussions = [next]
             }
             .onChange(of: model.isOver) { if model.isOver, router.discussions.last?.id == model.id { router.discussions = [] } }

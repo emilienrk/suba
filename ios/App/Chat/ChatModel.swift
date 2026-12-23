@@ -380,7 +380,7 @@ final class ChatModel {
     }
 
     /// The server refuses while an agent works.
-    var canKeep: Bool { !isEmpty && !errand.isRunning && working == nil }
+    var canKeep: Bool { !isEmpty && !errand.isRunning && working == nil && !attachments.isPreparing }
 
     func keep() {
         errand.run([.conflict: String(localized: "L’agent travaille encore. Garde la discussion quand il a fini.")]) { [self] in
