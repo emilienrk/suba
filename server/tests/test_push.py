@@ -198,6 +198,17 @@ async def test_an_activity_is_not_sent_too_often(suba: Harness, apple: FakeApple
     assert len(apple.activities()) == 2
 
 
+async def test_a_stopped_turn_stays_on_the_lock_screen(suba: Harness, apple: FakeApple) -> None:
+    await suba.start()
+    client = await paired(suba)
+    message = await client.say("HOLD it", "main")
+    await client.call("PUT", f"/messages/{message['id']}/activity", {"token": "live"})
+    await suba.works()
+    await suba.service.stop("main")
+    end = await suba.until(lambda: next((aps for aps in apple.activities() if aps["event"] == "end"), None))
+    assert end["content-state"]["status"] == "stopped" and end["dismissal-date"] - end["timestamp"] == 900
+
+
 def test_the_configuration_needs_every_key(suba: Harness) -> None:
     suba.configure(push={"key": "x"})
     with pytest.raises(Exception, match="push"):

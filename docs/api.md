@@ -173,4 +173,5 @@ Apple refuses more than 4096 bytes, so every text may be cut, and then ends with
 read it whole with its message.
 
 A Live Activity gets `content-state`: `status`, `actions`, `started_at`, `message`, `hidden`, and `question: {block, text,
-options}` while one is open. It ends with the turn.
+options}` while one is open. It ends with the turn and leaves the lock screen at once, or after 15 minutes when the turn
+was `stopped`.

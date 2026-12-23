@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 HOSTS = {"production": "https://api.push.apple.com", "development": "https://api.sandbox.push.apple.com"}
 ACTIVITY_S = 15.0
+_RESUME_S = 900  # a stopped turn stays on the lock screen, with its button to resume
 _JWT_S = 3000  # Apple wants a new one between 20 and 60 minutes
 _MAX_BYTES = 4096  # Apple refuses more, and the notification is lost
 _BODY_CHARS = 180
@@ -246,7 +247,7 @@ class Notifier:
                 "options": [_cut(option, 60) for option in question.data["options"][:3]]}
         now = int(time.time())
         aps = {"timestamp": now, "event": "end" if over else "update", "content-state": state,
-               **({"dismissal-date": now} if over else {})}
+               **({"dismissal-date": now + (_RESUME_S if answer.status == "stopped" else 0)} if over else {})}
         known = await self._apple.send(token, device.push.get("environment", ""), {"aps": aps}, activity=True,
                                        urgent=over or question is not None)
         if over or not known:
