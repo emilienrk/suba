@@ -1,0 +1,105 @@
+import Foundation
+import GRDB
+
+/// The work under way in a conversation, for its Live Activity.
+public struct Turn: Equatable, Sendable {
+    /// Null when it was deleted.
+    public var conversation: Conversation?
+    /// The last one, over or not.
+    public var answer: Message?
+    /// The last message of the user, when no answer has taken it yet.
+    public var waiting: String?
+    /// The server has that message.
+    public var hasLeft: Bool
+
+    public var isAtWork: Bool { waiting != nil || answer?.isUnderWay == true }
+    /// A message of the turn that the server knows.
+    public var known: String? { answer?.isUnderWay == true ? answer?.id : hasLeft ? waiting : nil }
+}
+
+extension Store {
+    public func turn(_ conversation: String) throws -> Turn {
+        try database.read { try Self.turn($0, conversation) }
+    }
+
+    /// The same, at each change.
+    public func turns(_ conversation: String) -> some AsyncSequence<Turn, any Error> & Sendable {
+        ValueObservation.tracking { try Self.turn($0, conversation) }.removeDuplicates().values(in: database)
+    }
+
+    private static func turn(_ db: Database, _ id: String) throws -> Turn {
+        // What is not over is at the end: no need to read a conversation of two thousand messages.
+        let last = try Row.fetchAll(db, sql: "SELECT id, json FROM messages WHERE conversation_id = ? ORDER BY position DESC LIMIT 30",
+                                    arguments: [id]).map { try Wire.decode(Message.self, from: Data(($0["json"] as String).utf8)) }
+        let leaving = try String.fetchOne(db, sql: """
+            SELECT id FROM outbox WHERE conversation_id = ? AND kind = 'message' AND error IS NULL AND id NOT IN (SELECT id FROM messages)
+            ORDER BY n DESC LIMIT 1
+            """, arguments: [id])
+        let queued = last.first { $0.role == .user && [.waiting, .queued].contains($0.status) }?.id
+        return Turn(conversation: try conversation(db, id), answer: last.first { $0.role == .agent }, waiting: queued ?? leaving,
+                    hasLeft: queued != nil)
+    }
+
+    /// For the badge of the app: the conversations with something new, counted like the server does.
+    public func unread() throws -> Int {
+        try database.read { db in
+            try Int.fetchOne(db, sql: "SELECT count(*) FROM conversations WHERE NOT archived AND coalesce(edited, json) ->> '$.unread' > 0") ?? 0
+        }
+    }
+
+    /// Among these, the notifications that have nothing left to say: what they announce was read, or answered, here or on another
+    /// device. One whose message is not here yet still has.
+    public func settled(among notices: [Notice]) throws -> [Notice] {
+        try database.read { db in
+            try notices.filter { notice in
+                guard let row = try Row.fetchOne(db, sql: """
+                    SELECT m.json, m.position, coalesce(c.edited, c.json) ->> '$.read_through' AS read
+                    FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.id = ?
+                    """, arguments: [notice.message]) else { return false }
+                let message = try Wire.decode(Message.self, from: Data((row["json"] as String).utf8))
+                if let block = notice.block { return message.blocks.first { $0.id == block }?.open != true }
+                let position: Int = row["position"], read: Int = row["read"]
+                return !message.isUnderWay && position <= read
+            }
+        }
+    }
+
+    /// Null while it is not here.
+    public func position(of message: String) throws -> Int? {
+        try database.read { try Int.fetchOne($0, sql: "SELECT position FROM messages WHERE id = ?", arguments: [message]) }
+    }
+
+    /// What the outbox says of something that was put in it.
+    public func fate(of item: String) -> Replies.Fate {
+        guard let errors = try? database.read({ db in
+            try Row.fetchAll(db, sql: "SELECT error FROM outbox WHERE id = ?", arguments: [item]).map { $0["error"] as String? }
+        }) else { return .waiting(item) }
+        return errors.first.map { $0 == nil ? .waiting(item) : .refused(item) } ?? .sent
+    }
+
+    /// Once at first, then after each change, whatever it is.
+    public func changes() -> AsyncStream<Void> {
+        let (changes, change) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let observation = DatabaseRegionObservation(tracking: .fullDatabase).start(
+            in: database, onError: { _ in change.finish() }, onChange: { _ in change.yield() })
+        change.onTermination = { _ in observation.cancel() }
+        change.yield()
+        return changes
+    }
+
+    /// True as soon as `condition` is, false when it takes too long.
+    public func reaches(_ limit: Duration, _ condition: @escaping @Sendable (Store) -> Bool) async -> Bool {
+        await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                for await _ in self.changes() where condition(self) { return true }
+                return false
+            }
+            group.addTask {
+                try? await Task.sleep(for: limit)
+                return condition(self)
+            }
+            defer { group.cancelAll() }
+            return await group.next() ?? false
+        }
+    }
+}
