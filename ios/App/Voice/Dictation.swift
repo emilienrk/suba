@@ -38,11 +38,11 @@ final class Dictation {
         self.desk = desk
     }
 
-    /// True when `start` has nothing to ask, and nothing to download.
+    /// True when `start` has nothing to ask, and nothing to download. Even when it can only say `Unavailable`.
     static func isReady(_ language: Locale) async -> Bool {
         if TrialVoice.words != nil { return true }
         guard AVAudioApplication.shared.recordPermission == .granted else { return false }
-        return await Transcriber.readiness(language) == .ready
+        return await Transcriber.readiness(language) != .needsModel
     }
 
     /// Throws a `VoiceError`, a `CancellationError` after `cancel`, or `Transcriber.Unavailable`: record a voice note instead.
