@@ -13,13 +13,13 @@ struct LoginSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var attempt: LoginAttempt?
     @State private var choices: [String]?
-    @State private var asked: Ask?
+    /// The one that was chosen, to try again with it.
+    @State private var account: String?
+    /// Not a `.task`: the page of the provider covers this view, which would end it.
+    @State private var work: Task<Void, Never>?
     @State private var code = ""
-    @State private var page: Page?
+    @State private var page: SFSafariViewController?
     @State private var errand = Errand()
-
-    private struct Ask: Equatable { var account: String?; var id = UUID() }
-    private struct Page: Identifiable { let url: URL; var id: URL { url } }
 
     private var name: String { Backend.name(backend) }
 
@@ -32,21 +32,22 @@ struct LoginSheet: View {
                 case .done: done
                 case .failed(let words): failed(words)
                 case .starting: wait("\(name) prépare sa page de connexion…")
-                case nil: if let choices, asked == nil { choose(choices) } else { wait("Un instant…") }
+                case nil: if let choices { choose(choices) } else { wait("Un instant…") }
                 }
             }
             .navigationTitle("Connecter \(name)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Fermer", systemImage: "xmark") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Fermer", systemImage: "xmark", action: close) }
             }
         }
         .interactiveDismissDisabled(isUnderWay)
-        .task { await begin() }
-        .task(id: asked) { if let asked { await attempt?.start(account: asked.account) } }
-        .onChange(of: attempt?.stage == .done) { if attempt?.stage == .done { page = nil; onDone() } }
-        .onDisappear { if isUnderWay, let attempt { Task { await attempt.giveUp() } } }
-        .fullScreenCover(item: $page) { SafariView(url: $0.url).ignoresSafeArea() }
+        .onAppear { if attempt == nil { begin() } }
+        .onChange(of: attempt?.stage == .done) {
+            guard attempt?.stage == .done else { return }
+            page?.dismiss(animated: true)
+            onDone()
+        }
         .alert(errand)
     }
 
@@ -57,15 +58,41 @@ struct LoginSheet: View {
         }
     }
 
-    private func begin() async {
-        guard attempt == nil else { return }
+    private func begin() {
         let attempt = LoginAttempt(backend, api: client.api)
         self.attempt = attempt
-        if await attempt.resume() { return }
-        let found: [String]? = if let accounts { accounts } else {
-            try? await client.api.backends().first { $0.name == backend }?.accounts
+        work = Task {
+            if await attempt.resume() { return }
+            let found: [String]? = if let accounts { accounts } else {
+                try? await client.api.backends().first { $0.name == backend }?.accounts
+            }
+            guard !Task.isCancelled else { return }
+            if let found, found.count > 1 { choices = found } else { await attempt.start() }
         }
-        if let found, found.count > 1 { choices = found } else { asked = Ask() }
+    }
+
+    private func start(_ account: String?) {
+        (self.account, code) = (account, "")
+        work?.cancel()
+        work = Task { await attempt?.start(account: account) }
+    }
+
+    /// While it is under way, this is the only way out: the server must not wait for nobody.
+    private func close() {
+        work?.cancel()
+        if isUnderWay, let attempt { Task { await attempt.giveUp() } }
+        dismiss()
+    }
+
+    /// In the app: iOS could give the link to the app of the provider, which would not know what to do with it.
+    private func open(_ link: String) {
+        guard let url = URL(string: link), url.scheme == "https" else { return }
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        var top = window?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        let page = SFSafariViewController(url: url)
+        self.page = page
+        top?.present(page, animated: true)
     }
 
     // MARK: Its stages
@@ -81,7 +108,7 @@ struct LoginSheet: View {
     private func choose(_ accounts: [String]) -> some View {
         Section("Avec quel compte ?") {
             ForEach(accounts, id: \.self) { account in
-                Button { asked = Ask(account: account) } label: { Text(account).frame(maxWidth: .infinity, alignment: .leading) }
+                Button { start(account) } label: { Text(account).frame(maxWidth: .infinity, alignment: .leading) }
             }
         }
     }
@@ -103,7 +130,7 @@ struct LoginSheet: View {
         Section {
             Button("Ouvrir la page", systemImage: "safari") {
                 if !login.code.isEmpty { UIPasteboard.general.string = login.code }
-                page = URL(string: login.link).map(Page.init)
+                open(login.link)
             }
             .accessibilityIdentifier("open")
             HStack {
@@ -137,9 +164,7 @@ struct LoginSheet: View {
     private func failed(_ words: String?) -> some View {
         Section {
             Label(words == nil ? "Le serveur ne répond pas" : "\(name) n’est pas connecté", systemImage: "exclamationmark.triangle").foregroundStyle(Palette.danger)
-            Button("Recommencer") {
-                (code, asked) = ("", Ask(account: asked?.account))
-            }
+            Button("Recommencer") { start(account) }
         } footer: {
             if let words, !words.isEmpty { Text("Ce que dit \(name) : \(words)") }
         }
@@ -167,12 +192,4 @@ private struct CopyButton: View {
             isCopied = false
         }
     }
-}
-
-/// In the app: a link opened by iOS could go to the app of the provider, which would not know what to do with it.
-private struct SafariView: UIViewControllerRepresentable {
-    let url: URL
-
-    func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
-    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }

@@ -118,23 +118,23 @@ private struct TaskCard: View {
     @ViewBuilder private var menu: some View {
         Button("Lancer maintenant", systemImage: "play", action: run).disabled(isRunning || client.isOffline)
         if !task.builtin {
-            Group {
-                Button("Changer l’horaire", systemImage: "clock") { isScheduling = true }
-                Button(task.rings ? "Ne plus sonner" : "Sonner", systemImage: task.rings ? "bell.slash" : "bell") { change { $0.ring = !task.rings } }
-                // Not a `Picker`: iOS shows its choices as disabled in this menu.
-                Menu("Changer d’agent", systemImage: "person.crop.circle") {
-                    choice(nil, String(localized: "Par défaut"))
-                    ForEach(client.agents) { choice($0.id, $0.name) }
-                }
-                Divider()
-                Button("Supprimer", systemImage: "trash", role: .destructive) { isDeleting = true }
+            Button("Changer l’horaire", systemImage: "clock") { isScheduling = true }.disabled(client.isOffline)
+            Button(task.rings ? "Ne plus sonner" : "Sonner", systemImage: task.rings ? "bell.slash" : "bell") { change { $0.ring = !task.rings } }
+                .disabled(client.isOffline)
+            Menu("Changer d’agent", systemImage: "person.crop.circle") {
+                choice(nil, String(localized: "Par défaut"))
+                ForEach(client.agents) { choice($0.id, $0.name) }
             }
-            .disabled(client.isOffline)
+            Divider()
+            Button("Supprimer", systemImage: "trash", role: .destructive) { isDeleting = true }.disabled(client.isOffline)
         }
     }
 
     private func choice(_ agent: String?, _ name: String) -> some View {
-        Toggle(name, isOn: Binding { task.agent == agent } set: { _ in change { $0.agent = .some(agent) } })
+        // Not a `Picker` nor a `Toggle`: iOS 27.3 disables them in the submenu of a long press.
+        Button { change { $0.agent = .some(agent) } } label: {
+            if task.agent == agent { Label(name, systemImage: "checkmark") } else { Text(name) }
+        }
     }
 
     private func open() {
