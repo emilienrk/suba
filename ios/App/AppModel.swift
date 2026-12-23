@@ -81,7 +81,8 @@ final class AppModel {
             // Long enough to hand the outbox over to iOS.
             background = UIApplication.shared.beginBackgroundTask { self.endBackground() }
             Task {
-                await client.pause()
+                // Again: the button of a notification opens the app behind, and may come between the two.
+                if awake == 0 { await client.pause() }
                 endBackground()
             }
         default: break
