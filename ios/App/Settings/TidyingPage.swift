@@ -30,7 +30,7 @@ struct TidyingPage: View {
                 .disabled(client.settings == nil || client.isOffline || errand.isRunning)
                 Toggle("Ranger les résumés automatiques à part", isOn: $automaticApart)
             } footer: {
-                Text("Une discussion sans message depuis ce délai quitte la liste, sauf si elle est épinglée. La recherche la trouve toujours, et elle revient dès que tu y écris.\n\nLes résumés automatiques sont les discussions nées d’une tâche ou d’un webhook.")
+                Text("Une discussion sans message depuis ce délai quitte la liste, sauf si elle est épinglée. La recherche la trouve toujours, et elle revient dès que tu y écris.\n\nLes résumés automatiques sont les discussions nées d’une tâche ou d’un webhook.").foregroundStyle(Palette.muted)
             }
             Section("Place prise sur le serveur") {
                 RemoteRow(remote: status, retry: load)
@@ -50,7 +50,7 @@ struct TidyingPage: View {
                 }
                 .disabled(export.isRunning || client.isOffline)
             } footer: {
-                Text(export.isRunning ? "Le serveur prépare l’archive. Garde l’app ouverte." : "Discussions, fichiers, mémoire et consignes, dans une archive. Les secrets n’y sont pas.")
+                Text(export.isRunning ? "Le serveur prépare l’archive. Garde l’app ouverte." : "Discussions, fichiers, mémoire et consignes, dans une archive. Les secrets n’y sont pas.").foregroundStyle(Palette.muted)
             }
         }
         .navigationTitle("Rangement")

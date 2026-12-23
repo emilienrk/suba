@@ -24,7 +24,7 @@ struct PermissionsPage: View {
                     .accessibilityIdentifier("permission")
                 }
             } footer: {
-                Text("Suba demande chaque autorisation la première fois qu’elle sert, jamais avant.")
+                Text("Suba demande chaque autorisation la première fois qu’elle sert, jamais avant.").foregroundStyle(Palette.muted)
             }
             Section {
                 if let settings = URL(string: UIApplication.openSettingsURLString) { Link("Ouvrir les réglages d’iOS", destination: settings) }

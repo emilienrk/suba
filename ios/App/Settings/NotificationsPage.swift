@@ -27,13 +27,13 @@ struct NotificationsPage: View {
                 choice("Un agent a échoué", \.failures)
                 choice("Tâches réussies", \.tasks)
             } footer: {
-                Text("Tu peux répondre directement depuis la notification.")
+                Text("Tu peux répondre directement depuis la notification.").foregroundStyle(Palette.muted)
             }
             Section {
                 Toggle("Suivi sur l’écran verrouillé", isOn: $hasActivity)
                 choice("Masquer le contenu", \.hide)
             } footer: {
-                Text("Masqué, le contenu ne quitte pas ton serveur : la notification dit seulement qu’il y a du nouveau. C’est toujours le cas d’une discussion verrouillée.")
+                Text("Masqué, le contenu ne quitte pas ton serveur : la notification dit seulement qu’il y a du nouveau. C’est toujours le cas d’une discussion verrouillée.").foregroundStyle(Palette.muted)
             }
         }
         .navigationTitle("Notifications")

@@ -36,7 +36,7 @@ struct ServerPage: View {
                         Text("Ce qui n’est pas encore parti sera perdu.")
                     }
             } footer: {
-                Text("Tes discussions restent sur le serveur. Elles sont effacées de cet iPhone.")
+                Text("Tes discussions restent sur le serveur. Elles sont effacées de cet iPhone.").foregroundStyle(Palette.muted)
             }
             Section {
                 NavigationLink("Micro depuis le bouton Action", value: SettingsPage.microphoneProbe)
@@ -45,7 +45,7 @@ struct ServerPage: View {
             } header: {
                 Text("Sondes")
             } footer: {
-                Text("Suba \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                Text("Suba \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")").foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 20)
             }
@@ -101,7 +101,7 @@ struct ServerPage: View {
                 }
             }
         } footer: {
-            Text(isUpdating ? "Quelques minutes. Tu peux quitter cette page." : "Tes moteurs et Suba. Chaque nouvelle version est essayée avec un vrai message.")
+            Text(isUpdating ? "Quelques minutes. Tu peux quitter cette page." : "Tes moteurs et Suba. Chaque nouvelle version est essayée avec un vrai message.").foregroundStyle(Palette.muted)
         }
     }
 
@@ -141,7 +141,7 @@ struct ServerPage: View {
                     .accessibilityIdentifier("check")
             }
         } footer: {
-            Text("Le même que `suba doctor`, dans ses mots.")
+            Text("Le même que `suba doctor`, dans ses mots.").foregroundStyle(Palette.muted)
         }
     }
 

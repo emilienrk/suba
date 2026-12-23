@@ -6,6 +6,7 @@ import SwiftUI
 struct PairScreen: View {
     let app: AppModel
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.openURL) private var openURL
     @State private var isScanning = false
     @State private var isPairing = false
@@ -47,7 +48,7 @@ struct PairScreen: View {
         }
         .foregroundStyle(Palette.text)
         .background(Palette.background)
-        .safeAreaInset(edge: .bottom) {
+        .safeAreaBar(edge: .bottom) {
             VStack(spacing: 10) {
                 Button { isScanning = true } label: {
                     Group { if isPairing { ProgressView().accessibilityLabel("Connexion au serveur") } else { Text("Scanner le QR code") } }
@@ -57,7 +58,9 @@ struct PairScreen: View {
                 .buttonStyle(.glassProminent)
                 .tint(Palette.accent)
                 .disabled(isPairing)
-                Text(isPairing ? "Connexion à \(address)…" : "Pas de mot de passe à retenir").font(.footnote).foregroundStyle(Palette.muted)
+                if isPairing || !typeSize.isAccessibilitySize {
+                    Text(isPairing ? "Connexion à \(address)…" : "Pas de mot de passe à retenir").font(.footnote).foregroundStyle(Palette.muted)
+                }
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 8)

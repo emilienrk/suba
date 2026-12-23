@@ -24,7 +24,7 @@ struct SecretsPage: View {
                     }
                     if names.isEmpty { Text("Aucun secret pour l’instant").foregroundStyle(Palette.muted) }
                 } footer: {
-                    Text("Rangés dans le `.env` du serveur. Les agents voient le nom, jamais la valeur, et chacun n’a que les siens.")
+                    Text("Rangés dans le `.env` du serveur. Les agents voient le nom, jamais la valeur, et chacun n’a que les siens.").foregroundStyle(Palette.muted)
                 }
                 Section { Button("Ajouter un secret", systemImage: "plus") { isAdding = true } }
             }
@@ -68,7 +68,7 @@ struct SecretPage: View {
                 Button("Remplacer la valeur", action: replace).disabled(value.isEmpty || errand.isRunning || client.isOffline)
             } footer: {
                 if isReplaced { Label("Remplacée", systemImage: "checkmark").foregroundStyle(Palette.live) } else {
-                    Text("L’ancienne valeur ne peut pas être relue, ni ici ni ailleurs dans l’app.")
+                    Text("L’ancienne valeur ne peut pas être relue, ni ici ni ailleurs dans l’app.").foregroundStyle(Palette.muted)
                 }
             }
             Section {
@@ -137,7 +137,7 @@ private struct NewSecretSheet: View {
                     } else if known.contains(name) {
                         Text("Ce secret existe déjà : sa valeur sera remplacée.").foregroundStyle(Palette.danger)
                     } else {
-                        Text("La valeur va droit sur le serveur. Elle n’est ni gardée sur cet iPhone, ni affichée ensuite.")
+                        Text("La valeur va droit sur le serveur. Elle n’est ni gardée sur cet iPhone, ni affichée ensuite.").foregroundStyle(Palette.muted)
                     }
                 }
                 Section("Agents qui le reçoivent") {

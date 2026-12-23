@@ -60,7 +60,7 @@ struct SettingsScreen: View {
                 } header: {
                     Text("Agents")
                 } footer: {
-                    if agents.count > 1 { Text("Le premier répond quand tu n’en choisis pas.") }
+                    if agents.count > 1 { Text("Le premier répond quand tu n’en choisis pas.").foregroundStyle(Palette.muted) }
                 }
                 Section("Cet iPhone") {
                     line("Application", "iphone", .application)
@@ -131,6 +131,7 @@ struct SettingsForm<Content: View>: View {
 
     var body: some View {
         Form { Group { content }.listRowBackground(Palette.card) }
+            .foregroundStyle(Palette.text, Palette.muted)  // the grey of iOS is too light on white: 3.4 to 1
             .scrollContentBackground(.hidden)
             .background { Palette.background.ignoresSafeArea() }  // behind the keyboard too
             .switches()

@@ -124,7 +124,7 @@ struct LoginSheet: View {
             } header: {
                 Text("1. Le code à saisir")
             } footer: {
-                Text("Il est copié quand tu ouvres la page.")
+                Text("Il est copié quand tu ouvres la page.").foregroundStyle(Palette.muted)
             }
         }
         Section {
@@ -141,7 +141,7 @@ struct LoginSheet: View {
         } header: {
             Text(login.code.isEmpty ? "1. Connecte-toi" : "2. Connecte-toi")
         } footer: {
-            Text("Tu peux aussi ouvrir le lien sur un autre appareil. Ton mot de passe ne passe pas par Suba.")
+            Text("Tu peux aussi ouvrir le lien sur un autre appareil. Ton mot de passe ne passe pas par Suba.").foregroundStyle(Palette.muted)
         }
         if login.takesCode {
             Section("2. Le code que la page te donne") {
@@ -166,7 +166,7 @@ struct LoginSheet: View {
             Label("\(name) n’est pas connecté", systemImage: "exclamationmark.triangle").foregroundStyle(Palette.danger)
             Button("Recommencer") { start(account) }
         } footer: {
-            if let words { Text("Ce que dit \(name) : \(words)") } else { Text("Le serveur n’a pas répondu, ou il a abandonné cette demande.") }
+            if let words { Text("Ce que dit \(name) : \(words)").foregroundStyle(Palette.muted) } else { Text("Le serveur n’a pas répondu, ou il a abandonné cette demande.").foregroundStyle(Palette.muted) }
         }
     }
 
