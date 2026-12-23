@@ -66,10 +66,6 @@ final class Dictation {
             try Task.checkCancellation()
             let microphone = Microphone()
             try await microphone.open()
-            if Task.isCancelled {
-                microphone.close()
-                throw CancellationError()
-            }
             self.microphone = microphone
             listen(to: transcriber.text(of: microphone.sound))
             following = Task { for await moment in microphone.moments { height = moment.height } }

@@ -124,14 +124,7 @@ private struct FactSheet: View {
             }
             .navigationTitle(edited.fact == nil ? "Nouveau fait" : "Un fait")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if errand.isRunning { ProgressView() } else {
-                        Button("Enregistrer") { change(to: text) }.disabled(isBlank || text == edited.fact?.text)
-                    }
-                }
-            }
+            .saves(with: errand, isReady: !isBlank && text != edited.fact?.text) { change(to: text) } cancel: { dismiss() }
         }
         .onAppear { text = edited.fact?.text ?? "" }
         .alert(errand)

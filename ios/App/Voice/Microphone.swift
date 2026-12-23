@@ -33,9 +33,10 @@ final class Microphone {
         }
     }
 
+    /// Throws a `CancellationError` when nobody wants it any more: opening can take a second.
     func open() async throws {
         let engine = try await Self.start(give)
-        guard !isClosed else {
+        guard !isClosed, !Task.isCancelled else {
             engine.stop()
             throw CancellationError()
         }

@@ -150,14 +150,7 @@ private struct NewSecretSheet: View {
             }
             .navigationTitle("Nouveau secret")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    if errand.isRunning { ProgressView() } else {
-                        Button("Enregistrer", action: save).disabled(!SecretRules.isName(name) || value.isEmpty)
-                    }
-                }
-            }
+            .saves(with: errand, isReady: SecretRules.isName(name) && !value.isEmpty, save) { dismiss() }
         }
         .onDisappear { value = "" }
         .alert(errand)
