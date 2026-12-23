@@ -18,10 +18,10 @@ final class PhoneTests: NoticeCase {
         #"TOOL iphone {"action": "add_reminder", "title": "\#(title)", "start": "\#(Self.tomorrow)T18:00", "list": "\#(list)"}"#
     }
 
-    /// The cards, until the conversations have them.
-    private func openCards(_ arguments: String...) {
+    /// The conversation with its card, and nothing else before it.
+    private func open(_ conversation: String, _ arguments: String...) {
         app.terminate()
-        app.launchArguments = ["-trial", "phone"] + arguments
+        app.launchArguments = ["-open", "suba://conversation/\(conversation)"] + arguments
         app.launch()
     }
 
@@ -70,7 +70,7 @@ final class PhoneTests: NoticeCase {
     func testAReminderFromItsCardThenWithTheAppClosed() async throws {
         app.resetAuthorizationStatus(for: .reminders)
         let first = try await say(reminder(), in: "Courses de Noël")
-        openCards()
+        open(first)
         try need(app.staticTexts[title], "the card")
         try shoot("card")
         app.buttons["Ajouter le rappel"].firstMatch.tap()
@@ -95,14 +95,14 @@ final class PhoneTests: NoticeCase {
     func testAnAppStoppedAtTheWorstMoment() async throws {
         app.resetAuthorizationStatus(for: .reminders)
         let conversation = try await say(reminder(), in: "Courses de Noël")
-        openCards("-stopOnceAdded", "YES")
+        open(conversation, "-stopOnceAdded", "YES")
         try need(app.buttons["Ajouter le rappel"].firstMatch, "the card").tap()
         try allow("Autoriser")
         XCTAssert(app.wait(for: .notRunning, timeout: 10))
         XCTAssertEqual(try reminders().count, 1)
         let asked = try await message(conversation, "the request") { !$0.blocks.isEmpty }
         XCTAssertEqual(asked.blocks.first?.open, true)
-        openCards()
+        open(conversation)
         try need(app.buttons["Ajouter le rappel"].firstMatch, "the card").tap()
         guard case .result = try await done(conversation).blocks.first?.answer else { return XCTFail("the agent was not told") }
         XCTAssertEqual(try reminders().count, 1)
@@ -119,7 +119,7 @@ final class PhoneTests: NoticeCase {
         let asked = try await message(conversation, "the request") { !$0.blocks.isEmpty }
         XCTAssertEqual(asked.blocks.first?.open, true)
 
-        openCards()
+        open(conversation)
         try need(app.buttons["Ajouter le rappel"].firstMatch, "the card").tap()
         try allow("Ne pas autoriser")
         try need(app.staticTexts["iOS n'autorise pas Suba à utiliser Rappels."], "the outcome")
@@ -131,13 +131,22 @@ final class PhoneTests: NoticeCase {
         XCTAssert(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 10))
     }
 
+    func testNo() async throws {
+        let conversation = try await say(reminder(), in: "Courses de Noël")
+        open(conversation)
+        try need(app.buttons["Non"].firstMatch, "the card").tap()
+        try await message(conversation, "the refusal") { $0.blocks.first?.answer == .refused }
+        XCTAssert(app.buttons["Ajouter le rappel"].firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(try reminders(), [])
+    }
+
     // MARK: Calendar and position
 
     func testAnEventThenReadTheCalendar() async throws {
         app.resetAuthorizationStatus(for: .calendar)
         let first = try await say(
             #"TOOL iphone {"action": "add_event", "title": "\#(title)", "start": "\#(Self.tomorrow)T18:00", "place": "12 rue des Lilas"}"#, in: "Dentiste")
-        openCards()
+        open(first)
         try need(app.buttons["Ajouter l'événement"].firstMatch, "the card").tap()
         try allow("Autoriser l’accès complet")
         _ = try await done(first)
@@ -155,7 +164,7 @@ final class PhoneTests: NoticeCase {
     func testThePosition() async throws {
         app.resetAuthorizationStatus(for: .location)
         let conversation = try await say(#"TOOL iphone {"action": "location"}"#, in: "Où suis-je ?")
-        openCards()
+        open(conversation)
         try need(app.buttons["Donner ma position"].firstMatch, "the card").tap()
         try allow("Autoriser lorsque l’app est active")
         let told = try await done(conversation)
