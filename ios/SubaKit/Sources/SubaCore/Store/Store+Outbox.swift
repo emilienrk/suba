@@ -33,7 +33,10 @@ extension Store {
             try Self.keepUploads(db, message.files ?? [])
             try Self.adoptOrphans(db)
             try Self.edit(db, conversation)
-            try db.execute(sql: "DELETE FROM drafts WHERE conversation_id = ?", arguments: [conversation])
+            // A voice note leaves what is being written beside it.
+            if !message.text.isEmpty {
+                try db.execute(sql: "DELETE FROM drafts WHERE conversation_id = ?", arguments: [conversation])
+            }
         }
     }
 

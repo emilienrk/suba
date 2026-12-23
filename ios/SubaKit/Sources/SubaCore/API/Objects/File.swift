@@ -37,6 +37,13 @@ public struct File: Codable, Identifiable, Equatable, Sendable {
     public var role: Message.Role?
 }
 
+extension File {
+    /// As the server will give it, once it has its message.
+    public init(_ file: NewFile, at date: Date) {
+        self.init(id: file.id, kind: file.kind, name: file.name, mime: file.mime, size: file.size, info: file.info, complete: false, createdAt: date)
+    }
+}
+
 /// A file as a message announces it, before its content is sent.
 public struct NewFile: Codable, Identifiable, Equatable, Sendable {
     public var id: String
