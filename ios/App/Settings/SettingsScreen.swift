@@ -6,6 +6,7 @@ import SwiftUI
 enum SettingsPage: Hashable {
     case agent(String), newAgent
     case application, notifications, permissions, usage, secrets, memory, tidying, devices, server
+    case secret(String)
     case microphoneProbe, dictationProbe, notificationProbe
 
     /// `suba://settings/<name>`.
@@ -75,6 +76,7 @@ struct SettingsScreen: View {
         case .permissions: PermissionsPage()
         case .usage: UsagePage()
         case .secrets: SecretsPage()
+        case .secret(let name): SecretPage(name: name)
         case .memory: MemoryPage()
         case .tidying: TidyingPage()
         case .devices: DevicesPage()
