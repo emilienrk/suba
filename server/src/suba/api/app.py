@@ -264,6 +264,7 @@ class Api:
             route("PATCH", "/agents/{id}", self.change_agent),
             route("DELETE", "/agents/{id}", self.delete_agent),
             route("GET", "/backends", self.backends),
+            route("GET", "/mcp-servers", self.mcp_servers),
             route("GET", "/secrets", self.secrets),
             route("PUT", "/secrets/{name}", self.set_secret),
             route("DELETE", "/secrets/{name}", self.delete_secret),
@@ -473,6 +474,9 @@ class Api:
 
     async def backends(self, request: Request) -> Response:
         return _reply(request, {"backends": await self._service.backends()})
+
+    async def mcp_servers(self, request: Request) -> Response:
+        return _reply(request, {"servers": self._service.mcp_servers()})
 
     async def secrets(self, request: Request) -> Response:
         return _reply(request, {"secrets": self._service.secrets()})

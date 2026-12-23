@@ -56,6 +56,24 @@ async def test_what_an_agent_cannot_be(suba: Harness) -> None:
     suba.release("it")
 
 
+async def test_the_names_of_the_mcp_servers(suba: Harness) -> None:
+    """And nothing else: an address, a command, a header or a variable may hold a secret."""
+    await suba.start()
+    assert await (await suba.client()).call("GET", "/mcp-servers") == {"servers": []}
+    await suba.stop()
+    suba.configure("KEY=very-secret-value\n", mcp_servers={
+        "mail": {"url": "https://user:pass@mail.example", "headers": {"A": "Bearer ${KEY}"}, "backends": ["codex", "claude"]},
+        "files": {"command": "npx", "args": ["--token", "abc"], "env": {"KEY": "in-clear"}},
+        "off": {"url": "https://off.example", "backends": []}})
+    await suba.start()
+    client = await suba.client()
+    assert await client.call("GET", "/mcp-servers") == {"servers": [
+        {"name": "files", "backends": ["claude", "agy", "opencode", "codex"]}, {"name": "mail", "backends": ["claude", "codex"]},
+        {"name": "off", "backends": []}]}
+    agent = await client.call("PATCH", "/agents/assistant", {"mcp_servers": ["mail", "files"]})
+    assert agent["mcp_servers"] == ["mail", "files"]
+
+
 def _arguments(suba: Harness) -> str:
     return " ".join(suba.calls()[-1]["args"])
 

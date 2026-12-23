@@ -151,6 +151,7 @@ conversation like the others. `DELETE /incognito/{id}` forgets it, as do 15 minu
 | `GET /backends` | The CLIs: `installed`, `version`, `problem` (`not_installed`, `outdated`, `login`), `models`, `efforts`, `withholds` (the rights that it can be deprived of), `accounts`. |
 | `POST /backends/{name}/login` | `{"account"}` → `{status, link, code, takes_code, problem}`. `GET` to follow it, `DELETE` to give up. |
 | `POST /backends/{name}/login/code` | `{"code"}`, when it `takes_code`. |
+| `GET /mcp-servers` | `{"servers": [{name, backends}]}`: the names that an agent's `mcp_servers` accepts, and the CLIs that each one is given to, installed or not. |
 | `GET /secrets`, `PUT`, `DELETE /secrets/{name}` | `{"value", "agents"}`. Values never come back. |
 | `PATCH`, `DELETE /tasks/{id}`, `POST /tasks/{id}/run` | `paused`, `ring`, `name`, `schedule`, `prompt`, `command`, `agent`. |
 | `GET /memory`, `PATCH /memory` | `{"file", "text"}`. `POST /memory/changes/{id}/undo`. |

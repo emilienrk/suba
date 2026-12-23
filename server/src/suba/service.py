@@ -420,6 +420,12 @@ class Service:
 
         return await asyncio.gather(*map(describe, self._engine.backends))
 
+    def mcp_servers(self) -> list[dict[str, Any]]:
+        """Those of config.yaml, and the CLIs that get them. The rest of their settings may hold a secret."""
+        return [{"name": name, "backends": [backend for backend in self._engine.backends
+                                            if server.backends is None or backend in server.backends]}
+                for name, server in self._engine.config.mcp_servers.items()]
+
     # ── secrets ──
 
     def secrets(self) -> list[dict[str, Any]]:
