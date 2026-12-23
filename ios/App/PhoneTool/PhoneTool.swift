@@ -49,7 +49,8 @@ final class PhoneTool {
         guard let phone = Notifications.shared.follow()?.phone else { throw CancellationError() }
         // The server is asked again: another iPhone may just have done it.
         let request = try await phone.replies.request(block.id, of: message, in: conversation)
-        phone.client.answer(block.id, in: conversation, try await phone.answer(request, block.id))
+        let answer = try await phone.answer(request, block.id)
+        try phone.client.answer(block.id, in: conversation, answer)
     }
 
     /// From the notification, the app may be closed.
@@ -94,6 +95,6 @@ final class PhoneTool {
 
     private func read(_ one: AskedOfPhone) async {
         guard let answer = try? await answer(one.request, one.id) else { return }
-        client.answer(one.id, in: one.conversation, answer)
+        try? client.answer(one.id, in: one.conversation, answer)
     }
 }

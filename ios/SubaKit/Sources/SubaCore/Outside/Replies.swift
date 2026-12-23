@@ -63,7 +63,7 @@ public final class Replies {
 
     public func answer(_ answer: BlockAnswer, to block: String, of message: String, in conversation: String) async -> Fate {
         if case .text(let text) = answer { keep { $0.texts[block] = .init(text: text, message: message, conversation: conversation) } }
-        client.answer(block, in: conversation, answer)
+        guard (try? client.answer(block, in: conversation, answer)) != nil else { return .refused(OutboxItem.id(ofBlock: block)) }
         let fate = await fate(of: OutboxItem.id(ofBlock: block))
         guard fate == .sent else { return fate }
         // It has left, or it came too late: the block tells.

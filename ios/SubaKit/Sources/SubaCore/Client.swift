@@ -204,9 +204,10 @@ public final class Client {
         sendWaiting()
     }
 
-    /// Not for a secret, nor to refuse what the iPhone was asked: these go at once, by `api.answer`.
-    public func answer(_ block: String, in conversation: String, _ answer: BlockAnswer) {
-        try? store.answer(block, in: conversation, answer)
+    /// Not for a secret, nor to refuse what the iPhone was asked: these go at once, by `api.answer`. It throws when the answer
+    /// could not even be written on the iPhone.
+    public func answer(_ block: String, in conversation: String, _ answer: BlockAnswer) throws {
+        try store.answer(block, in: conversation, answer)
         sendWaiting()
     }
 

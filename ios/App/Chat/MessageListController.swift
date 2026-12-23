@@ -23,6 +23,8 @@ final class MessageListController: UIViewController {
     private let list = RowList()
     private let composer: UIHostingController<ComposerView>
     private lazy var composerHeight = composer.view.heightAnchor.constraint(equalToConstant: 60)
+    /// Only when `keyboardLayoutGuide` missed the keyboard.
+    private lazy var aboveKeyboard = composer.view.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor)
     private let newestButton = UIButton(configuration: .glass())
     private let topShade = ShadeView(), bottomShade = ShadeView()
     private lazy var link = CADisplayLink(target: self, selector: #selector(tick))
@@ -90,6 +92,8 @@ final class MessageListController: UIViewController {
             view.addSubview(child)
         }
         composer.didMove(toParent: self)
+        let restingBottom = composer.view.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+        restingBottom.priority = .defaultHigh
         NSLayoutConstraint.activate([
             list.topAnchor.constraint(equalTo: view.topAnchor),
             list.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -97,7 +101,8 @@ final class MessageListController: UIViewController {
             list.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             composer.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             composer.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            composer.view.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+            composer.view.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor),
+            restingBottom,
             composerHeight,
             topShade.topAnchor.constraint(equalTo: view.topAnchor),
             topShade.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -113,6 +118,8 @@ final class MessageListController: UIViewController {
             newestButton.bottomAnchor.constraint(equalTo: composer.view.topAnchor, constant: -8),
         ])
 
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keyboardMoved), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         link.add(to: .main, forMode: .common)
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link.isPaused = true
@@ -120,6 +127,23 @@ final class MessageListController: UIViewController {
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
             self.textChanged = true
             self.resume()
+        }
+    }
+
+    /// UIKit does not move its guide for a field that is in a row of the list, nor when the keyboard comes back as a page closes.
+    /// It is still the guide that follows a finger.
+    @objc private func keyboardMoved(_ note: Notification) {
+        let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+        let seconds = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
+        // By then the guide has moved, if it does.
+        DispatchQueue.main.async { [self] in
+            guard let end, let window = view.window else { return aboveKeyboard.isActive = false }
+            let top = view.convert(end, from: window.screen.coordinateSpace).minY
+            let isMissed = top < view.bounds.maxY - 1 && view.keyboardLayoutGuide.layoutFrame.minY > top + 1
+            guard isMissed || aboveKeyboard.isActive else { return }
+            aboveKeyboard.constant = top - view.bounds.maxY
+            aboveKeyboard.isActive = isMissed
+            UIView.animate(withDuration: seconds, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { self.view.layoutIfNeeded() }
         }
     }
 
@@ -188,8 +212,8 @@ final class MessageListController: UIViewController {
             unfitted.append(id)
             return
         }
-        // Unfolded by the user, it is what they look at. A height that settles by a point is not.
-        if abs(known - height) > 8 { following = .nothing }
+        // Unfolded by the user, it is what they look at. A height that settles by a point is not, nor a card that was answered.
+        if id.part == .work, abs(known - height) > 8 { following = .nothing }
         list.keepingPlace(growing: [id]) { list.setHeight(height, of: id) }
         resume()
     }
@@ -203,8 +227,11 @@ final class MessageListController: UIViewController {
 
     // For the menu of a message.
 
+    /// Not on a card, whose fields have a menu of their own.
     func message(at point: CGPoint) -> String? {
-        list.visible.first { list.rect(at: $0).contains(point) }.map { list.ids[$0].message }
+        guard let id = list.visible.first(where: { list.rect(at: $0).contains(point) }).map({ list.ids[$0] }) else { return nil }
+        if case .block = id.part { return nil }
+        return id.message
     }
 
     func visibleCells(of message: String) -> [UIView] {
@@ -300,8 +327,9 @@ final class MessageListController: UIViewController {
     private func reveal(_ message: String) {
         applyRows()
         following = .nothing
+        let shown = model.holder(of: message)
         for _ in 0..<3 {  // the rows on the way had a guessed height the first time
-            guard let row = list.ids.lastIndex(where: { $0.message == message }) else { return }
+            guard let row = list.ids.lastIndex(where: { $0.message == shown }) else { return }
             let top = list.rect(at: row).maxY + list.contentInset.bottom - list.bounds.height
             list.contentOffset.y = max(bottom, top)
             list.layoutIfNeeded()

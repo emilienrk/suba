@@ -16,6 +16,8 @@ struct RowID: Hashable {
         case text(Int)
         case outcome, actions
         // Of both
+        /// The pictures, with those of the messages sent right after it.
+        case album
         case file(String)
         /// A part that the user can act on.
         case block(String)
@@ -47,6 +49,8 @@ final class MessageRow: Identifiable {
     private(set) var answer: AnswerText?
     /// The answers to its blocks that the server does not have: on their way, or refused.
     private(set) var pendingAnswers: [String: MessageThread.Answer]
+    /// The pictures that it shows. None when those of a message before it take its own.
+    private(set) var album: [File] = []
     /// What the agent did. Null until it is asked for.
     var steps: [Step]?
     /// The steps are unfolded.
@@ -86,6 +90,13 @@ final class MessageRow: Identifiable {
     /// Its text is still coming on screen.
     var isWriting: Bool { answer?.isWriting == true }
 
+    /// Says whether they changed.
+    func show(_ pictures: [File]) -> Bool {
+        guard album != pictures else { return false }
+        album = pictures
+        return true
+    }
+
     var actionCount: Int {
         message.isUnderWay ? steps?.count { $0.kind != .text } ?? 0 : message.actions ?? 0
     }
@@ -98,16 +109,20 @@ final class MessageRow: Identifiable {
         } else if let answer {
             if actionCount > 0 { parts.append(.work) }
             parts += (0..<Self.textRows(answer)).map(RowID.Part.text)
-            parts += message.files.map { .file($0.id) } + message.blocks.map { .block($0.id) }
+            parts += files + message.blocks.map { .block($0.id) }
             if [.failed, .stopped, .interrupted].contains(message.status) { parts.append(.outcome) }
             if message.status == .done, !message.text.isEmpty, !answer.isWriting { parts.append(.actions) }
         } else {
             if message.shared?.isEmpty == false { parts.append(.shared) }
-            parts += message.files.map { .file($0.id) }
-            if !message.text.isEmpty || parts.isEmpty { parts.append(.bubble) }
+            parts += files
+            if !message.text.isEmpty || (parts.isEmpty && message.files.isEmpty) { parts.append(.bubble) }
             if case .refused = delivery { parts.append(.refusal) }
         }
         return parts.reversed().map { RowID(message: id, part: $0) }
+    }
+
+    private var files: [RowID.Part] {
+        (album.isEmpty ? [] : [.album]) + message.looseFiles.filter { $0.kind != .image }.map { .file($0.id) }
     }
 
     /// While an answer is written, it has empty rows in advance, without any height: a new block fills one. To insert a row
@@ -157,6 +172,13 @@ final class MessageRow: Identifiable {
 extension Message {
     /// An answer that is not over, even if its work has not begun.
     var isUnderWay: Bool { role == .agent && (status == .running || status == .queued) }
+
+    /// Those that none of its blocks shows.
+    var looseFiles: [File] {
+        guard !files.isEmpty, !blocks.isEmpty else { return files }
+        let shown = blocks.flatMap { if case .album(let album) = $0.content { album.files } else { [String]() } }
+        return files.filter { !shown.contains($0.id) }
+    }
 }
 
 /// Draws any row of the list. Each part has its view in a file of its own.
@@ -205,6 +227,7 @@ struct MessageRowView: View {
         case .work: WorkView(row: row, model: model)
         case .outcome: OutcomeView(row: row, model: model)
         case .actions: AnswerActions(row: row, model: model)
+        case .album: PicturesRow(row: row, model: model)
         case .file(let id):
             if let file = row.message.files.first(where: { $0.id == id }) { FileRow(file: file, row: row) }
         case .block(let id):

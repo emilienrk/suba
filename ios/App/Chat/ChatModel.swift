@@ -1,6 +1,7 @@
 import Observation
 import OSLog
 import SubaCore
+import SubaUI
 import SwiftUI
 
 /// What a conversation shows: its messages in the database, what waits in the outbox, and what is being written.
@@ -50,6 +51,8 @@ final class ChatModel {
     @ObservationIgnored private var byID: [String: MessageRow] = [:]
     @ObservationIgnored private var contents: [String: MessageRow.Content] = [:]
     @ObservationIgnored private var headers: [MessageThread.Header] = []
+    /// What waits in the outbox, by block.
+    @ObservationIgnored private var answers: [String: MessageThread.Answer] = [:]
     /// The position of the first message that is loaded.
     @ObservationIgnored private var beginning = Int.max
     @ObservationIgnored private var isLoading = false
@@ -127,7 +130,7 @@ final class ChatModel {
     /// Puts the rows in line with the database. `loaded` are the messages that changed, or that are new.
     private func show(_ thread: MessageThread, _ loaded: Loaded) {
         conversation = thread.conversation
-        headers = thread.messages
+        (headers, answers) = (thread.messages, thread.answers)
         if beginning == .max, let first = loaded.first { beginning = first.message.position }
         let fresh = Dictionary(uniqueKeysWithValues: loaded.map { ($0.message.id, $0) })
         var changed: Set<RowID> = [], next: [MessageRow] = []
@@ -152,8 +155,7 @@ final class ChatModel {
 
         for header in headers where header.position >= beginning {
             guard let message = fresh[header.id]?.message ?? contents[header.id]?.message else { continue }
-            let answers = thread.answers.filter { answer in message.blocks.contains { $0.id == answer.key } }
-            next.append(row(.init(message: message, answers: answers), fresh[header.id]?.blocks ?? byID[header.id]?.answer?.blocks.map(\.content) ?? []))
+            next.append(row(content(message), fresh[header.id]?.blocks ?? byID[header.id]?.answer?.blocks.map(\.content) ?? []))
         }
         for pending in thread.pending {
             next.append(row(.init(message: Message(pending), delivery: pending.error.map(MessageRow.Delivery.refused) ?? .leaving), []))
@@ -162,6 +164,7 @@ final class ChatModel {
         let ids = Set(next.map(\.id))
         for id in byID.keys where !ids.contains(id) { (byID[id], contents[id]) = (nil, nil) }
         rows = next.reversed()
+        changed.formUnion(groupPictures())
         (isEmpty, working) = (rows.isEmpty, rows.first { $0.message.isUnderWay })
         lastAnswer = rows.first { $0.message.role == .agent && $0.message.kind == .chat }?.id
         if let justSent, byID[justSent] != nil {
@@ -170,6 +173,23 @@ final class ChatModel {
         }
         onChange?(.rows(changed))
         markRead()
+    }
+
+    private func content(_ message: Message) -> MessageRow.Content {
+        .init(message: message, answers: answers.filter { answer in message.blocks.contains { $0.id == answer.key } })
+    }
+
+    /// Pictures sent one after the other show together, with the first of their messages. Gives the rows that changed.
+    private func groupPictures() -> [RowID] {
+        var changed: [RowID] = []
+        func show(_ pictures: [File], in message: Message) {
+            if byID[message.id]?.show(pictures) == true { changed.append(RowID(message: message.id, part: .album)) }
+        }
+        for group in Album.groups(rows.reversed().map(\.message)) {
+            show(group.flatMap(\.looseFiles).filter { $0.kind == .image }, in: group[0])
+            for message in group.dropFirst() { show([], in: message) }
+        }
+        return changed
     }
 
     private func show(_ works: [String: Live.Work]) {
@@ -225,11 +245,13 @@ final class ChatModel {
         guard first.position < beginning else { return false }
         beginning = first.position
         for (message, blocks) in loaded.reversed() where byID[message.id] == nil {
-            let content = MessageRow.Content(message: message), row = MessageRow(content, blocks: blocks)
+            let content = content(message), row = MessageRow(content, blocks: blocks)
             (byID[message.id], contents[message.id]) = (row, content)
             rows.append(row)
         }
+        let changed = groupPictures()
         onChange?(.older)
+        if !changed.isEmpty { onChange?(.rows(Set(changed))) }
         return true
     }
 
@@ -294,6 +316,29 @@ final class ChatModel {
         }
     }
 
+    /// Kept as long as the app: a half-filled form is still there after a look at another conversation.
+    private static let drafts = BlockDrafts()
+
+    /// What the cards of a message do.
+    func actions(of message: String) -> BlockActions {
+        BlockActions(
+            drafts: Self.drafts,
+            answer: { [client, id] block, answer in
+                switch answer {
+                case .secret, .refused: _ = try await client.api.answer(block.id, answer)
+                default: try client.answer(block.id, in: id, answer)
+                }
+            },
+            perform: { [id] block, _ in try await PhoneTool.perform(block, of: message, in: id) },
+            picture: picture,
+            retry: { [client] in client.retry(block: $0.id) },
+            discard: { [client] in client.discard(block: $0.id) })
+    }
+
+    var picture: BlockActions.Picture {
+        { [client] in try await client.files.picture($0, isWhole: $1 == .whole) }
+    }
+
     /// Everything that the agent wrote is on screen: what comes under it can show.
     func answerShown(_ row: MessageRow) {
         onChange?(.rows([]))
@@ -314,6 +359,12 @@ final class ChatModel {
     }
 
     func row(_ id: String) -> MessageRow? { byID[id] }
+
+    /// The message whose rows show this one: its pictures may be with those of a message before it.
+    func holder(of message: String) -> String {
+        guard let index = rows.firstIndex(where: { $0.id == message }) else { return message }
+        return rows[index...].first { !$0.ids.isEmpty }?.id ?? message
+    }
 
     /// The answer whose text is coming on screen.
     var writing: MessageRow? { rows.prefix(40).first(where: \.isWriting) }

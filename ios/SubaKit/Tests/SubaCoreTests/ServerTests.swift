@@ -126,7 +126,7 @@ import Testing
                 let thread = try client.store.thread(conversation)
                 for block in try client.store.messages(thread.messages.map(\.id)).flatMap(\.blocks) where Bool.random(using: &chance) {
                     note("\(conversation): here checks \(block.id)")
-                    client.answer(block.id, in: conversation, .done([Int.random(in: 0..<3, using: &chance)]))
+                    try client.answer(block.id, in: conversation, .done([Int.random(in: 0..<3, using: &chance)]))
                 }
             case 13:
                 let title = "Titre \(Int.random(in: 0..<99, using: &chance))"
