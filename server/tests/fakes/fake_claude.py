@@ -66,13 +66,18 @@ def main() -> None:
     if mode("claude") == "quota":
         emit({"type": "result", "subtype": "success", "is_error": True, "result": "You've hit your session limit"})
         return
+    if prompt == "/compact":
+        emit({"type": "system", "subtype": "compact_boundary"})
+        result("", session)
+        sys.stdin.read()
+        return
     if mode("claude") == "overloaded" and once("claude-overloaded"):
         emit({"type": "result", "subtype": "success", "is_error": True, "result": "API Error: 529 overloaded"})
         return
     server = json.loads(Path(option("--mcp-config")).read_text())["mcpServers"]["suba"]
     emit({"type": "stream_event", "event": {"type": "message_start"}})
     emit({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Looking."}}})
-    emit({"type": "assistant", "message": {"content": [
+    emit({"type": "assistant", "message": {"model": "claude-test", "usage": {"input_tokens": 900, "output_tokens": 100}, "content": [
         {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls projects"}}]}})
     work(mode("claude"))
     emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}})

@@ -70,7 +70,12 @@ What the app has to do:
 
 **Conversation**: `id`, `rev`, `agent`, `backend`, `model`, `effort` (null: its agent's), `title`, `origin` (`app`, `task`,
 `webhook:<name>`), `parent` (the message that it continues from), `pinned`, `locked`, `archived`, `created_at`,
-`active_at`, `read_through` (a position), `preview`, `unread`.
+`active_at`, `read_through` (a position), `preview`, `unread`, `context`.
+
+- `context` is `{tokens, limit, estimated}`: how full the session of the present CLI is. `limit` is null when the CLI does
+  not say it, and `estimated` is true when the numbers are not exact.
+- It is null until the first turn with this CLI ends, and after a `/compact`, until the next turn.
+- It comes with the `change` that ends each turn. Some CLIs give it later: a second `change` follows, within seconds.
 
 **Message**: `id`, `rev`, `conversation`, `position`, `role` (`user`, `agent`), `kind` (`chat`, `event`, `task`,
 `webhook`, `copy`), `status`, `text`, `created_at`, `files`, `blocks`. Positions only go up, and the running answer moves

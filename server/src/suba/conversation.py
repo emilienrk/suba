@@ -257,6 +257,8 @@ class ChatTurn:
                     if self._turn.ok and not self._taken.again:
                         self._store.cancel_retries(self._conversation_id)
                 self._engine.notify(outcome(self._turn), self._answer.id)
+                if self._turn.run.context.limit is None:
+                    self._engine.spawn(self._measure())
                 if failure == "quota":
                     self._engine.quota_ran_out(self._answer.id, self._turn)
             except asyncio.CancelledError:  # the server stops
@@ -338,9 +340,21 @@ class ChatTurn:
         # keeps what it knew at the start, and at worst reads its own change again.
         files = self._engine.agents.files(self._agent) if self._turn.ok and not overlapped else self._files
         seen = session.seen if self._own_command else agents.digests(files)
-        measured = self._turn.run.context
-        self._store.update_session(session.id, seen,
-                                   asdict(measured) if measured.tokens is not None else session.context)
+        measured, former = self._turn.run.context, session.context
+        if measured.tokens is None:
+            context = {} if self._turn.run.compacted else former
+        else:
+            context = asdict(measured)
+            if measured.limit is None and measured.model in ("", former.get("model")):
+                context["limit"] = former.get("limit")  # a turn that is stopped does not say it
+        self._store.update_session(session.id, seen, context)
+
+    async def _measure(self) -> None:
+        """For the CLIs that do not say it all during the turn. It may take seconds: the answer does not wait."""
+        session = self._session()
+        measured = await self._turn.backend.context(session.cli_id) if session else None
+        if session is not None and measured is not None:
+            self._store.measured(session, asdict(measured))
 
     # ── its answer ──
 

@@ -59,7 +59,7 @@ def login(agent: str, intro: str, with_code: bool) -> None:
 HOME = Path.home()
 
 
-def remember(file: Path, session: str, **what: str) -> None:
+def remember(file: Path, session: str, **what: object) -> None:
     """Keep what was said in the CLI's own files."""
     file.parent.mkdir(parents=True, exist_ok=True)
     with file.open("a") as stream:

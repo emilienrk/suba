@@ -350,7 +350,15 @@ class Store:
         unread = self._db.execute("SELECT count(*) FROM messages WHERE conversation_id = ? AND position > ? "
                                   "AND role = 'agent' AND finished IS NOT NULL", (row.id, row.read_through)).fetchone()
         preview = " ".join(last["text"][:4 * PREVIEW_CHARS].split())[:PREVIEW_CHARS] if last else ""
-        return {**row.view(), "preview": preview, "unread": unread[0]}
+        return {**row.view(), "preview": preview, "unread": unread[0], "context": self._context_of(row)}
+
+    def _context_of(self, conversation: Conversation) -> dict[str, Any] | None:
+        """How full the session of its present CLI is. None until that is measured."""
+        row = self._db.execute("SELECT s.context FROM sessions s JOIN agents a ON a.id = s.agent_id "
+                               "WHERE s.conversation_id = ? AND s.agent_id = ? AND s.backend = coalesce(?, a.backend)",
+                               (conversation.id, conversation.agent_id, conversation.backend)).fetchone()
+        context = loads(row["context"]) if row else {}
+        return {key: context[key] for key in ("tokens", "limit", "estimated")} if "tokens" in context else None
 
     def everything(self) -> dict[str, Any]:
         """What the app needs before its first event: all the objects but the messages."""
@@ -409,6 +417,12 @@ class Store:
         """`position` is a place in the list, from 0. The first agent is the default one."""
         with self.write():
             place = values.pop("position", None)
+            if "backend" in values:  # the conversations that follow it go to another session, with its own context
+                for row in self._db.execute(
+                        "SELECT DISTINCT c.id FROM conversations c JOIN sessions s ON s.conversation_id = c.id "
+                        "JOIN agents a ON a.id = c.agent_id WHERE a.id = ? AND a.backend != ? AND c.backend IS NULL",
+                        (identifier, values["backend"])):
+                    self._touch("conversations", row["id"])
             if values:
                 self._set("agents", identifier, values)
             if place is not None:
@@ -978,6 +992,13 @@ class Store:
         with self.write():
             self._db.execute("UPDATE sessions SET seen = ?, context = ? WHERE id = ?",
                              (json.dumps(seen), json.dumps(context), session_id))
+
+    def measured(self, session: Session, context: dict[str, Any]) -> None:
+        """After its turn. Nothing to do if another session has replaced it meanwhile."""
+        with self.write():
+            self._db.execute("UPDATE sessions SET context = ? WHERE id = ? AND cli_id = ?",
+                             (json.dumps(context), session.id, session.cli_id))
+            self._touch("conversations", session.conversation_id)
 
     def missed(self, answer: Message, session: Session | None) -> list[Message]:
         """What was finished in the conversation and that this session was not given, apart from the present turn.
