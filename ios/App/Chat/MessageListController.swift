@@ -144,11 +144,13 @@ final class MessageListController: UIViewController {
     /// After an alert of iOS, the keyboard is there again, without a word, and the guide has gone down.
     @objc private func appIsBack() { followKeyboard(0.25) }
 
-    /// How far above the bottom the composer has to be, when the guide is under the keyboard. Null when it follows it.
+    /// How far above the bottom the composer has to be, when the guide is under the keyboard. Null when it follows it. Once
+    /// `aboveKeyboard` holds the composer, the guide seems right: it is only let go when the keyboard leaves.
     private var missedKeyboard: CGFloat? {
         guard let keyboard, let window = view.window else { return nil }
         let top = view.convert(keyboard, from: window.screen.coordinateSpace).minY
-        return top < view.bounds.maxY - 1 && view.keyboardLayoutGuide.layoutFrame.minY > top + 1 ? top - view.bounds.maxY : nil
+        let isMissed = aboveKeyboard.isActive || view.keyboardLayoutGuide.layoutFrame.minY > top + 1
+        return isMissed && top < view.bounds.maxY - 1 ? top - view.bounds.maxY : nil
     }
 
     private func followKeyboard(_ seconds: Double) {
