@@ -50,6 +50,22 @@ import Testing
         #expect(BlockAnswer.secret("hunter2").state == ["saved": true])
     }
 
+    /// A model belongs to its CLI, and what was chosen belongs to its agent.
+    @Test func whatAChoiceBecomes() {
+        var choice = Conversation.Choice(agent: "a", backend: "claude", model: "opus", effort: "high")
+        choice.apply(ConversationChanges(backend: "codex"))
+        #expect(choice == .init(agent: "a", backend: "codex", effort: "high"))
+        choice.apply(ConversationChanges(backend: "claude", model: "sonnet"))
+        #expect(choice == .init(agent: "a", backend: "claude", model: "sonnet", effort: "high"))
+        var conversation = Conversation(id: "c", choice: choice, title: "", at: .now)
+        conversation.apply(ConversationChanges(title: "Un"))
+        #expect(conversation.choice == choice)
+        conversation.apply(ConversationChanges(backend: .some(nil), model: .some(nil), effort: .some(nil)))
+        #expect(conversation.choice == .init(agent: "a"))
+        choice.apply(ConversationChanges(agent: "b"))
+        #expect(choice == .init(agent: "b"))
+    }
+
     @Test func onlyWhatChangedIsSent() throws {
         #expect(try json(ConversationChanges(pinned: true)) == #"{"pinned":true}"#)
         #expect(try json(ConversationChanges(title: "  Un \n titre ", model: .some(nil))) == #"{"model":null,"title":"Un titre"}"#)

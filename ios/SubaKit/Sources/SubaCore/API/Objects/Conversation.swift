@@ -24,6 +24,11 @@ public struct Conversation: Codable, Identifiable, Equatable, Sendable {
     public var preview: String
     public var unread: Int
 
+    public var choice: Choice {
+        get { Choice(agent: agent, backend: backend, model: model, effort: effort) }
+        set { (agent, backend, model, effort) = (newValue.agent, newValue.backend, newValue.model, newValue.effort) }
+    }
+
     /// Made by a task or a webhook, not by the user.
     public var isAutomatic: Bool { origin != "app" }
 
@@ -56,6 +61,17 @@ public struct Conversation: Codable, Identifiable, Equatable, Sendable {
             self.backend = backend
             self.model = model
             self.effort = effort
+        }
+
+        /// What the server does with these changes, before it has them.
+        public mutating func apply(_ changes: ConversationChanges) {
+            if let agent = changes.agent { self = Choice(agent: agent) }  // the rest was chosen for the other agent
+            if let backend = changes.backend {
+                self.backend = backend
+                model = nil  // a model belongs to its CLI
+            }
+            if let model = changes.model { self.model = model }
+            if let effort = changes.effort { self.effort = effort }
         }
     }
 }
@@ -120,15 +136,6 @@ extension Conversation {
         if let pinned = changes.pinned { self.pinned = pinned }
         if let locked = changes.locked { self.locked = locked }
         if let archived = changes.archived { self.archived = archived }
-        if let agent = changes.agent {
-            self.agent = agent
-            (backend, model, effort) = (nil, nil, nil)  // they were chosen for the other agent
-        }
-        if let backend = changes.backend {
-            self.backend = backend
-            model = nil  // a model belongs to its CLI
-        }
-        if let model = changes.model { self.model = model }
-        if let effort = changes.effort { self.effort = effort }
+        choice.apply(changes)
     }
 }
