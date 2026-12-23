@@ -168,5 +168,9 @@ conversation like the others. `DELETE /incognito/{id}` forgets it, as do 15 minu
 `question`, `phone`, `task`), `conversation`, `message`, `agent`, and `block` with its `options`, `failure` or `phone`.
 Without words of its own, the alert has a `loc-key` for the app to translate: the category, or `HIDDEN_<category>`.
 
+Apple refuses more than 4096 bytes, so every text may be cut, and then ends with `…`: an option at 80 characters, a text of
+`phone` at 200, and shorter still when that is not enough. All the options are there, in order. Before acting on a block,
+read it whole with its message.
+
 A Live Activity gets `content-state`: `status`, `actions`, `started_at`, `message`, `hidden`, and `question: {block, text,
 options}` while one is open. It ends with the turn.

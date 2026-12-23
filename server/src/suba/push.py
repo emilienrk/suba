@@ -24,7 +24,11 @@ logger = logging.getLogger(__name__)
 HOSTS = {"production": "https://api.push.apple.com", "development": "https://api.sandbox.push.apple.com"}
 ACTIVITY_S = 15.0
 _JWT_S = 3000  # Apple wants a new one between 20 and 60 minutes
+_MAX_BYTES = 4096  # Apple refuses more, and the notification is lost
 _BODY_CHARS = 180
+_NAME_CHARS = 80
+_OPTION_CHARS = 80
+_PHONE_CHARS = 200
 _QUESTION_CHARS = 400
 _KEEP_S = 86400
 # What a device can turn off, and what Apple is told of each kind.
@@ -81,7 +85,7 @@ class Apple:
             headers["apns-collapse-id"] = collapse
         try:
             answer = await self._http.post(f"{HOSTS.get(environment, HOSTS['production'])}/3/device/{token}",
-                                           headers=headers, content=json.dumps(payload, ensure_ascii=False).encode())
+                                           headers=headers, content=_encoded(payload))
         except httpx.HTTPError as error:
             logger.warning("a notification was not sent: %r", error)
             return True
@@ -96,12 +100,19 @@ def _base64(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
 
+def _encoded(payload: dict[str, Any]) -> bytes:
+    return json.dumps(payload, ensure_ascii=False).encode(errors="replace")  # an agent may send half an emoji
+
+
+def _cut(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
 def _plain(text: str) -> str:
-    """The first words of an answer, without its Markdown."""
+    """An answer on one line, without its Markdown."""
     text = re.sub(r"```.*?```", " ", text, flags=re.S)
     text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
-    text = " ".join(re.sub(r"^\s*(?:#+|>|[-*+]|\d+\.)\s+|[*`~|]|(?<!\w)_|_(?!\w)", "", text, flags=re.M).split())
-    return text if len(text) <= _BODY_CHARS else text[:_BODY_CHARS - 1] + "…"
+    return " ".join(re.sub(r"^\s*(?:#+|>|[-*+]|\d+\.)\s+|[*`~|]|(?<!\w)_|_(?!\w)", "", text, flags=re.M).split())
 
 
 class Notifier:
@@ -137,6 +148,16 @@ class Notifier:
 
     def _payload(self, kind: str, message: Message, block: Block | None, device: Device,
                  silent: bool) -> dict[str, Any]:
+        """Within what Apple takes. Its texts are made shorter when they are too long in bytes: an emoji has four."""
+        payload: dict[str, Any] = {}
+        for share in (1, 2, 4):  # with a quarter of each limit, it fits whatever the characters are
+            payload = self._described(kind, message, block, device, silent, share)
+            if len(_encoded(payload)) < _MAX_BYTES:
+                break
+        return payload
+
+    def _described(self, kind: str, message: Message, block: Block | None, device: Device, silent: bool,
+                   share: int) -> dict[str, Any]:
         conversation = self._store.conversation(message.conversation_id)
         agent = self._store.agent(conversation.agent_id) if conversation else None
         about: dict[str, Any] = {"type": kind, "conversation": message.conversation_id, "message": message.id}
@@ -149,15 +170,18 @@ class Notifier:
             return {"aps": {**aps, "alert": {"loc-key": f"HIDDEN_{_CATEGORY[kind]}"}, "category": "HIDDEN"}, **about}
         body = _plain(message.text)
         if kind == "failed":
-            body = message.error[:_BODY_CHARS]
+            body = message.error
             about["failure"] = message.failure
         if block is not None:
-            about |= {"block": block.id, "options": block.data.get("options", [])}
+            about |= {"block": block.id, "options": [_cut(option, _OPTION_CHARS // share)
+                                                     for option in block.data.get("options", [])]}
             body = _plain(str(block.data.get("question") or "")) if kind == "question" else ""
             if kind == "phone":
-                about["phone"] = {name: value for name, value in block.data.items() if value}
-        alert: dict[str, Any] = {"title": agent.name, "subtitle": conversation.title}
-        alert |= {"body": body} if body else {"loc-key": _CATEGORY[kind]}
+                about["phone"] = {name: _cut(value, _PHONE_CHARS // share)
+                                  for name, value in block.data.items() if value}
+        alert: dict[str, Any] = {"title": _cut(agent.name, _NAME_CHARS // share),
+                                 "subtitle": _cut(conversation.title, _NAME_CHARS // share)}
+        alert |= {"body": _cut(body, _BODY_CHARS // share)} if body else {"loc-key": _CATEGORY[kind]}
         return {"aps": {**aps, "alert": alert, "category": _CATEGORY[kind]}, **about, "agent": agent.id}
 
     async def _send(self, device: Device, payload: dict[str, Any], collapse: str, *, urgent: bool) -> None:
@@ -218,8 +242,8 @@ class Notifier:
                                  "message": answer.id, "hidden": hidden}
         if question is not None:
             state["question"] = {"block": question.id} if hidden else {
-                "block": question.id, "text": question.data["question"][:_QUESTION_CHARS],
-                "options": [option[:60] for option in question.data["options"][:3]]}
+                "block": question.id, "text": _cut(question.data["question"], _QUESTION_CHARS),
+                "options": [_cut(option, 60) for option in question.data["options"][:3]]}
         now = int(time.time())
         aps = {"timestamp": now, "event": "end" if over else "update", "content-state": state,
                **({"dismissal-date": now} if over else {})}

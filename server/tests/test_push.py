@@ -113,6 +113,41 @@ async def test_a_question_and_a_failure(suba: Harness, apple: FakeApple) -> None
     assert len(apple.alerts()) == 2  # neither the answers, turned off, nor what the user stopped
 
 
+LONG = {"accents": "é", "emojis": "👩‍🚀", "controls": "\x01"}  # two, up to four, and six bytes for a character
+
+
+@pytest.mark.parametrize("letter", LONG.values(), ids=LONG)
+async def test_apple_takes_the_longest_notification(suba: Harness, apple: FakeApple, letter: str) -> None:
+    await suba.start()
+    client = await paired(suba)
+    await client.call("PATCH", "/agents/assistant", {"name": letter * 3000, "phone": True})
+    options = [f"{number} {letter * 530}" for number in range(8)]
+    message = await client.say(tool("ask_user", question=letter * 5000, options=options), "main")
+    await client.call("PUT", f"/messages/{message['id']}/activity", {"token": "live"})
+    await client.call("PATCH", "/conversations", {"ids": ["main"], "title": letter * 5000})
+    question = await suba.until(lambda: apple.alerts() and apple.alerts()[0])
+    assert [option[:2] for option in question["options"]] == [f"{number} " for number in range(8)]
+    assert all(option.endswith("…") for option in question["options"])
+    shown = await block(suba)
+    assert question["block"] == shown["id"] and shown["data"]["options"] == options  # whole, with the message
+    await suba.until(lambda: any("question" in aps["content-state"] for aps in apple.activities()))
+    suba.service.answer_block(shown["id"], {"option": 0})
+    await suba.ends()
+    texts = {name: letter * 4500 for name in ("title", "notes", "list", "start", "end", "place")}
+    suba.app.say(tool("iphone", action="add_event", **texts))
+    phone = await suba.until(lambda: next((one for one in apple.alerts() if one["type"] == "phone"), None))
+    assert phone["phone"]["action"] == "add_event" and set(phone["phone"]) == {"action", *texts}
+    assert max(len(request.content) for request, _ in apple.sent) < 4096
+
+
+async def test_what_fits_is_not_cut(suba: Harness, apple: FakeApple) -> None:
+    await suba.start(phone=1)
+    await paired(suba)
+    suba.app.say(tool("iphone", action="add_reminder", title="é" * 200, notes="n" * 201, start="2026-12-24T18:00:00+01:00"))
+    phone = (await suba.until(lambda: apple.alerts() and apple.alerts()[0]))["phone"]
+    assert phone == {"action": "add_reminder", "title": "é" * 200, "notes": "n" * 199 + "…", "start": "2026-12-24T18:00:00+01:00"}
+
+
 async def test_a_token_that_apple_refuses_is_forgotten(suba: Harness, apple: FakeApple) -> None:
     await suba.start()
     client = await paired(suba)
