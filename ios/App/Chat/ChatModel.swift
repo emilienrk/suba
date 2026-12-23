@@ -164,6 +164,7 @@ final class ChatModel {
         let ids = Set(next.map(\.id))
         for id in byID.keys where !ids.contains(id) { (byID[id], contents[id]) = (nil, nil) }
         rows = next.reversed()
+        changed.formUnion(groupPictures())
         (isEmpty, working) = (rows.isEmpty, rows.first { $0.message.isUnderWay })
         lastAnswer = rows.first { $0.message.role == .agent && $0.message.kind == .chat }?.id
         if let justSent, byID[justSent] != nil {
@@ -176,6 +177,19 @@ final class ChatModel {
 
     private func content(_ message: Message) -> MessageRow.Content {
         .init(message: message, answers: answers.filter { answer in message.blocks.contains { $0.id == answer.key } })
+    }
+
+    /// Pictures sent one after the other show together, with the first of their messages. Gives the rows that changed.
+    private func groupPictures() -> [RowID] {
+        var changed: [RowID] = []
+        func show(_ pictures: [File], in message: Message) {
+            if byID[message.id]?.show(pictures) == true { changed.append(RowID(message: message.id, part: .album)) }
+        }
+        for group in Album.groups(rows.reversed().map(\.message)) {
+            show(group.flatMap(\.looseFiles).filter { $0.kind == .image }, in: group[0])
+            for message in group.dropFirst() { show([], in: message) }
+        }
+        return changed
     }
 
     private func show(_ works: [String: Live.Work]) {
@@ -235,7 +249,9 @@ final class ChatModel {
             (byID[message.id], contents[message.id]) = (row, content)
             rows.append(row)
         }
+        let changed = groupPictures()
         onChange?(.older)
+        if !changed.isEmpty { onChange?(.rows(Set(changed))) }
         return true
     }
 
@@ -343,6 +359,12 @@ final class ChatModel {
     }
 
     func row(_ id: String) -> MessageRow? { byID[id] }
+
+    /// The message whose rows show this one: its pictures may be with those of a message before it.
+    func holder(of message: String) -> String {
+        guard let index = rows.firstIndex(where: { $0.id == message }) else { return message }
+        return rows[index...].first { !$0.ids.isEmpty }?.id ?? message
+    }
 
     /// The answer whose text is coming on screen.
     var writing: MessageRow? { rows.prefix(40).first(where: \.isWriting) }

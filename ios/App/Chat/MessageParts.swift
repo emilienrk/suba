@@ -118,6 +118,21 @@ struct FileRow: View {
     }
 }
 
+/// The pictures of a message, or of several.
+struct PicturesRow: View {
+    let row: MessageRow
+    let model: ChatModel
+    @Environment(\.contentWidth) private var width
+
+    var body: some View {
+        let isMine = row.message.role == .user
+        AlbumView(row.album, picture: model.picture)
+            .frame(width: isMine || row.album.count == 1 ? min(width * 0.81, 300) : width)
+            .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
+            .padding(.top, 8)
+    }
+}
+
 /// The only place where a block is drawn.
 struct BlockRow: View {
     let block: Block

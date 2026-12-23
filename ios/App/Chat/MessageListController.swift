@@ -327,8 +327,9 @@ final class MessageListController: UIViewController {
     private func reveal(_ message: String) {
         applyRows()
         following = .nothing
+        let shown = model.holder(of: message)
         for _ in 0..<3 {  // the rows on the way had a guessed height the first time
-            guard let row = list.ids.lastIndex(where: { $0.message == message }) else { return }
+            guard let row = list.ids.lastIndex(where: { $0.message == shown }) else { return }
             let top = list.rect(at: row).maxY + list.contentInset.bottom - list.bounds.height
             list.contentOffset.y = max(bottom, top)
             list.layoutIfNeeded()
