@@ -72,8 +72,9 @@ final class PartSender: NSObject, URLSessionDataDelegate {
         }) { max($0, $1) }
     }
 
-    func cancel(_ file: String) async {
-        for task in await session?.allTasks ?? [] where task.taskDescription.flatMap(Part.init)?.file == file { task.cancel() }
+    /// Null: all of them.
+    func cancel(_ file: String?) async {
+        for task in await session?.allTasks ?? [] where file == nil || task.taskDescription.flatMap(Part.init)?.file == file { task.cancel() }
     }
 
     /// Everything under way ends. The session holds its delegate until this.

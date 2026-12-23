@@ -92,7 +92,7 @@ typealias Attachment = SubaCore.Attachment
         let cutting = Task {
             while !Task.isCancelled {
                 // Then long enough to end: a part that is cut each time never arrives.
-                try await Task.sleep(for: .milliseconds(cuts < 40 ? .random(in: 5...50) : 400))
+                try await Task.sleep(for: .milliseconds(cuts < 40 ? .random(in: 5...50) : 3_000))
                 proxy.cut()
                 (cuts, most) = (cuts + 1, max(most, memory()))
             }
@@ -247,6 +247,73 @@ typealias Attachment = SubaCore.Attachment
         _ = try Client(trial: Store())
         #expect(!Hideout.all.exists)
         await client.close()
+    }
+
+    // MARK: Shared from another app
+
+    /// The share extension, for as long as this lives. The app is closed.
+    private func share(_ message: OutgoingMessage, _ files: [Attachment], _ api: API, _ shared: SharedFolder) async throws -> ShareSender.Outcome {
+        let sender = ShareSender(api: api, shared: shared) { _ in .default }
+        let ready = try files.map { file in
+            let place = FilePlace(file.id, in: sender.folder(of: message.id))
+            try file.copy(to: place)
+            return Attachment(file: file.file, url: place.content!)
+        }
+        return try await sender.send(message, with: ready, to: "shared")
+    }
+
+    private func messages(_ api: API) async throws -> [Message] {
+        try await api.messages("shared", around: 1).filter { $0.role == .user }
+    }
+
+    @Test func aShareComesOnce() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let launched = try await launch(), server = launched.server, proxy = try await Proxy(to: server.port)
+        let credentials = try await pair(server, port: proxy.port), api = API(credentials, shelf: .none)
+        let shared = SharedFolder(folder.appending(path: "group")), inbox = folder.appending(path: "group/inbox")
+        let link = OutgoingMessage(id: "link", text: "Résume", shared: "Un article\nhttps://example.com/article")
+        #expect(try await share(link, [], api, shared) == .sent)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: inbox.path()).filter { $0.hasSuffix(".json") }.isEmpty)
+
+        // The app opens: it has nothing to say about it. Then a file, all of whose parts leave from the extension.
+        let photo = try file("photo.jpg", size: 20 << 20)
+        #expect(try await share(OutgoingMessage(id: "photo", text: ""), [photo], api, shared) == .sent)
+        try await until("the file is there") { received(server, photo).exists }
+        let client = try client(credentials, shared: shared)
+        client.resume()
+        try await until("the app has them") { try client.store.thread("shared").messages.count >= 3 && client.store.waitingConversations().isEmpty }
+        try await until("it is put away") { try client.store.uploads().isEmpty && !shared.files(of: "photo").exists }
+        #expect(try await messages(api).map(\.id) == ["link", "photo"])
+        let kept = try #require(try client.store.messages(["photo"]).first?.files.first)
+        #expect(try digest(#require(await client.files.local(kept))) == digest(photo.url))
+        await client.pause()
+
+        // Without a network, the item waits. The app sends it, with its file, once the network is back.
+        proxy.close()
+        let video = try file("vidéo.mov", size: 40 << 20)
+        #expect(try await share(OutgoingMessage(id: "video", text: "Regarde"), [video], api, shared) == .waiting)
+        #expect(shared.files(of: "video").exists)
+        client.resume()
+        #expect(try client.store.thread("shared").pending.map(\.message.id) == ["video"])
+        try await proxy.open()
+        try await until("the video is there", seconds: 60) { received(server, video).exists }
+        #expect(try digest(received(server, video)) == digest(video.url))
+        #expect(try await messages(api).map(\.id) == ["link", "photo", "video"])
+        #expect(try await messages(api)[0].shared == link.shared)
+        await client.close()
+    }
+
+    /// The server says no: the user is told at once, and nothing comes back later.
+    @Test func aShareThatIsRefused() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let launched = try await launch(), api = API(try await pair(launched.server), shelf: .none)
+        let shared = SharedFolder(folder.appending(path: "group")), photo = try file("photo.jpg", size: 100)
+        var message = OutgoingMessage(id: "m", text: "")
+        message.agent = "nobody"
+        await #expect(throws: APIError.self) { try await share(message, [photo], api, shared) }
+        var left = 0
+        shared.empty { _ in left += 1 }
+        #expect(left == 0 && !shared.files(of: "m").exists)
     }
 
     /// How many parts the server still misses. Null: it does not know this file.

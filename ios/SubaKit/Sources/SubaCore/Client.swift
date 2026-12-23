@@ -91,7 +91,7 @@ public final class Client {
     public func resume() {
         guard !isRunning, !isClosed else { return }
         isRunning = true
-        shared?.empty { try store.send($0.message, to: $0.conversation, at: $0.createdAt) }
+        adoptShares()
         show(Sync.Status.connecting)
         inOrder { [sync, outbox] in
             await sync.start()
@@ -127,7 +127,22 @@ public final class Client {
 
     /// iOS started the app because something was sent in the background, by this session.
     public func whenDelivered(_ session: String, _ action: @escaping @Sendable () -> Void) {
-        if session == PartSender.name { uploads.whenDone(action) } else { courier.whenDone(action) }
+        if session == PartSender.name {
+            uploads.whenDone(action)
+        } else if session.hasPrefix(ShareSender.session) {
+            Task {
+                await endShare(session)
+                action()
+            }
+        } else {
+            courier.whenDone(action)
+        }
+    }
+
+    /// Something was added while the app is not on the screen.
+    func leaveFromBackground() async {
+        guard !isRunning else { return sendWaiting() }
+        await inOrder { [outbox] in await outbox.handOver() }.value
     }
 
     /// Forgets everything that came from the server, and everything that was meant for it.

@@ -88,6 +88,9 @@ actor Uploads {
         for patience in patiences.values { Task { await patience.wake() } }
     }
 
+    /// Not in the tests.
+    nonisolated var isBackground: Bool { sender.isBackground }
+
     nonisolated func whenDone(_ action: @escaping @Sendable () -> Void) {
         sender.whenDone(action)
     }
@@ -188,7 +191,7 @@ actor Uploads {
     }
 
     /// A megabyte at a time. The part is there whole, or not at all.
-    @concurrent private static func cut(_ content: URL, from start: Int, size: Int, into url: URL) async throws {
+    @concurrent static func cut(_ content: URL, from start: Int, size: Int, into url: URL) async throws {
         guard url.fileSize != size else { return }
         let draft = url.appendingPathExtension("new"), files = FileManager.default
         try Data().write(to: draft)
