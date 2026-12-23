@@ -10,33 +10,16 @@ typealias Attachment = SubaCore.Attachment
 
 /// The files, against the real server.
 @MainActor @Suite(.serialized) struct UploadsTests {
-    private static let repository = (0..<6).reduce(URL(filePath: #filePath)) { url, _ in url.deletingLastPathComponent() }
     private let folder = URL.temporaryDirectory.appending(path: "files-\(UUID().uuidString)", directoryHint: .isDirectory)
 
     init() throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
-    private func launch() async throws -> LaunchedServer {
-        try await LaunchedServer(repository: Self.repository.appending(path: "server"))
-    }
-
-    private func pair(_ server: TrialServer, port: UInt16? = nil) async throws -> Credentials {
-        try await API.pair(#require(PairingLink(server.link(port: port))), name: "Test")
-    }
-
     /// `folder` is the one of the app: the same one is the same iPhone.
     private func client(_ credentials: Credentials, shared: SharedFolder? = nil) throws -> Client {
         let app = folder.appending(path: "app")
         return try Client(api: API(credentials, shelf: .none), store: Store(folder: app), folder: app, shared: shared, background: .default)
-    }
-
-    private func until(_ what: Comment, seconds: Double = 20, _ condition: () async throws -> Bool) async throws {
-        let end = ContinuousClock.now + .seconds(seconds)
-        while try await !condition() {
-            try #require(ContinuousClock.now < end, what)
-            try await Task.sleep(for: .milliseconds(30))
-        }
     }
 
     /// Of bytes that nothing can guess, a megabyte at a time.

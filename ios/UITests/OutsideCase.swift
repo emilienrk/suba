@@ -23,6 +23,14 @@ class OutsideCase: TrialCase {
         Self.isStarted = true
     }
 
+    /// Opens it again as it was left, with other arguments.
+    func reopen(_ arguments: [String] = []) {
+        app.terminate()
+        app.launchArguments = arguments
+        app.launch()
+        XCTAssert(app.tabBars.buttons["Discussions"].waitForExistence(timeout: 15))
+    }
+
     /// Throws when it does not come. A tap on what is not there would never end, in a test that is `async`.
     @discardableResult
     func need(_ element: XCUIElement, _ what: String, _ timeout: TimeInterval = 10) throws -> XCUIElement {

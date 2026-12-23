@@ -3,18 +3,8 @@ import SubaTesting
 import XCTest
 
 final class TasksTests: TrialCase {
-    private var unique: String { String(Int.random(in: 100_000..<1_000_000)) }
-
     private func card(_ name: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "identifier == 'task' AND label CONTAINS %@", name)).firstMatch
-    }
-
-    private func eventually(_ what: String, _ condition: () async throws -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
-        for _ in 0..<60 {
-            if try await condition() { return }
-            try await Task.sleep(for: .milliseconds(250))
-        }
-        XCTFail(what, file: file, line: line)
     }
 
     private func menu(_ name: String, _ choice: String) {

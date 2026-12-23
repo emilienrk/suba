@@ -9,13 +9,6 @@ final class VoiceTests: OutsideCase {
     private var notes: XCUIElementQuery { app.buttons.matching(identifier: "voice-play") }
     private var time: XCUIElement { app.staticTexts["voice-time"] }
 
-    private func reopen(_ arguments: [String] = []) {
-        app.terminate()
-        app.launchArguments = arguments
-        app.launch()
-        XCTAssert(app.tabBars.buttons["Discussions"].waitForExistence(timeout: 15))
-    }
-
     /// Slides far enough to lock the recording. The microphone can take more than a second to open: something is said once the time runs.
     private func lock() {
         microphone.center.press(forDuration: 1, thenDragTo: microphone.withOffset(dx: 0, dy: -140))

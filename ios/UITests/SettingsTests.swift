@@ -42,17 +42,6 @@ final class SettingsTests: TrialCase {
         field.typeText(text)
     }
 
-    /// Not at once: the stream brings what the server has just done.
-    private func eventually(_ what: String, _ condition: () async throws -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
-        for _ in 0..<60 {
-            if try await condition() { return }
-            try await Task.sleep(for: .milliseconds(250))
-        }
-        XCTFail(what, file: file, line: line)
-    }
-
-    private var unique: String { String(Int.random(in: 100_000..<1_000_000)) }
-
     // MARK: Agents
 
     /// It answers, and its CLI is started without what it takes to make a file.

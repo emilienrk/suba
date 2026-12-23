@@ -14,13 +14,6 @@ final class DictationTests: OutsideCase {
         try launchPaired()
     }
 
-    private func reopen(_ arguments: [String]) {
-        app.terminate()
-        app.launchArguments = arguments
-        app.launch()
-        XCTAssert(app.tabBars.buttons["Discussions"].waitForExistence(timeout: 15))
-    }
-
     private var intents: IntentDefinitions {
         IntentDefinitions(bundleIdentifier: String(Bundle(for: Self.self).bundleIdentifier!.dropLast(".uitests".count)))
     }

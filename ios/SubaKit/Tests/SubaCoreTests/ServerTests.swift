@@ -7,26 +7,8 @@ import Testing
 
 /// Against the real server and its fake agents.
 @MainActor @Suite(.serialized) struct ServerTests {
-    private static let repository = (0..<5).reduce(URL(filePath: #filePath)) { url, _ in url.deletingLastPathComponent() }
-
-    private func launch() async throws -> LaunchedServer {
-        try await LaunchedServer(repository: Self.repository.appending(path: "server"))
-    }
-
-    private func pair(_ server: TrialServer, port: UInt16? = nil) async throws -> Credentials {
-        try await API.pair(#require(PairingLink(server.link(port: port))), name: "Test")
-    }
-
     private func client(_ credentials: Credentials, folder: URL) throws -> Client {
         try Client(api: API(credentials, shelf: .none), store: Store(folder: folder), folder: folder, shared: nil, background: .default)
-    }
-
-    private func until(_ what: Comment, seconds: Double = 20, _ condition: () async throws -> Bool) async throws {
-        let end = ContinuousClock.now + .seconds(seconds)
-        while try await !condition() {
-            try #require(ContinuousClock.now < end, what)
-            try await Task.sleep(for: .milliseconds(30))
-        }
     }
 
     @Test func reach() async throws {
