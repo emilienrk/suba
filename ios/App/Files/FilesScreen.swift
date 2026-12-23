@@ -143,6 +143,7 @@ private struct KindBar: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(isOn ? Palette.background : Palette.text)
                 .padding(.horizontal, 15)
+                .padding(.vertical, 6)
                 .frame(minHeight: 44)
                 .background(isOn ? Palette.text : Palette.card, in: .capsule)
                 .contentShape(.capsule)
@@ -157,6 +158,7 @@ private struct FileTile: View {
     let about: String
     let open: () -> Void
     @Environment(Client.self) private var client
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button(action: open) {
@@ -168,7 +170,7 @@ private struct FileTile: View {
                     Text(verbatim: file.title).font(.subheadline.weight(.semibold)).truncationMode(.middle)
                     Text(verbatim: about).font(.footnote).foregroundStyle(Palette.muted)
                 }
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
                 .padding(.bottom, 12)
@@ -176,6 +178,7 @@ private struct FileTile: View {
             .foregroundStyle(Palette.text)
             .background(Palette.card)
             .clipShape(.rect(cornerRadius: 20))
+            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Palette.line) }  // a white document on white
             .contentShape([.interaction, .contextMenuPreview], .rect(cornerRadius: 20))
         }
         .buttonStyle(.plain)

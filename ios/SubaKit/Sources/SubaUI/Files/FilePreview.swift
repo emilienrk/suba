@@ -19,7 +19,8 @@ public struct FilePreview: View {
 
     public var body: some View {
         Palette.field
-            .overlay {
+            // The top of a document says more than its middle.
+            .overlay(alignment: image != nil && file.kind == .document ? .top : .center) {
                 if let image {
                     Image(decorative: image, scale: 1).resizable().scaledToFill()
                 } else {

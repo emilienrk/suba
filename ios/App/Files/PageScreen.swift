@@ -37,6 +37,7 @@ struct PageScreen: View {
                     ToolbarItem(placement: .topBarTrailing) { ShareLink("Partager", item: url) }
                 }
         }
+        .tint(Palette.text)  // the page has the colors
         .task {
             guard sandbox == nil else { return }
             do { try await open() } catch { hasFailed = true }
@@ -58,6 +59,7 @@ struct PageScreen: View {
         } else if let sandbox {
             PageView(sandbox: sandbox)
                 .clipShape(.rect(cornerRadius: 22))
+                .overlay { RoundedRectangle(cornerRadius: 22).strokeBorder(Palette.line).allowsHitTesting(false) }  // white on white
                 .padding(.horizontal, 12)
                 .accessibilityIdentifier("page")
         } else {
