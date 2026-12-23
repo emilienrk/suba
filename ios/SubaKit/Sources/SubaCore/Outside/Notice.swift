@@ -32,6 +32,17 @@ public struct Notice: Equatable, Sendable {
                 start: words("start"), end: words("end"), place: words("place"))
         }
     }
+
+    /// The same again, for a notification of our own about the same thing.
+    public var info: [String: Any] {
+        var info: [String: Any] = ["conversation": conversation, "message": message, "options": options]
+        (info["agent"], info["block"]) = (agent, block)
+        info["phone"] = phone.map { request in
+            ["action": request.action.rawValue, "title": request.title, "notes": request.notes, "list": request.list,
+             "start": request.start, "end": request.end, "place": request.place]
+        }
+        return info
+    }
 }
 
 extension Notice {

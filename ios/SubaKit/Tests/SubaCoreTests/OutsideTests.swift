@@ -28,6 +28,8 @@ import Testing
         #expect(question.options == ["Maintenant", "Cette nuit"] && question.agent == "veille" && question.phone == nil)
         let phone = try #require(try notice(Self.phone).phone)
         #expect(phone.action == .addReminder && phone.title == "Acheter du café" && phone.list == "")
+        #expect(try Notice(category: "PHONE", notice(Self.phone).info) == notice(Self.phone))
+        #expect(Notice(category: "QUESTION", question.info) == question)
         #expect(Notice(category: "QUESTION", ["probe": true]) == nil)
         for button in [Notice.Button.reply, .read, .retry, .accept, .refuse, .open, .option(0), .option(7)] {
             #expect(Notice.Button(id: button.id) == button)
@@ -114,7 +116,21 @@ import Testing
         try await store.apply(["messages": [Wrote.message("u2", 3, rev: 5, ["status": "stopped"])]], 5)
         #expect(try !store.turn("c").isAtWork)
         try await store.apply(["deleted": [["kind": "conversation", "id": "c"]]], 6)
-        #expect(try store.turn("c") == Turn(conversation: nil, answer: nil, waiting: nil, hasLeft: false))
+        #expect(try store.turn("c") == Turn(conversation: nil, last: [], leaving: nil))
+    }
+
+    /// An incognito conversation is only in memory.
+    @MainActor @Test func theWorkOfAnIncognitoOne() throws {
+        let live = Live()
+        func apply(_ messages: [JSONObject]) throws {
+            live.apply(try Wire.decode(Live.IncognitoChange.self, from: Wrote.data(["conversations": [Wrote.conversation("i")], "messages": messages])))
+        }
+        try apply([Wrote.message("u1", 1, in: "i", ["status": "queued"])])
+        #expect(Turn(live.rooms["i"]!).known == "u1")
+        try apply([Wrote.message("u1", 1, in: "i"), Wrote.message("a1", 2, in: "i", ["status": "running"])])
+        #expect(Turn(live.rooms["i"]!).known == "a1" && Turn(live.rooms["i"]!).isAtWork)
+        try apply([Wrote.message("a1", 2, in: "i")])
+        #expect(!Turn(live.rooms["i"]!).isAtWork)
     }
 
     @Test func theBadge() async throws {

@@ -15,6 +15,18 @@ public struct Turn: Equatable, Sendable {
     public var isAtWork: Bool { waiting != nil || answer?.isUnderWay == true }
     /// A message of the turn that the server knows.
     public var known: String? { answer?.isUnderWay == true ? answer?.id : hasLeft ? waiting : nil }
+
+    init(conversation: Conversation?, last: [Message], leaving: String?) {
+        self.conversation = conversation
+        answer = last.last { $0.role == .agent }
+        let queued = last.last { $0.role == .user && [.waiting, .queued].contains($0.status) }?.id
+        (waiting, hasLeft) = (queued ?? leaving, queued != nil)
+    }
+
+    /// Of an incognito conversation, which is not in the database.
+    public init(_ room: Live.Room) {
+        self.init(conversation: room.conversation, last: room.messages, leaving: nil)
+    }
 }
 
 extension Store {
@@ -29,15 +41,13 @@ extension Store {
 
     private static func turn(_ db: Database, _ id: String) throws -> Turn {
         // What is not over is at the end: no need to read a conversation of two thousand messages.
-        let last = try Row.fetchAll(db, sql: "SELECT id, json FROM messages WHERE conversation_id = ? ORDER BY position DESC LIMIT 30",
-                                    arguments: [id]).map { try Wire.decode(Message.self, from: Data(($0["json"] as String).utf8)) }
+        let last = try String.fetchAll(db, sql: "SELECT json FROM messages WHERE conversation_id = ? ORDER BY position DESC LIMIT 30",
+                                       arguments: [id]).reversed().map { try Wire.decode(Message.self, from: Data($0.utf8)) }
         let leaving = try String.fetchOne(db, sql: """
             SELECT id FROM outbox WHERE conversation_id = ? AND kind = 'message' AND error IS NULL AND id NOT IN (SELECT id FROM messages)
             ORDER BY n DESC LIMIT 1
             """, arguments: [id])
-        let queued = last.first { $0.role == .user && [.waiting, .queued].contains($0.status) }?.id
-        return Turn(conversation: try conversation(db, id), answer: last.first { $0.role == .agent }, waiting: queued ?? leaving,
-                    hasLeft: queued != nil)
+        return Turn(conversation: try conversation(db, id), last: last, leaving: leaving)
     }
 
     /// For the badge of the app: the conversations with something new, counted like the server does.
