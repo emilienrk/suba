@@ -47,6 +47,15 @@ final class ChatModel {
     let attachments: Attachments
     /// Shows the files of the messages.
     let opener = FileOpener()
+    /// The message whose text is in a sheet, to choose a passage of.
+    var selecting: MessageRow?
+    var isSearching = false
+    /// The keyboard is wanted, with the cursor after what is in the field.
+    var isAsking = false
+    /// Waits for a yes.
+    var rewinding: Rewind?
+    /// The conversation that goes on from this one, to open.
+    var next: Router.Chat?
     /// A file of the user that cannot leave: once more, or never?
     var stuck: File?
     @ObservationIgnored private(set) lazy var voice = VoiceInput(conversation: id, first: { [weak self] in
@@ -398,6 +407,46 @@ final class ChatModel {
     func delete(_ row: MessageRow) {
         errand.run([.conflict: String(localized: "L’agent a déjà reçu ce message.")]) { [client] in
             try await client.api.deleteMessage(row.id)
+        }
+    }
+
+    // MARK: From an earlier message
+
+    /// Null when there is nothing to erase.
+    func rewind(to row: MessageRow) -> Rewind? {
+        guard row.delivery == .received else { return nil }
+        return Rewind(to: row.message, in: rows.reversed().filter { $0.delivery == .received }.map(\.message))
+    }
+
+    /// The question goes to the field first: it must not be lost if the answer of the server is.
+    func goBack(_ rewind: Rewind) {
+        let conflict = String(localized: "D’autres messages sont arrivés entre-temps : rien n’a été supprimé. Lis-les, puis recommence.")
+        errand.run([.conflict: conflict]) { [self] in
+            guard client.isConnected else { throw URLError(.notConnectedToInternet) }  // the field does not move for nothing
+            let before = draft.text
+            if !rewind.text.isEmpty { propose(rewind.text) }
+            draft.save()
+            let proposed = draft.text
+            do {
+                try await client.goBack(rewind)
+            } catch let error as APIError where error.code == .conflict {
+                if draft.text == proposed { draft.text = before }
+                throw error
+            }
+            Voice.shared.player.forget(rewind.gone)
+        }
+    }
+
+    /// The server starts from an answer that is over.
+    func canBranch(from row: MessageRow) -> Bool {
+        guard row.delivery == .received else { return false }
+        if row.message.role == .agent { return !row.message.isUnderWay }
+        return rows.first { $0.message.role == .agent && $0.message.position < row.message.position }?.message.isUnderWay != true
+    }
+
+    func branch(from row: MessageRow) {
+        errand.run { [self] in
+            next = Router.Chat(id: try await client.branch(from: row.message, in: id), agent: choice.agent)
         }
     }
 

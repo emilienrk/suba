@@ -129,6 +129,11 @@ final class VoicePlayer {
         kept = nil
     }
 
+    /// The same, if it is one of these messages.
+    func forget(_ messages: Set<String>) {
+        if [item?.id, kept?.id].contains(where: { $0.map(messages.contains) == true }) { forget() }
+    }
+
     // MARK: The sound
 
     private func open() async throws {
