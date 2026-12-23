@@ -1,0 +1,126 @@
+import SubaCore
+import SubaUI
+import SwiftUI
+
+/// What a line of the list can do, in its menu.
+struct ConversationMenu: View {
+    let conversation: Conversation
+    let act: (ConversationAction) -> Void
+    @Environment(Client.self) private var client
+
+    var body: some View {
+        Button(conversation.pinned ? "Désépingler" : "Épingler", systemImage: conversation.pinned ? "pin.slash" : "pin") {
+            client.change([conversation.id], ConversationChanges(pinned: !conversation.pinned))
+        }
+        Button(conversation.locked ? "Retirer le verrou" : "Verrouiller", systemImage: conversation.locked ? "lock.open" : "lock") {
+            client.toggleLock(of: conversation)
+        }
+        Button("Renommer", systemImage: "pencil") { act(.rename(conversation)) }
+        Button(conversation.archived ? "Désarchiver" : "Archiver", systemImage: conversation.archived ? "tray.and.arrow.up" : "archivebox") {
+            client.change([conversation.id], ConversationChanges(archived: !conversation.archived))
+        }
+        Button("Sélectionner", systemImage: "checkmark.circle") { act(.select(conversation)) }
+        Divider()
+        Button("Supprimer", systemImage: "trash", role: .destructive) { act(.delete([conversation])) }.tint(.red)
+    }
+}
+
+/// What has to be asked first, or that belongs to the list.
+enum ConversationAction {
+    case rename(Conversation), select(Conversation), delete([Conversation])
+}
+
+extension Client {
+    /// Whoever holds the iPhone can lock a conversation. Only its owner takes the lock off.
+    func toggleLock(of conversation: Conversation) {
+        Task {
+            if conversation.locked {
+                guard (try? await Owner.confirm(String(localized: "Retirer le verrou d’une discussion"))) == true else { return }
+            }
+            change([conversation.id], ConversationChanges(locked: !conversation.locked))
+        }
+    }
+}
+
+extension View {
+    func renaming(_ conversation: Binding<Conversation?>) -> some View { modifier(Renaming(conversation: conversation)) }
+
+    /// Asks first. `done` comes once they are deleted.
+    func deleting(_ conversations: Binding<[Conversation]>, done: @escaping () -> Void = {}) -> some View {
+        modifier(Deleting(conversations: conversations, done: done))
+    }
+}
+
+private struct Renaming: ViewModifier {
+    @Binding var conversation: Conversation?
+    @Environment(Client.self) private var client
+    @State private var title = ""
+
+    func body(content: Content) -> some View {
+        content
+            .alert("Renommer", isPresented: Binding { conversation != nil } set: { if !$0 { conversation = nil } }, presenting: conversation) { conversation in
+                TextField("Titre", text: $title)
+                Button("Annuler", role: .cancel) {}
+                Button("Renommer") { client.change([conversation.id], ConversationChanges(title: title)) }.disabled(title.trimmed.isEmpty)
+            }
+            .onChange(of: conversation?.id) { if let conversation { title = conversation.title } }
+    }
+}
+
+private struct Deleting: ViewModifier {
+    @Binding var conversations: [Conversation]
+    let done: () -> Void
+    @Environment(Client.self) private var client
+    @State private var errand = Errand()
+
+    func body(content: Content) -> some View {
+        content
+            .alert(question, isPresented: Binding { !conversations.isEmpty } set: { if !$0 { conversations = [] } }, presenting: conversations) { conversations in
+                Button("Annuler", role: .cancel) {}
+                Button("Supprimer", role: .destructive) {
+                    errand.run {
+                        try await client.delete(conversations.map(\.id))
+                        done()
+                    }
+                }
+            } message: { conversations in
+                Text(conversations.count == 1 ? "Ses messages et ses fichiers sont effacés du serveur et de tous tes appareils."
+                    : "Leurs messages et leurs fichiers sont effacés du serveur et de tous tes appareils.")
+            }
+            .alert(errand)
+    }
+
+    private var question: LocalizedStringKey {
+        conversations.count == 1 ? "Supprimer « \(conversations[0].title) » ?" : "Supprimer ces \(conversations.count) discussions ?"
+    }
+}
+
+/// Its last question and answer, above the menu.
+struct ConversationPeek: View {
+    let row: ConversationRow
+    @Environment(Client.self) private var client
+
+    var body: some View {
+        let messages = last
+        VStack(alignment: .leading, spacing: 12) {
+            Text(row.conversation.title).font(.headline).lineLimit(2)
+            ForEach(messages) { message in
+                if message.role == .user {
+                    BubbleView(message.text).lineLimit(4).environment(\.contentWidth, 304)
+                } else {
+                    Text(verbatim: message.text.plain).lineLimit(12)
+                }
+            }
+            if messages.isEmpty { Text(verbatim: row.conversation.preview.plain).foregroundStyle(Palette.muted) }
+        }
+        .foregroundStyle(Palette.text)
+        .padding(18)
+        .frame(width: 340, alignment: .leading)
+        .background(Palette.background)
+    }
+
+    private var last: [Message] {
+        let ids = (try? client.store.thread(row.id))?.messages.suffix(2).map(\.id) ?? []
+        return ((try? client.store.messages(ids)) ?? []).filter { !$0.text.isEmpty }
+    }
+}
