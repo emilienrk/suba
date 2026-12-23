@@ -36,9 +36,9 @@ extension Backend {
 }
 
 extension Voice {
-    /// « Vivienne », of « Microsoft Vivienne Online (Natural) - French (France) ».
+    /// « Vivienne », of « Microsoft VivienneMultilingual Online (Natural) - French (France) ». Another name stays as it is.
     public var shortName: String {
-        let short = name.replacing(/^Microsoft | Online \(Natural\).*$/, with: "").replacing("Multilingual", with: "")
-        return id.contains("Multilingual") ? String(localized: "\(short), toutes les langues", bundle: .module) : short
+        guard let found = name.wholeMatch(of: /Microsoft (\w+?)(Multilingual)? Online \(Natural\).*/) else { return name }
+        return found.2 == nil ? String(found.1) : String(localized: "\(String(found.1)), toutes les langues", bundle: .module)
     }
 }

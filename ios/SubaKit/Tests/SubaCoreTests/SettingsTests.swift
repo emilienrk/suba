@@ -50,6 +50,11 @@ import Testing
         #expect(try json(draft.changes(from: base)) == #"{"name":"Autre"}"#)
     }
 
+    @Test func serversForSomeEngines() throws {
+        let servers = try Wire.decode([MCPServer].self, from: Data(#"[{"name": "mail", "backends": ["claude"]}, {"name": "files", "backends": null}]"#.utf8))
+        #expect(servers == [.init(name: "mail", backends: ["claude"]), .init(name: "files", backends: nil)])
+    }
+
     @Test func facts() {
         func file(_ text: String) -> Memory.Document {
             .init(name: "USER.md", text: text, facts: text.split(separator: "\n").map { .init(text: String($0), quotes: "") })
@@ -73,11 +78,11 @@ import Testing
     }
 
     @Test(arguments: [
-        ("fr-FR-DeniseNeural", "Microsoft Denise Online (Natural) - French (France)", "Denise"),
-        ("fr-FR-VivienneMultilingualNeural", "Microsoft VivienneMultilingual Online (Natural) - French (France)", "Vivienne, toutes les langues"),
-        ("fr-FR-Chirp3-HD-Aoede", "Aoede", "Aoede"),
+        ("Microsoft Denise Online (Natural) - French (France)", "Denise"),
+        ("Microsoft VivienneMultilingual Online (Natural) - French (France)", "Vivienne, toutes les langues"),
+        ("Aoede (Chirp 3 HD)", "Aoede (Chirp 3 HD)"),
     ])
-    func voices(id: String, name: String, short: String) {
-        #expect(Voice(id: id, name: name, language: "fr-FR").shortName == short)
+    func voices(name: String, short: String) {
+        #expect(Voice(id: "any", name: name, language: "fr-FR").shortName == short)
     }
 }
