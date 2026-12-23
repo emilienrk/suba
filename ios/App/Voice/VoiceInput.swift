@@ -16,6 +16,8 @@ final class VoiceInput {
         /// This iPhone cannot dictate in this language: a voice note goes instead.
         case dictationUnavailable
         case busy, failed
+        /// Incognito: nothing is kept of a voice note that has not left, but its words when this iPhone wrote them down.
+        case failedIncognito, lost, leftAsWords
     }
 
     var gesture = VoiceGesture()
@@ -78,7 +80,7 @@ final class VoiceInput {
         case .start: Task { await record() }
         case .lock: break
         case .cancel: voice.recorder.cancel()
-        case .send: sending = Task { await finish() }
+        case .send: sending = Task { await finish(field) }
         }
     }
 
@@ -135,15 +137,24 @@ final class VoiceInput {
         }
     }
 
-    private func finish() async {
+    private func finish(_ field: Binding<String>) async {
         await attempt {
             guard var note = try await voice.recorder.finish() else { return notice = .holdToRecord }
             isWriting = true
             defer { isWriting = false }
             note.file.info.transcript = await text(of: note)
-            defer { if isIncognito { note.discard() } }  // it has left, or it never will
-            try await send(note)
-            note.discard()
+            guard isIncognito else {
+                try await send(note)
+                return note.discard()
+            }
+            defer { note.discard() }  // it has left, or it never will
+            do {
+                try await send(note)
+            } catch let error where !(error is CancellationError) {
+                guard let transcript = note.file.info.transcript else { return notice = .lost }
+                field.wrappedValue = [field.wrappedValue, transcript].filter { !$0.isEmpty }.joined(separator: " ")
+                notice = .leftAsWords
+            }
         }
     }
 
@@ -172,8 +183,10 @@ final class VoiceInput {
             field.wrappedValue = written
             if state == .idle { break }
         }
-        if voice.dictation.error != nil { notice = .failed }
+        if voice.dictation.error != nil { notice = failure }
     }
+
+    private var failure: Notice { isIncognito ? .failedIncognito : .failed }
 
     /// False when it did not work, and `notice` says why.
     @discardableResult private func attempt(_ action: () async throws -> Void) async -> Bool {
@@ -190,7 +203,7 @@ final class VoiceInput {
         } catch VoiceError.busy {
             notice = .busy
         } catch {
-            notice = .failed
+            notice = failure
         }
         return false
     }
