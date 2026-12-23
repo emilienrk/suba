@@ -30,7 +30,7 @@ final class VoiceInput {
     @ObservationIgnored var words: [String] = []
     @ObservationIgnored private let conversation: String
     @ObservationIgnored private let isIncognito: Bool
-    @ObservationIgnored private let send: (VoiceNote) throws -> Void
+    @ObservationIgnored private let send: @MainActor (VoiceNote) async throws -> Void
     @ObservationIgnored private let voice = Voice.shared
     @ObservationIgnored private var sending: Task<Void, Never>?
     @ObservationIgnored private var restoring: Task<Void, Never>?
@@ -40,7 +40,7 @@ final class VoiceInput {
     /// is then erased, or kept if it throws: see `VoiceRecorder.leaving`.
     init(
         conversation: String, isIncognito: Bool = false, first: @escaping () -> Conversation.Choice? = { nil },
-        send: @escaping (VoiceNote) throws -> Void
+        send: @escaping @MainActor (VoiceNote) async throws -> Void
     ) {
         self.conversation = conversation
         self.isIncognito = isIncognito
@@ -141,7 +141,8 @@ final class VoiceInput {
             isWriting = true
             defer { isWriting = false }
             note.file.info.transcript = await text(of: note)
-            try send(note)
+            defer { if isIncognito { note.discard() } }  // it has left, or it never will
+            try await send(note)
             note.discard()
         }
     }

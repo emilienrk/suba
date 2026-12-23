@@ -21,7 +21,10 @@ final class ChatModel {
     static let signposter = OSSignposter(subsystem: "suba", category: "chat")
 
     let id: String
+    let isIncognito: Bool
     let client: Client
+    /// Of its messages.
+    let files: Files
     /// Null until something is written in it.
     private(set) var conversation: Conversation?
     /// Who will answer the first message, and with what.
@@ -56,15 +59,23 @@ final class ChatModel {
     var rewinding: Rewind?
     /// The conversation that goes on from this one, to open.
     var next: Router.Chat?
+    /// It was incognito, and the server has forgotten it.
+    private(set) var isOver = false
     /// A file of the user that cannot leave: once more, or never?
     var stuck: File?
-    @ObservationIgnored private(set) lazy var voice = VoiceInput(conversation: id, first: { [weak self] in
+    @ObservationIgnored private(set) lazy var voice = VoiceInput(conversation: id, isIncognito: isIncognito, first: { [weak self] in
         guard let self, conversation == nil else { return nil }
         return first
     }) { [weak self] note in
         guard let self else { throw CancellationError() }  // never: `close` waits for it
         justSent = note.file.id
-        do { try client.send(note, first: first) } catch { justSent = nil; throw error }
+        do {
+            guard isIncognito else { return try client.send(note, first: first) }
+            try await client.sendIncognito(OutgoingMessage(id: note.file.id, text: ""), with: [Attachment(file: note.file, url: note.url)], to: id)
+        } catch {
+            justSent = nil
+            throw error
+        }
     }
 
     /// First what can be on screen, and the rest right after: the conversation opens at once.
@@ -81,18 +92,26 @@ final class ChatModel {
     /// There is nothing before it, on the server either.
     @ObservationIgnored private var isWhole = false
     @ObservationIgnored private var justSent: String?
+    /// Incognito: sent again, the same words keep their id, in case the server has them.
+    @ObservationIgnored private var attempt: OutgoingMessage?
+    @ObservationIgnored private var isKept = false
     @ObservationIgnored private var followers: [Task<Void, Never>] = []
+    @ObservationIgnored private var entering: Task<Void, Never>?
     @ObservationIgnored private var isVisible = false
     /// From here to the first frame with messages, which the list ends.
     @ObservationIgnored var opening: OSSignpostIntervalState?
 
-    init(id: String, agent: String?, client: Client, attachments: Attachments) {
+    init(id: String, agent: String?, client: Client, attachments: Attachments, isIncognito: Bool = false) {
         opening = Self.signposter.beginInterval("Open")
-        self.id = id
-        self.client = client
+        (self.id, self.client, self.isIncognito) = (id, client, isIncognito)
+        files = isIncognito ? client.incognitoFiles(id) : client.files
         first = Conversation.Choice(agent: agent ?? client.agents.first?.id ?? "")
-        draft = Draft(id, client.store)
+        draft = Draft(id, isIncognito ? nil : client.store)
         self.attachments = attachments
+        guard !isIncognito else {
+            (isWhole, beginning) = (true, .min)
+            return
+        }
         guard let thread = try? client.store.thread(id) else { return }
         let page = thread.messages.suffix(Self.firstPage)
         let found = Self.load(page.map(\.id), client.store)
@@ -106,28 +125,49 @@ final class ChatModel {
         guard followers.isEmpty else { return }
         voice.open()
         followers = [
-            Task { [weak self, id, store = client.store] in
-                do {
-                    for try await thread in store.following(id) {
-                        guard let self else { return }
-                        await self.follow(thread)
-                    }
-                } catch {}
-            },
+            isIncognito ? followRoom() : followStore(),
             Task { [weak self, live = client.live] in
                 for await works in Observations({ live.works }) {
                     guard let self else { return }
                     self.show(works)
                 }
             },
-            Task { [client, id] in try? await client.sync.fill(id) },
         ]
+        if !isIncognito { followers.append(Task { [client, id] in try? await client.sync.fill(id) }) }
+    }
+
+    private func followStore() -> Task<Void, Never> {
+        Task { [weak self, id, store = client.store] in
+            do {
+                for try await thread in store.following(id) {
+                    guard let self else { return }
+                    await self.follow(thread)
+                }
+            } catch {}
+        }
+    }
+
+    private func followRoom() -> Task<Void, Never> {
+        entering = Task { [client, id, first] in try? await client.openIncognito(id, agent: first.agent) }  // each message tries again
+        return Task { [weak self, id, live = client.live] in
+            var wasThere = false
+            for await room in Observations({ live.rooms[id] }) {
+                guard let self else { return }
+                if let room {
+                    wasThere = true
+                    self.show(room.thread, await Self.parseAside(room.messages.filter { self.contents[$0.id]?.message.rev != $0.rev }))
+                } else if wasThere, !self.isKept {
+                    return self.isOver = true
+                }
+            }
+        }
     }
 
     func close() {
         for follower in followers { follower.cancel() }
         followers = []
         onChange = nil
+        guard !isIncognito else { return leaveIncognito() }
         draft.save()
         Task {
             await voice.close()
@@ -136,15 +176,33 @@ final class ChatModel {
         }
     }
 
+    private func leaveIncognito() {
+        let shown = Set(rows.flatMap { [$0.id] + $0.message.files.map(\.id) })
+        Task {
+            Voice.shared.player.forget(shown)
+            await voice.close()
+            // After what is under way, which would open it again.
+            await entering?.value
+            for await isBusy in Observations({ [errand] in errand.isRunning }) where !isBusy { break }
+            if !isKept { await client.closeIncognito(id) }
+        }
+    }
+
     private typealias Loaded = [(message: Message, blocks: [MarkdownBlock])]
 
     private nonisolated static func load(_ ids: [String], _ store: Store) -> Loaded {
-        ((try? store.messages(ids)) ?? []).map { message in
+        parse((try? store.messages(ids)) ?? [])
+    }
+
+    private nonisolated static func parse(_ messages: [Message]) -> Loaded {
+        messages.map { message in
             (message, message.role == .agent && !message.isUnderWay ? MarkdownParser.blocks(message.text) : [])
         }
     }
 
     @concurrent private static func loadAside(_ ids: [String], _ store: Store) async -> Loaded { load(ids, store) }
+
+    @concurrent private static func parseAside(_ messages: [Message]) async -> Loaded { parse(messages) }
 
     private func follow(_ thread: MessageThread) async {
         let known = Dictionary(uniqueKeysWithValues: headers.map { ($0.id, $0.rev) })
@@ -303,18 +361,54 @@ final class ChatModel {
         }
     }
 
+    /// It leaves the field once the server has it: nothing of it waits on the iPhone.
+    func sendIncognito() {
+        let written = draft.text, text = written.trimmingCharacters(in: .whitespacesAndNewlines)
+        let message = attempt.flatMap { $0.text == text ? $0 : nil } ?? OutgoingMessage(text: text)
+        attempt = message
+        errand.run { [self] in
+            justSent = message.id
+            do {
+                try await attachments.sendIncognito(message)
+            } catch {
+                justSent = nil
+                throw error
+            }
+            attempt = nil
+            if draft.text == written { draft.text = "" }
+        }
+    }
+
+    /// The server refuses while an agent works.
+    var canKeep: Bool { !isEmpty && !errand.isRunning && working == nil }
+
+    func keep() {
+        errand.run([.conflict: String(localized: "L’agent travaille encore. Garde la discussion quand il a fini.")]) { [self] in
+            isKept = true  // before the answer: the stream may tell first that it is over
+            do {
+                try await client.keepIncognito(id, draft: draft.text)
+            } catch {
+                isKept = false
+                throw error
+            }
+            next = Router.Chat(id: id)
+        }
+    }
+
     // MARK: Files
 
     func open(_ file: File) {
-        if !file.complete, case .failed = client.files.transfer(file.id).state { return stuck = file }
+        if !file.complete, case .failed = files.transfer(file.id).state { return stuck = file }
         UIApplication.shared.closeKeyboard()
-        opener.open(file, in: client.files)
+        opener.open(file, in: files)
     }
 
     /// Its whole message comes back: the server does not give an agent a part of it.
     func takeBack(_ file: File) {
         guard let row = rows.first(where: { row in row.message.files.contains { $0.id == file.id } }) else { return }
-        errand.run([.conflict: String(localized: "L’agent a déjà reçu ce message.")]) { [client] in try await client.takeBack(row.id) }
+        errand.run([.conflict: String(localized: "L’agent a déjà reçu ce message.")]) { [client, isIncognito] in
+            if isIncognito { try await client.api.deleteMessage(row.id) } else { try await client.takeBack(row.id) }
+        }
     }
 
     /// Words for the field, from a page. What the user was writing stays.
@@ -337,16 +431,17 @@ final class ChatModel {
     }
 
     func listen(to note: File) {
-        play(note.id, speed: 1) { [client] player, item in
-            try await player.toggle(item, .file { try await client.files.whole(note) })
+        play(note.id, speed: 1) { [files] player, item in
+            try await player.toggle(item, .file { try await files.whole(note) })
         }
     }
 
     /// The server reads it, or the iPhone when the server cannot: without a network, above its limit, or if it has no voice.
     func listen(to row: MessageRow) {
         let text = row.message.text
-        play(row.id, speed: Preferences.speed) { [client] player, item in
-            guard client.isConnected, text.count <= 50_000 else { return try await player.toggle(item, .text(text)) }
+        play(row.id, speed: Preferences.speed) { [client, isIncognito] player, item in
+            // The server would send an incognito one to Microsoft.
+            guard client.isConnected, !isIncognito, text.count <= 50_000 else { return try await player.toggle(item, .text(text)) }
             do {
                 try await player.toggle(item, .download { try await client.api.speech(row.id) })
             } catch let error as APIError where error.code == .unavailable {
@@ -357,7 +452,7 @@ final class ChatModel {
 
     /// `speed` is the first one: the user may change it on the way.
     private func play(_ id: String, speed: Double, _ work: @escaping (VoicePlayer, VoicePlayer.Item) async throws -> Void) {
-        let player = Voice.shared.player, isLocked = conversation?.locked == true
+        let player = Voice.shared.player, isLocked = isIncognito || conversation?.locked == true
         if player.item?.id != id { player.speed = speed }
         let title = isLocked ? nil : conversation?.title
         let item = VoicePlayer.Item(id: id, title: title ?? "Suba", subtitle: isLocked ? nil : agent?.name)
@@ -380,7 +475,9 @@ final class ChatModel {
 
     /// From the next turn on.
     func change(_ changes: ConversationChanges) {
-        if conversation == nil { first.apply(changes) } else { client.change([id], changes) }
+        if isIncognito {
+            errand.run { [client, id] in try await client.api.changeConversations([id], changes) }
+        } else if conversation == nil { first.apply(changes) } else { client.change([id], changes) }
     }
 
     /// Also gives up on what was to run again by itself.
@@ -389,17 +486,17 @@ final class ChatModel {
     }
 
     func resume(_ row: MessageRow) {
-        errand.run { [client, id] in
+        errand.run { [client, id, isIncognito] in
             try await client.api.resume(row.id)
-            client.onSend?(id)
+            if !isIncognito { client.onSend?(id) }
         }
     }
 
     /// Another `backend` becomes the conversation's.
     func retry(_ row: MessageRow, with backend: String? = nil) {
-        errand.run { [client, id] in
+        errand.run { [client, id, isIncognito] in
             try await client.api.retry(row.id, backend: backend)
-            client.onSend?(id)
+            if !isIncognito { client.onSend?(id) }
         }
     }
 
@@ -414,7 +511,7 @@ final class ChatModel {
 
     /// Null when there is nothing to erase.
     func rewind(to row: MessageRow) -> Rewind? {
-        guard row.delivery == .received else { return nil }
+        guard row.delivery == .received, !isIncognito else { return nil }
         return Rewind(to: row.message, in: rows.reversed().filter { $0.delivery == .received }.map(\.message))
     }
 
@@ -439,7 +536,7 @@ final class ChatModel {
 
     /// The server starts from an answer that is over.
     func canBranch(from row: MessageRow) -> Bool {
-        guard row.delivery == .received else { return false }
+        guard row.delivery == .received, !isIncognito else { return false }
         if row.message.role == .agent { return !row.message.isUnderWay }
         return rows.first { $0.message.role == .agent && $0.message.position < row.message.position }?.message.isUnderWay != true
     }
@@ -461,14 +558,15 @@ final class ChatModel {
 
     /// Kept as long as the app: a half-filled form is still there after a look at another conversation.
     private static let drafts = BlockDrafts()
+    private let ownDrafts = BlockDrafts()
 
     /// What the cards of a message do.
     func actions(of message: String) -> BlockActions {
         BlockActions(
-            drafts: Self.drafts,
-            answer: { [client, id] block, answer in
+            drafts: isIncognito ? ownDrafts : Self.drafts,
+            answer: { [client, id, isIncognito] block, answer in
                 switch answer {
-                case .secret, .refused: _ = try await client.api.answer(block.id, answer)
+                case _ where isIncognito, .secret, .refused: _ = try await client.api.answer(block.id, answer)
                 default: try client.answer(block.id, in: id, answer)
                 }
             },
@@ -479,7 +577,7 @@ final class ChatModel {
     }
 
     var picture: BlockActions.Picture {
-        { [client] in try await client.files.picture($0, isWhole: $1 == .whole) }
+        { [files] in try await files.picture($0, isWhole: $1 == .whole) }
     }
 
     /// Everything that the agent wrote is on screen: what comes under it can show.
@@ -495,7 +593,7 @@ final class ChatModel {
 
     /// Up to the answer being written: it is not read before it is over.
     private func markRead() {
-        guard isVisible else { return }
+        guard isVisible, !isIncognito else { return }
         let end = rows.last { $0.message.isUnderWay }?.message.position ?? .max
         guard let last = headers.last(where: { $0.position < end }), last.position > conversation?.readThrough ?? 0 else { return }
         client.markRead(id, through: last.position)
@@ -542,14 +640,15 @@ final class Draft {
     var text: String { didSet { saveSoon() } }
 
     @ObservationIgnored private let conversation: String
-    @ObservationIgnored private let store: Store
+    /// Null: it is only in memory.
+    @ObservationIgnored private let store: Store?
     @ObservationIgnored private var saved: String
     @ObservationIgnored private var saving: Task<Void, Never>?
 
-    init(_ conversation: String, _ store: Store) {
+    init(_ conversation: String, _ store: Store?) {
         self.conversation = conversation
         self.store = store
-        saved = (try? store.draft(conversation)) ?? ""
+        saved = (try? store?.draft(conversation)) ?? ""
         text = saved
     }
 
@@ -563,7 +662,7 @@ final class Draft {
 
     func save() {
         saving?.cancel()
-        guard text != saved, (try? store.keep(draft: text, of: conversation)) != nil else { return }
+        guard let store, text != saved, (try? store.keep(draft: text, of: conversation)) != nil else { return }
         saved = text
     }
 }

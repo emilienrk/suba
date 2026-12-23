@@ -320,7 +320,7 @@ typealias Attachment = SubaCore.Attachment
         let launched = try await launch(), server = launched.server, client = try client(await pair(server)), conversation = newID()
         client.resume()
         try await until("the first connection") { client.isConnected }
-        try await client.api.openIncognito(conversation, agent: "assistant")
+        try await client.openIncognito(conversation, agent: "assistant")
         let photo = try file("très secret.bin", size: 20 << 20)
         try await client.sendIncognito(OutgoingMessage(id: "m", text: "SAY vu"), with: [photo], to: conversation)
         try await until("the agent has it") { client.live.rooms[conversation]?.messages.last?.role == .agent }
@@ -333,12 +333,81 @@ typealias Attachment = SubaCore.Attachment
         #expect(!url.exists)
 
         // The app is killed before the end of another one.
-        try await client.api.openIncognito("other", agent: "assistant")
+        try await client.openIncognito("other", agent: "assistant")
         try await client.sendIncognito(OutgoingMessage(id: "n", text: "SAY vu"), with: [photo], to: "other")
         #expect(Hideout.all.exists)
         _ = try Client(trial: Store())
         #expect(!Hideout.all.exists)
         await client.close()
+    }
+
+    /// All that is written of one is its id, for an app that is killed in the middle: the next one closes it.
+    @Test func anIncognitoOneIsClosedLater() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let launched = try await launch(), server = launched.server, credentials = try await pair(server), id = newID()
+        var client = try self.client(credentials)
+        client.resume()
+        try await until("the first connection") { client.isConnected }
+        try await client.openIncognito(id, agent: "assistant")
+        try await client.sendIncognito(OutgoingMessage(id: "m", text: "SAY vu"), to: id)
+        try await until("the answer") { client.live.rooms[id]?.messages.last?.text == "vu" }
+        await client.close()
+
+        client = try self.client(credentials)
+        let other = client.api
+        #expect(await !isGone(id, other), "it is still on the server")
+        client.resume()
+        try await until("it is closed") { await isGone(id, other) }
+        #expect(!folder.appending(path: "app/incognito.json").exists)
+        // Nothing leaves for one that is over: the server would make a conversation of it.
+        await #expect(throws: CancellationError.self) { try await client.sendIncognito(OutgoingMessage(text: "SAY perdu"), to: id) }
+        #expect(await isGone(id, other))
+        await client.close()
+    }
+
+    @Test func anIncognitoOneEndsAfterFifteenMinutes() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let launched = try await launch(), server = launched.server, client = try client(await pair(server)), id = newID()
+        client.resume()
+        try await until("the first connection") { client.isConnected }
+        try await client.openIncognito(id, agent: "assistant")
+        try await until("it is open") { client.live.rooms[id] != nil }
+        client.closeOldIncognito(since: .now - .seconds(14 * 60))
+        #expect(client.shownIncognito[id] != nil)
+        client.closeOldIncognito(since: .now - .seconds(16 * 60))
+        try await until("it is closed") { await isGone(id, client.api) }
+        #expect(client.live.rooms[id] == nil)
+        await client.close()
+    }
+
+    @Test func anIncognitoOneIsKept() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let launched = try await launch(), server = launched.server, client = try client(await pair(server)), id = newID()
+        client.resume()
+        try await until("the first connection") { client.isConnected }
+        try await client.openIncognito(id, agent: "assistant")
+        try await client.sendIncognito(OutgoingMessage(id: "m", text: "SAY vu"), to: id)
+        try await until("the answer") { client.live.rooms[id]?.messages.last?.text == "vu" }
+        #expect(try client.store.conversation(id) == nil)
+        let drafts = client.incognitoDrafts(id)
+        try drafts.keep(.ready(try await Preparation.prepare(try file("a.txt", size: 10).url, in: drafts.folder)))
+        try await client.keepIncognito(id, draft: "la suite")
+        #expect(try client.store.conversation(id) != nil && client.store.draft(id) == "la suite")
+        #expect(client.attachmentDrafts(id).waiting().count == 1)
+        try await until("its messages are here") { try client.store.thread(id).messages.count == 2 }
+        await client.close()
+        #expect(!folder.appending(path: "app/incognito.json").exists)
+    }
+
+    private func isGone(_ conversation: String, _ api: API) async -> Bool {
+        do {
+            _ = try await api.messages(conversation)
+            return false
+        } catch let error as APIError {
+            return error.code == .notFound
+        } catch {
+            return false
+        }
     }
 
     // MARK: Shared from another app

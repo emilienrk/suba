@@ -65,6 +65,9 @@ extension Client {
 
     /// At once, or not at all. The files follow.
     public func sendIncognito(_ message: OutgoingMessage, with attachments: [Attachment] = [], to conversation: String) async throws {
+        // Closed in the meantime, the server would take this for the first message of a conversation like the others.
+        guard let agent = shownIncognito[conversation] else { throw CancellationError() }
+        try await api.openIncognito(conversation, agent: agent)
         var message = message
         let uploads = hideout(conversation).uploads
         if !attachments.isEmpty {

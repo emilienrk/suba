@@ -58,7 +58,9 @@ final class MessageListController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor(Palette.background)
+        let background = model.isIncognito ? Palette.incognito : Palette.background
+        view.backgroundColor = UIColor(background)
+        (topShade.background, bottomShade.background) = (background, background)
 
         list.kind = { [unowned self] in model.row($0.message)?.kind($0.part) ?? "" }
         list.fill = { [unowned self] id, cell in
@@ -499,6 +501,7 @@ private final class ShadeView: UIView {
     static let softness: CGFloat = 16
 
     var isAtTop = false
+    var background = Palette.background
     override class var layerClass: AnyClass { CAGradientLayer.self }
 
     override init(frame: CGRect) {
@@ -512,7 +515,7 @@ private final class ShadeView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let layer = layer as? CAGradientLayer else { return }
-        let color = UIColor(Palette.background).resolvedColor(with: traitCollection)
+        let color = UIColor(background).resolvedColor(with: traitCollection)
         let colors = [color, color, color.withAlphaComponent(0)].map(\.cgColor)
         layer.colors = isAtTop ? colors : colors.reversed()
         let soft = min(Self.softness / max(bounds.height, 1), 1)

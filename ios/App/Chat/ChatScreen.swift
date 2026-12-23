@@ -22,7 +22,10 @@ struct ChatScreen: View {
 
     var body: some View {
         let model = lazy.get { ChatModel(
-            id: destination.id, agent: destination.agent, client: client, attachments: router.attachments(of: destination.id, client)) }
+            id: destination.id, agent: destination.agent, client: client, 
+            attachments: destination.isIncognito
+                ? Attachments(conversation: destination.id, client: client, isIncognito: true) : router.attachments(of: destination.id, client),
+            isIncognito: destination.isIncognito) }
         // Followed while it is open: another device may lock it in the middle of a reading.
         LockGate(isLocked: model.conversation?.locked == true) {
             ChatView(model: model, reveal: destination.message)
@@ -42,20 +45,15 @@ struct ChatView: View {
     var body: some View {
         MessageList(model: model)
             .ignoresSafeArea()
+            .overlay { if model.isIncognito, model.isEmpty { IncognitoWelcome().allowsHitTesting(false) } }
             .offlineBanner(model.client)
-            .navigationTitle(model.conversation?.title ?? String(localized: "Nouvelle discussion"))
+            .navigationTitle(model.isIncognito ? String(localized: "Incognito") : model.conversation?.title ?? String(localized: "Nouvelle discussion"))
             .navigationSubtitle(subtitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { AvatarView(model.agent?.avatar) }.sharedBackgroundVisibility(.hidden)
             }
-            .toolbarTitleMenu {
-                Button("Rechercher dans la discussion", systemImage: "magnifyingglass") {
-                    UIApplication.shared.closeKeyboard()
-                    model.isSearching = true
-                }
-                .disabled(model.isEmpty)
-            }
+            .modifier(OwnMenu(model: model))
             .toolbarVisibility(.hidden, for: .tabBar)
             .onAppear { isShown = true }
             .onDisappear { isShown = false; model.draft.save() }
@@ -97,6 +95,7 @@ struct ChatView: View {
                 model.next = nil
                 router.discussions = [next]
             }
+            .onChange(of: model.isOver) { if model.isOver, router.discussions.last?.id == model.id { router.discussions = [] } }
             // Here and not in the row, which may leave the screen while the page of the CLI is open.
             .sheet(item: $model.reconnecting) { row in
                 LoginSheet(backend: row.message.backend ?? model.backend) {
@@ -116,6 +115,27 @@ extension Backend {
     /// Before the server gives its own words, with `GET /backends`.
     static func name(_ id: String) -> String {
         ["claude": "Claude", "codex": "Codex", "agy": "Antigravity"][id] ?? id
+    }
+}
+
+private struct OwnMenu: ViewModifier {
+    let model: ChatModel
+    @Environment(Router.self) private var router
+
+    func body(content: Content) -> some View {
+        if model.isIncognito {
+            content
+                .hiddenFromSwitcher()
+                .onChange(of: router.tab) { if router.discussions.last?.id == model.id { router.discussions = [] } }
+        } else {
+            content.toolbarTitleMenu {
+                Button("Rechercher dans la discussion", systemImage: "magnifyingglass") {
+                    UIApplication.shared.closeKeyboard()
+                    model.isSearching = true
+                }
+                .disabled(model.isEmpty)
+            }
+        }
     }
 }
 
