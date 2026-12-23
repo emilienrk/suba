@@ -42,9 +42,9 @@ struct ScheduleSheet: View {
                         if form.isComplete { Text(form.schedule.words()).foregroundStyle(Palette.text).accessibilityIdentifier("words") }
                         switch form.kind {
                         case .once: EmptyView()
-                        case .cron: Text("Minute, heure, jour, mois et jour de la semaine, à l’heure du serveur.")
-                        case .monthly where form.day > 28: Text("Les mois plus courts sont sautés. À l’heure du serveur.")
-                        default: Text("À l’heure du serveur.")
+                        case .cron: Text("Minute, heure, jour, mois et jour de la semaine, à l’heure du serveur.").foregroundStyle(Palette.muted)
+                        case .monthly where form.day > 28: Text("Les mois plus courts sont sautés. À l’heure du serveur.").foregroundStyle(Palette.muted)
+                        default: Text("À l’heure du serveur.").foregroundStyle(Palette.muted)
                         }
                     }
                 }
@@ -80,7 +80,7 @@ struct ScheduleSheet: View {
                 HStack {
                     Text(Calendar.current.weekdaySymbols[day].capitalizedFirst)
                     Spacer()
-                    if form.weekdays.contains(day) { Image(systemName: "checkmark").foregroundStyle(Palette.link) }
+                    if form.weekdays.contains(day) { Image(systemName: "checkmark").foregroundStyle(Palette.link).accessibilityHidden(true) }
                 }
                 .contentShape(.rect)
             }

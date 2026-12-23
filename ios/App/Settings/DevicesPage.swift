@@ -4,6 +4,7 @@ import SwiftUI
 
 struct DevicesPage: View {
     @Environment(Client.self) private var client
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var leaving: Device?
     @State private var isAdding = false
     @State private var hasFailed = false
@@ -13,14 +14,15 @@ struct DevicesPage: View {
             Section {
                 ForEach(client.devices.sorted { rank($0) < rank($1) }) { device in
                     let isThisOne = device.id == client.api.pairing.device
-                    HStack {
+                    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())
+                    layout {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(isThisOne ? "Cet iPhone" : device.name)
                             Text("Relié le \(device.createdAt, format: .dateTime.day().month(.wide).year())")
                                 .font(.subheadline)
                                 .foregroundStyle(Palette.muted)
                         }
-                        Spacer()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         if isThisOne {
                             Text(client.isConnected ? "Connecté" : "Hors connexion").foregroundStyle(client.isConnected ? Palette.live : Palette.muted)
                         } else {
@@ -28,12 +30,13 @@ struct DevicesPage: View {
                                 .buttonStyle(.borderless)
                                 .foregroundStyle(client.isOffline ? Palette.muted : Palette.danger)
                                 .disabled(client.isOffline)
+                                .accessibilityLabel("Retirer \(device.name)")
                                 .accessibilityIdentifier("remove-\(device.name)")
                         }
                     }
                 }
             } footer: {
-                Text("Chaque appareil a sa propre clé. Retirer un appareil lui coupe l’accès tout de suite. Cet iPhone se délie dans Réglages, Serveur.")
+                Text("Chaque appareil a sa propre clé. Retirer un appareil lui coupe l’accès tout de suite. Cet iPhone se délie dans Réglages, Serveur.").foregroundStyle(Palette.muted)
             }
             Section {
                 DisclosureGroup("Ajouter un appareil", isExpanded: $isAdding) {
@@ -46,7 +49,7 @@ struct DevicesPage: View {
                     .padding(.vertical, 4)
                 }
             } footer: {
-                Text("Le code ne se crée que sur le serveur : personne ne peut ajouter un appareil depuis un iPhone volé.")
+                Text("Le code ne se crée que sur le serveur : personne ne peut ajouter un appareil depuis un iPhone volé.").foregroundStyle(Palette.muted)
             }
         }
         .navigationTitle("Appareils")

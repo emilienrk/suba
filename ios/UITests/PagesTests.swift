@@ -36,7 +36,7 @@ final class PagesTests: TrialCase {
         relaunch(page: "suba://settings/devices")
         waitFor("Cet iPhone")
         waitFor("Autre")
-        app.buttons.matching(NSPredicate(format: "label == 'Retirer' AND identifier == 'remove-Autre'")).firstMatch.tap()
+        app.buttons["remove-Autre"].firstMatch.tap()
         XCTAssert(app.staticTexts["Retirer « Autre » ?"].waitForExistence(timeout: 5))
         app.buttons["Retirer"].firstMatch.tap()
         XCTAssert(text("Autre").waitForNonExistence(timeout: 10))

@@ -42,6 +42,7 @@ struct ShareScreen: View {
 
 private struct ShareForm: View {
     @Bindable var model: ShareModel
+    @Environment(\.dynamicTypeSize) private var typeSize
     let cancel: () -> Void
 
     private var isSending: Bool { model.state != .writing }
@@ -71,7 +72,7 @@ private struct ShareForm: View {
             .listRowBackground(Palette.card)
         }
         .scrollContentBackground(.hidden)
-        .foregroundStyle(Palette.text)
+        .foregroundStyle(Palette.text, Palette.muted)
         .disabled(isSending)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Annuler", action: cancel).disabled(isSending) }
@@ -93,9 +94,11 @@ private struct ShareForm: View {
                     Text(verbatim: title)
                     if !details.isEmpty { Text(verbatim: details).font(.footnote).foregroundStyle(Palette.muted) }
                 }
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                 Spacer(minLength: 0)
-                if model.destination == destination { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Palette.link) }
+                if model.destination == destination {
+                    Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Palette.link).accessibilityHidden(true)
+                }
             }
             .contentShape(.rect)
         }
@@ -106,6 +109,7 @@ private struct ShareForm: View {
 
 private struct FileRow: View {
     let item: ShareModel.Item
+    @Environment(\.dynamicTypeSize) private var typeSize
     let remove: () -> Void
 
     var body: some View {
@@ -117,12 +121,13 @@ private struct FileRow: View {
                 case .failed: Image(systemName: "exclamationmark.triangle").foregroundStyle(Palette.danger)
                 }
             }
-            .frame(width: 28)
+            .frame(minWidth: 28)
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: item.name).truncationMode(.middle)
                 details.font(.footnote).monospacedDigit().foregroundStyle(Palette.muted)
             }
-            .lineLimit(1)
+            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
             Spacer(minLength: 0)
             Button("Retirer \(item.name)", systemImage: "xmark.circle.fill", action: remove)
                 .labelStyle(.iconOnly)
