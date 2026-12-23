@@ -39,7 +39,7 @@ _SHORTEST_SECRET = 16
 
 class Admin:
     def __init__(self, config: Config, paths: Paths, store: Store, engine: Engine, vault: Vault, scheduler: Scheduler,
-                 runs: TaskRuns, review: MemoryReview, updates: Updates) -> None:
+                 runs: TaskRuns, review: MemoryReview, updates: Updates, reader: voice.Reader) -> None:
         self._config = config
         self._paths = paths
         self._store = store
@@ -49,6 +49,7 @@ class Admin:
         self._runs = runs
         self._review = review
         self._updates = updates
+        self._reader = reader
         self._quotas = Quotas(store, engine)
         self._logins: dict[str, Login] = {}
         self._events: set[asyncio.Task[None]] = set()
@@ -169,24 +170,30 @@ class Admin:
     # ── voice ──
 
     async def voices(self) -> list[dict[str, str]]:
-        if not voice.can_speak():
-            raise Refused("unavailable", "the `tts` extra is not installed")
-        return await voice.voices()
+        self._check_reader()
+        found = await self._reader.voices()
+        if not found:
+            raise Refused("unreachable", "no voice could be listed")
+        return found
 
     async def speech(self, message_id: str) -> bytes:
-        """An answer read aloud, as an MP3. Its text goes to Microsoft."""
+        """An answer read aloud, as an MP3. Its text goes to Google or to Microsoft."""
         message = self._store.message(message_id)
         if message is None or message.role != "agent" or not message.text:
             raise Refused("not_found", "there is no such answer")
-        if not voice.can_speak():
-            raise Refused("unavailable", "the `tts` extra is not installed")
+        self._check_reader()
+        if len(message.text) > voice.MAX_CHARS:
+            raise Refused("too_large", f"an answer of over {voice.MAX_CHARS} characters is not read aloud")
         conversation = self._store.conversation(message.conversation_id)
         agent = self._store.agent(conversation.agent_id) if conversation else None
-        with tempfile.TemporaryDirectory() as folder:
-            path = await voice.speak(message.text, (agent.voice if agent else None) or voice.DEFAULT, Path(folder))
-            if path is None:
-                raise Refused("unavailable", "nothing could be read aloud")
-            return path.read_bytes()
+        sound = await self._reader.speak(message.text, agent.voice if agent else None)
+        if sound is None:
+            raise Refused("unavailable", "nothing could be read aloud")
+        return sound
+
+    def _check_reader(self) -> None:
+        if not self._reader.available:
+            raise Refused("unavailable", "no `tts` extra, and no key for Google's voices")
 
     # ── the server ──
 

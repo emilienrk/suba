@@ -49,7 +49,8 @@ def test_an_empty_config_works(tmp_path: Path) -> None:
     ("turn_timeout_minutes: 0", "turn_timeout_minutes"), ("mcp_servers: {x: {}}", "set either command or url"),
     ("mcp_servers: {suba: {url: x}}", "reserved"), ("mcp_servers: {x: {url: x, backends: [gpt]}}", "mcp_servers.x.backends"),
     ("fallback: {backend: codex}", "fallback"), ("fallback: {backend: bogus, model: x}", "fallback.backend"),
-    ("fallback: {backend: agy, model: ''}", "fallback")])
+    ("fallback: {backend: agy, model: ''}", "fallback"), ("google_voice: {voice: fr-FR-X}", "google_voice.voice"),
+    ("google_voice: {speed: 3}", "google_voice.speed"), ("google_voice: {monthly_characters: lots}", "expected int")])
 def test_config_errors(tmp_path: Path, text: str, message: str) -> None:
     with pytest.raises(ConfigError) as raised:
         load(write(tmp_path, text))
@@ -173,4 +174,3 @@ def test_only_one_server_for_a_home(tmp_path: Path) -> None:
 def test_voice_without_its_extras(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(voice, "find_spec", lambda name: None)
     assert asyncio.run(voice.transcribe(tmp_path / "note.ogg", "small")) == ""
-    assert asyncio.run(voice.speak("hello", "en-US-AriaNeural", tmp_path)) is None

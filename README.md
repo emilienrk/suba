@@ -46,6 +46,21 @@ Create a key for Apple's notifications in your developer account, copy it to the
 push: {key: ~/.suba/apns.p8, key_id: ABC1234567, team_id: DEF1234567, topic: your.app.bundle.id}
 ```
 
+### Google's voices
+
+The `tts` extra reads the answers aloud with Microsoft's voices. Google's Chirp 3 HD voices need a key, and no extra:
+
+1. In a project of [Google Cloud](https://console.cloud.google.com) that has billing, enable the Cloud Text-to-Speech API.
+2. In *APIs & Services › Credentials*, create an API key. Restrict it to the Cloud Text-to-Speech API, and to the public
+   address of your server if that never changes. Or in one line:
+   `gcloud services api-keys create --display-name=suba --api-target=service=texttospeech.googleapis.com --allowed-ips=203.0.113.7`
+3. Add `GOOGLE_TTS_API_KEY=…` to `~/.suba/.env`: no need to restart. `suba doctor` tries it.
+
+Google gives a million characters a month, then bills. suba counts those that it sends and stops at 900,000: the `tts` extra
+then takes over, as it does whenever Google fails. The million is for the whole billing account, and suba only knows its own
+part: `google_voice.monthly_characters` lowers the limit. To hear a few voices first, from `server/`:
+`uv run python -m tests.voices`.
+
 ## Good to know
 
 - Everything is in `~/.suba`. To back it up while the server runs: `sqlite3 ~/.suba/data.db ".backup copy.db"`, or the
@@ -54,6 +69,7 @@ push: {key: ~/.suba/apns.p8, key_id: ABC1234567, team_id: DEF1234567, topic: you
   write, but an agent with a terminal runs as you: it could read that file.
 - An agent without its terminal can only read the files that you attach. Turning the web off does not stop an agent that
   has a terminal, and Antigravity keeps its web search.
+- An answer that you have read aloud goes to Google or to Microsoft. Nothing of an incognito conversation does.
 - The CLIs keep their own copy of each conversation. Deleting one here erases it there too.
 
 ## Work on it

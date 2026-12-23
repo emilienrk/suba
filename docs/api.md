@@ -14,7 +14,7 @@ An error is `{"error": {"code": "not_found", "message": "…"}}`. The app shows 
 | `unknown_device` | 403 | This device was removed: pair again. |
 | `not_found` | 404 | |
 | `conflict` | 409 | Not possible in the present state. |
-| `too_large` | 413 | Over 1 MB of JSON, or over the limit of a memory file. |
+| `too_large` | 413 | Over 1 MB of JSON, or over the limit of a memory file or of an answer to read aloud. |
 | `busy` | 429 | Too many webhooks are waiting. |
 | `unavailable` | 501 | An optional part is not installed or configured. |
 | `unreachable` | 502 | A relayed service does not answer. |
@@ -124,7 +124,7 @@ after the messages that join it.
 | `DELETE /messages/{id}` | A message that no agent has had yet. |
 | `DELETE /messages/{id}?through={last}` | This message and what follows, up to the last one shown. `conflict`: more has come since. |
 | `POST /messages/{id}/branch` | `{"conversation"}`: a new conversation from this answer. |
-| `GET /messages/{id}/speech` | MP3. |
+| `GET /messages/{id}/speech` | An MP3 of the whole answer. `too_large`: over 50,000 characters. `not_found` for an incognito one. |
 | `PUT /messages/{id}/activity` | `{"token"}` of a Live Activity, on the user's message or on the answer. |
 | `POST /blocks/{id}` | See above. Returns the message. |
 | `GET /commands?backend=` | `{"commands": [{name, description, skill}]}`, for `agent` if it is given. |
@@ -156,7 +156,7 @@ conversation like the others. `DELETE /incognito/{id}` forgets it, as do 15 minu
 | `PATCH`, `DELETE /tasks/{id}`, `POST /tasks/{id}/run` | `paused`, `ring`, `name`, `schedule`, `prompt`, `command`, `agent`. |
 | `GET /memory`, `PATCH /memory` | `{"file", "text"}`. `POST /memory/changes/{id}/undo`. |
 | `GET /usage` | The last statement of each quota. `refreshing`: a new one is on its way, ask again every few seconds until this is false. |
-| `GET /voices` | |
+| `GET /voices` | `{"voices": [{id, name, language}]}`, of Google and of Microsoft, as the server has them. An agent without a `voice` has the server's. |
 | `GET /status` | Version, room used, last update. `?checks=1` adds the checks of `suba doctor`. |
 | `PATCH /settings` | `archive_after_days`, or null. |
 | `POST /update`, `GET /export` | |

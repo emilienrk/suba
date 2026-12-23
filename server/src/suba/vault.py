@@ -7,10 +7,11 @@ from .files import read_text, write_atomic
 from .paths import Paths
 from .visible import Mask
 
+GOOGLE_KEY = "GOOGLE_TTS_API_KEY"
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 # The server's own, and the variables that would change how a program starts instead of giving it a secret.
-_RESERVED = re.compile(r"WEBHOOK_SECRET|SUBA_.*|AGENT_TURN_ID|PATH|HOME|SHELL|USER|TMPDIR|LD_.*|DYLD_.*|PYTHON.*"
-                       r"|NODE_OPTIONS|BASH_ENV|ENV|IFS", re.I)
+_RESERVED = re.compile(rf"WEBHOOK_SECRET|{GOOGLE_KEY}|SUBA_.*|AGENT_TURN_ID|PATH|HOME|SHELL|USER|TMPDIR|LD_.*|DYLD_.*"
+                       r"|PYTHON.*|NODE_OPTIONS|BASH_ENV|ENV|IFS", re.I)
 
 
 class Vault:

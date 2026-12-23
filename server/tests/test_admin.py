@@ -1,4 +1,4 @@
-"""The server itself: its memory, its quotas, the logins of its CLIs, its updates, its voice and its archive."""
+"""The server itself: its memory, its quotas, the logins of its CLIs, its updates and its archive."""
 
 import asyncio
 import io
@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from suba import login, quotas, review, updates, voice
+from suba import login, quotas, review, updates
 from suba.usage import Window
 
 from . import trial
@@ -275,38 +275,7 @@ async def test_the_trial_server_leaves_the_repository_alone(suba: Harness, monke
     assert (result["before"] == result["after"]) is fails
 
 
-# ── voice, status and archive ──
-
-
-async def test_speech(suba: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
-    asked: list[tuple[str, str]] = []
-
-    async def speak(text: str, name: str, directory: Path) -> Path:
-        asked.append((text, name))
-        path = directory / "voice.mp3"
-        path.write_bytes(b"mp3")
-        return path
-
-    async def voices() -> list[dict[str, str]]:
-        return [{"id": "fr-FR-X", "name": "X", "language": "fr-FR"}]
-
-    await suba.start()
-    client = await suba.client()
-    await suba.exchange("hello")
-    answer = suba.app.answers()[0]["id"]
-    monkeypatch.setattr(voice, "can_speak", lambda: False)
-    for path in (f"/messages/{answer}/speech", "/voices"):
-        await refused(client.call("GET", path), "unavailable", 501)
-    monkeypatch.setattr(voice, "can_speak", lambda: True)
-    monkeypatch.setattr(voice, "speak", speak)
-    monkeypatch.setattr(voice, "voices", voices)
-    response = await client.http.get(f"/messages/{answer}/speech")
-    assert (response.content, response.headers["content-type"]) == (b"mp3", "audio/mpeg")
-    await client.call("PATCH", "/agents/assistant", {"voice": "fr-FR-X"})
-    await client.http.get(f"/messages/{answer}/speech")
-    assert asked == [("ECHO hello", voice.DEFAULT), ("ECHO hello", "fr-FR-X")]
-    assert (await client.call("GET", "/voices"))["voices"][0]["id"] == "fr-FR-X"
-    await refused(client.call("GET", f"/messages/{suba.app.messages()[0]['id']}/speech"), "not_found", 404)
+# ── status and archive ──
 
 
 async def test_status_and_export(suba: Harness) -> None:

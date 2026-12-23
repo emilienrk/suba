@@ -28,6 +28,7 @@ from .config import BACKENDS, Config, load
 from .engine import Engine
 from .erasing import Eraser
 from .events import Events
+from .google_voice import Budget, Google
 from .incognito import PREFIX, Incognito
 from .paths import Paths
 from .push import Apple, Notifier
@@ -39,6 +40,7 @@ from .task_runs import UPDATES, TaskRuns
 from .tools import Tools
 from .updates import Updates
 from .vault import Vault
+from .voice import Reader
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +93,8 @@ async def serve(paths: Paths, config: Config) -> AsyncIterator[Suba]:
             scheduler = Scheduler(store, config.tz, runs.run, runs.interrupted)
             scheduler.set_builtin(UPDATES, "Updates", config.updates.schedule, config.updates.enabled)
             review = MemoryReview(config, paths, store, engine)
-            admin = Admin(config, paths, store, engine, vault, scheduler, runs, review, updates)
+            reader = Reader(Google(config.google_voice, vault), Budget(store, config.google_voice.monthly_characters))
+            admin = Admin(config, paths, store, engine, vault, scheduler, runs, review, updates, reader)
             tools = Tools(store, engine, service, asking, attachments, scheduler)
             requests = LocalRequests(tools, incognito, auth)
             relays = Relays(config.api.relay, vault)

@@ -559,7 +559,7 @@ class Api:
         return _reply(request, {"voices": await self._admin.voices()})
 
     async def speech(self, request: Request) -> Response:
-        # Not for an incognito conversation: the text goes to Microsoft.
+        # Not for an incognito conversation: the text goes to Google or to Microsoft.
         return Response(await self._admin.speech(request.path_params["id"]), media_type="audio/mpeg",
                         headers={"cache-control": "private"})
 

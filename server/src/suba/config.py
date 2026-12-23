@@ -17,6 +17,7 @@ BACKENDS = ("claude", "agy", "opencode", "codex")
 EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")
 MCP_NAME = re.compile(r"[A-Za-z0-9_-]+")
 VARIABLE = re.compile(r"\$\{(\w+)\}")
+CHIRP_VOICE = re.compile(r"(?P<language>[A-Za-z0-9-]+)-Chirp3-HD-\w+")  # Google's
 
 
 class ConfigError(Exception):
@@ -92,6 +93,13 @@ class PushConfig:
 
 
 @dataclass
+class GoogleVoiceConfig:
+    voice: str = "fr-FR-Chirp3-HD-Kore"
+    speed: float = 1.0
+    monthly_characters: int = 900_000
+
+
+@dataclass
 class Config:
     parallel: int = 4
     api: ApiConfig = field(default_factory=ApiConfig)
@@ -103,6 +111,7 @@ class Config:
     timezone: str | None = None
     turn_timeout_minutes: int = 60
     stt_model: str = "small"
+    google_voice: GoogleVoiceConfig = field(default_factory=GoogleVoiceConfig)
     webhooks: dict[str, Webhook] = field(default_factory=dict)
     memory_review: bool = True
     updates: UpdatesConfig = field(default_factory=UpdatesConfig)
@@ -168,6 +177,10 @@ def _validate(config: Config) -> None:
         raise ConfigError(f"timezone: unknown time zone {config.timezone!r}") from error
     if config.turn_timeout_minutes < 1:
         raise ConfigError("turn_timeout_minutes: must be at least 1")
+    if not CHIRP_VOICE.fullmatch(config.google_voice.voice):
+        raise ConfigError("google_voice.voice: expected a Chirp 3 HD voice, such as fr-FR-Chirp3-HD-Kore")
+    if not 0.25 <= config.google_voice.speed <= 2:
+        raise ConfigError("google_voice.speed: from 0.25 to 2")
     for name, server in config.mcp_servers.items():
         _check_mcp_server(name, server)
     try:

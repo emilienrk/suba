@@ -2,7 +2,9 @@
 
 import asyncio
 import base64
+import json
 import time
+from contextlib import closing
 from dataclasses import dataclass
 from typing import Literal
 
@@ -15,9 +17,12 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from . import voice
 from .backends import Backend
 from .config import Config
+from .db import connect_to_read
+from .google_voice import COUNT, Google, this_month
 from .ipc import request
 from .paths import Paths
 from .push import Apple
+from .vault import Vault
 
 _MARKS = {"ok": "✓", "warning": "⚠️", "problem": "✗"}
 
@@ -39,8 +44,12 @@ async def report(config: Config, paths: Paths, backends: dict[str, Backend]) -> 
     checks += clis
     checks.append(Check("ok", "voice notes are written down here") if voice.can_transcribe() else
                   Check("warning", "voice notes that the iPhone does not write down stay audio: no `stt` extra"))
+    google = Google(config.google_voice, Vault(paths))
     checks.append(Check("ok", "answers can be read aloud") if voice.can_speak() else
-                  Check("warning", "answers are not read aloud: no `tts` extra"))
+                  Check("warning", "nothing reads the answers aloud when Google does not: no `tts` extra"
+                        if google.configured else "answers are not read aloud: no `tts` extra"))
+    if google.configured:
+        checks.append(await _google(google, config, paths))
     checks.append(await _apple(config))
     if checks[0].level == "ok":
         checks.append(await _address(config, paths))
@@ -69,6 +78,17 @@ async def _backend(backend: Backend) -> Check:
     if problem := await backend.version_problem() or await backend.login_problem():
         return Check("problem", f"{backend.label}: {problem}")
     return Check("ok", f"{backend.label} {await backend.version()}, signed in")
+
+
+async def _google(google: Google, config: Config, paths: Paths) -> Check:
+    if problem := await google.problem():
+        return Check("problem", f"Google's voices: {problem}")
+    used, limit = 0, config.google_voice.monthly_characters
+    if paths.database.exists():
+        with closing(connect_to_read(paths.database)) as database:
+            row = database.execute("SELECT value FROM settings WHERE key = ?", (COUNT,)).fetchone()
+        used = this_month(json.loads(row["value"]) if row else {})
+    return Check("ok", f"Google accepts the key for its voices: {used:,} characters this month, of {limit:,}")
 
 
 async def _apple(config: Config) -> Check:
