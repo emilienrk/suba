@@ -14,6 +14,8 @@ struct PairScreen: View {
     /// The server did not answer: its link stays, to be tried again with the same code.
     @State private var isUnanswered = false
     @State private var tries = 0
+    /// Its server answered just after a failure: tried again at once, but not forever.
+    @State private var retried: PairingLink?
     @AccessibilityFocusState private var isProblemRead: Bool
 
     private struct Attempt: Equatable { var link: PairingLink?, number: Int }
@@ -161,7 +163,7 @@ struct PairScreen: View {
         for await reach in Reach.following(link.url) {
             switch reach {
             case .localNetworkDenied where problem != nil: problem = .localNetworkDenied
-            case .answers where hasWaited && !Task.isCancelled: tries += 1
+            case .answers where !Task.isCancelled && (hasWaited || retried != link): (retried, tries) = (link, tries + 1)
             default: break
             }
             hasWaited = true
