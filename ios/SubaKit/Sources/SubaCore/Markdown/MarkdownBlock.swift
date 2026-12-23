@@ -32,3 +32,26 @@ public struct MarkdownTable: Equatable, Sendable {
     public var header: [AttributedString]
     public var rows: [[AttributedString]]
 }
+
+extension [MarkdownBlock] {
+    /// What is read, without its marks.
+    public var words: String { map(\.words).filter { !$0.isEmpty }.joined(separator: "\n\n") }
+}
+
+extension MarkdownBlock {
+    var words: String {
+        switch self {
+        case .paragraph(let text), .heading(_, let text): String(text.characters)
+        case .list(let list):
+            list.items.enumerated().map { index, item in
+                let mark = item.isDone.map { $0 ? "☑" : "☐" } ?? list.start.map { "\($0 + index)." } ?? "•"
+                return "\(mark) \(item.blocks.words)"
+            }.joined(separator: "\n")
+        case .quote(let blocks): blocks.words
+        case .code(_, let text): text
+        case .table(let table): ([table.header] + table.rows).map { $0.map { String($0.characters) }.joined(separator: "\t") }.joined(separator: "\n")
+        case .image(_, let alt): alt
+        case .rule: ""
+        }
+    }
+}

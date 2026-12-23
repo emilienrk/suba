@@ -91,6 +91,8 @@ final class MessageRow: Identifiable {
 
     /// Its text is still coming on screen.
     var isWriting: Bool { answer?.isWriting == true }
+    /// As they are read, without the marks of an answer.
+    var words: String { answer?.blocks.map(\.content).words ?? message.text }
 
     /// Says whether they changed.
     func show(_ pictures: [File]) -> Bool {

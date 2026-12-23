@@ -27,6 +27,10 @@ struct ComposerView: View {
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self, of: \.size.height, action: onResize)
         .frame(maxHeight: .infinity, alignment: .bottom)
+        .onChange(of: model.isAsking) {
+            guard model.isAsking else { return }
+            (isFocused, model.isAsking) = (true, false)
+        }
         .alert("Il n’y a plus de place sur ton iPhone", isPresented: $isFull) {} message: {
             Text("Ton message est resté dans le champ. Libère de la place, puis envoie-le à nouveau.")
         }

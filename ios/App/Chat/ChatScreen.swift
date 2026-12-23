@@ -37,6 +37,7 @@ struct ChatView: View {
     @Environment(\.scenePhase) private var phase
     @Environment(Router.self) private var router
     @State private var isShown = false
+    @State private var hasQuoted = false
 
     var body: some View {
         MessageList(model: model)
@@ -67,6 +68,12 @@ struct ChatView: View {
                 Button("Annuler", role: .cancel) {}
             } message: { file in
                 Text("Son message attend « \(file.name) » pour partir.")
+            }
+            .sheet(item: $model.selecting, onDismiss: { (model.isAsking, hasQuoted) = (hasQuoted, false) }) { row in
+                SelectionSheet(text: row.words) { quote in
+                    model.propose(quote)
+                    hasQuoted = true
+                }
             }
             // Here and not in the row, which may leave the screen while the page of the CLI is open.
             .sheet(item: $model.reconnecting) { row in

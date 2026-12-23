@@ -12,12 +12,20 @@ struct MessageMenu {
 
     var menu: UIMenu { UIMenu(children: actions.compactMap(\.self)) }
 
-    private var actions: [UIAction?] { [copy, listen, share, delete] }
+    private var actions: [UIAction?] { [copy, select, listen, share, delete] }
 
     private var copy: UIAction? {
         guard !row.message.text.isEmpty else { return nil }
         return UIAction(title: String(localized: "Copier"), image: UIImage(systemName: "square.on.square")) { [row] _ in
             UIPasteboard.general.string = row.message.text
+        }
+    }
+
+    private var select: UIAction? {
+        guard !row.words.isEmpty else { return nil }
+        return UIAction(title: String(localized: "Sélectionner le texte"), image: UIImage(systemName: "text.cursor")) { [row, model] _ in
+            UIApplication.shared.closeKeyboard()
+            model.selecting = row
         }
     }
 

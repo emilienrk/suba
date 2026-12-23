@@ -18,6 +18,11 @@ private func plain(_ blocks: [MarkdownBlock]) -> [String] {
 }
 
 @Suite struct MarkdownTests {
+    @Test func theWordsAlone() {
+        let source = "# Titre\n\nUn **mot** et [un lien](https://a.fr).\n\n1. un\n2. deux\n\n- [x] fait\n\n```sh\nls *\n```\n\n|a|b|\n|-|-|\n|1|2|"
+        #expect(MarkdownParser.blocks(source).words == "Titre\n\nUn mot et un lien.\n\n1. un\n2. deux\n\n☑ fait\n\nls *\n\na\tb\n1\t2")
+    }
+
     @Test(arguments: Samples.answers.map(\.name))
     func writtenLiveEndsLikeTheWhole(name: String) {
         let text = Samples.answer(name)
