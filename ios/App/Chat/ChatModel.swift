@@ -53,6 +53,8 @@ final class ChatModel {
     /// The message whose text is in a sheet, to choose a passage of.
     var selecting: MessageRow?
     var isSearching = false
+    /// « Détails » is open.
+    var isDetailed = false
     /// The keyboard is wanted, with the cursor after what is in the field.
     var isAsking = false
     /// Waits for a yes.
@@ -643,6 +645,8 @@ final class ChatModel {
 
     var agent: Agent? { client.agent(choice.agent) }
     var backend: String { choice.backend ?? agent?.backend ?? "" }
+    /// What the model goes back to when none is chosen.
+    var agentModel: String? { agent?.models[backend] }
 }
 
 extension UIApplication {

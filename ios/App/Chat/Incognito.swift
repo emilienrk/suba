@@ -28,9 +28,9 @@ struct Ghost: Shape {
 /// In the place of the agent's.
 struct IncognitoAvatar: View {
     var body: some View {
-        Ghost().drawn(22, width: 1.8)
+        Ghost().drawn(20, width: 1.8)
             .foregroundStyle(.white)
-            .frame(width: 44, height: 44)
+            .frame(width: 36, height: 36)
             .background(Color(hex: "#4b5563")!, in: .circle)
     }
 }

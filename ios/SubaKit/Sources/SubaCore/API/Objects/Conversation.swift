@@ -23,6 +23,27 @@ public struct Conversation: Codable, Identifiable, Equatable, Sendable {
     public var readThrough: Int
     public var preview: String
     public var unread: Int
+    /// Null until the first turn of its CLI ends, and after a `/compact`.
+    public var context: Context?
+
+    /// How full the session of its CLI is.
+    public struct Context: Codable, Equatable, Sendable {
+        public var tokens: Int
+        /// Null when the CLI does not say it.
+        public var limit: Int?
+        /// These numbers are not exact.
+        public var estimated: Bool
+
+        public init(tokens: Int, limit: Int?, estimated: Bool = false) {
+            (self.tokens, self.limit, self.estimated) = (tokens, limit, estimated)
+        }
+
+        /// Between 0 and 1.
+        public var share: Double? {
+            guard let limit, limit > 0 else { return nil }
+            return min(max(Double(tokens) / Double(limit), 0), 1)
+        }
+    }
 
     public var choice: Choice {
         get { Choice(agent: agent, backend: backend, model: model, effort: effort) }

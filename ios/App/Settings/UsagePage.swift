@@ -12,9 +12,6 @@ struct UsagePage: View {
 
     private struct Login: Identifiable { var id: String; var accounts: [String] }
 
-    /// The CLIs take a few seconds to answer.
-    private static let pauses = [1, 2, 3, 5, 8]
-
     var body: some View {
         SettingsForm {
             RemoteRow(remote: usage, retry: load)
@@ -87,19 +84,25 @@ struct UsagePage: View {
         }
     }
 
-    /// The server answers with what it knows, then asks the CLIs.
     private func load() async {
         await usage.load(client.api.usage)
         isRefreshing = true
         defer { isRefreshing = false }
-        for pause in Self.pauses where usage.value?.refreshing == true {
+        await usage.refresh(client.api)
+    }
+}
+
+extension Remote<Usage> {
+    /// The server has answered with what it knew, and asks the CLIs, which take a few seconds.
+    func refresh(_ api: API) async {
+        for pause in [1, 2, 3, 5, 8] where value?.refreshing == true {
             guard (try? await Task.sleep(for: .seconds(pause))) != nil else { return }
-            await usage.load(client.api.usage)
+            await load(api.usage)
         }
     }
 }
 
-private struct WindowRow: View {
+struct WindowRow: View {
     let window: Usage.Window
 
     var body: some View {

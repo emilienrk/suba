@@ -18,6 +18,14 @@ import Testing
         #expect(message.blocks[0].content == .unknown && message.blocks[0].text == "Une carte")
     }
 
+    @Test func context() throws {
+        func context(_ json: String) throws -> Conversation.Context { try decode(json) }
+        #expect(try context(#"{"tokens": 84000, "limit": 200000, "estimated": true}"#) == .init(tokens: 84_000, limit: 200_000, estimated: true))
+        #expect(try context(#"{"tokens": 84000, "limit": 200000, "estimated": false}"#).share == 0.42)
+        #expect(try context(#"{"tokens": 84000, "limit": null, "estimated": false}"#).share == nil)
+        #expect(Conversation.Context(tokens: 9000, limit: 8000).share == 1 && Conversation.Context(tokens: 1, limit: 0).share == nil)
+    }
+
     @Test func blocks() throws {
         func block(_ type: String, _ data: String, state: String = "{}") throws -> Block {
             try decode("{\"id\": \"b\", \"type\": \"\(type)\", \"data\": \(data), \"state\": \(state), \"open\": true, \"text\": \"\"}")

@@ -2,9 +2,10 @@ import SubaCore
 import SubaUI
 import SwiftUI
 
-/// What a line of the list can do, in its menu.
+/// What a line of the list can do, in its menu, and the conversation itself in « Détails ».
 struct ConversationMenu: View {
     let conversation: Conversation
+    var isInList = true
     let act: (ConversationAction) -> Void
     @Environment(Client.self) private var client
 
@@ -19,8 +20,10 @@ struct ConversationMenu: View {
         Button(conversation.archived ? "Désarchiver" : "Archiver", systemImage: conversation.archived ? "tray.and.arrow.up" : "archivebox") {
             client.change([conversation.id], ConversationChanges(archived: !conversation.archived))
         }
-        Button("Sélectionner", systemImage: "checkmark.circle") { act(.select(conversation)) }
-        Divider()
+        if isInList {
+            Button("Sélectionner", systemImage: "checkmark.circle") { act(.select(conversation)) }
+            Divider()
+        }
         Button("Supprimer", systemImage: "trash", role: .destructive) { act(.delete([conversation])) }.tint(.red)
     }
 }
