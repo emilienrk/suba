@@ -144,15 +144,20 @@ final class MessageListController: UIViewController {
     /// After an alert of iOS, the keyboard is there again, without a word, and the guide has gone down.
     @objc private func appIsBack() { followKeyboard(0.25) }
 
+    /// How far above the bottom the composer has to be, when the guide is under the keyboard. Null when it follows it.
+    private var missedKeyboard: CGFloat? {
+        guard let keyboard, let window = view.window else { return nil }
+        let top = view.convert(keyboard, from: window.screen.coordinateSpace).minY
+        return top < view.bounds.maxY - 1 && view.keyboardLayoutGuide.layoutFrame.minY > top + 1 ? top - view.bounds.maxY : nil
+    }
+
     private func followKeyboard(_ seconds: Double) {
         // By then the guide has moved, if it does.
         DispatchQueue.main.async { [self] in
-            guard let keyboard, let window = view.window else { return aboveKeyboard.isActive = false }
-            let top = view.convert(keyboard, from: window.screen.coordinateSpace).minY
-            let isMissed = top < view.bounds.maxY - 1 && view.keyboardLayoutGuide.layoutFrame.minY > top + 1
-            guard isMissed || aboveKeyboard.isActive else { return }
-            aboveKeyboard.constant = top - view.bounds.maxY
-            aboveKeyboard.isActive = isMissed
+            let missed = missedKeyboard
+            guard missed != nil || aboveKeyboard.isActive else { return }
+            if let missed { aboveKeyboard.constant = missed }
+            aboveKeyboard.isActive = missed != nil
             UIView.animate(withDuration: seconds, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { self.view.layoutIfNeeded() }
         }
     }
@@ -168,6 +173,8 @@ final class MessageListController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        // The guide also goes down when the tabs are laid out again. Not under a finger, which it follows as it closes the keyboard.
+        if !list.isTracking, let missed = missedKeyboard, !aboveKeyboard.isActive || aboveKeyboard.constant != missed { followKeyboard(0.25) }
         placeUnderBars()
         if list.ids.isEmpty {  // rows are as tall as the width makes them: never before it is known
             applyRows()
