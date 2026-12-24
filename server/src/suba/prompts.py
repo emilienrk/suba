@@ -25,7 +25,8 @@ RULE_TERMINAL = """\
 - `send` sends a message or a file at once, during long work. Your final answer is sent anyway.
 - Other conversations may be at work next to this one, on the same machine: do not undo what you did not do.
 - {folder}
-- Reusable procedures are skills: {skills}/<name>/SKILL.md, with `name` and `description` in the front matter."""
+- Reusable procedures are skills: {skills}/<name>/SKILL.md, with `name` and `description` in the front matter.
+  Make or change one only when the user asks for it."""
 RULE_NO_TERMINAL = "- You have no terminal, and can only read the files that the user attaches to the conversation."
 RULE_INCOGNITO = """\
 - This conversation is private: nothing of it is kept, and you know nothing about the user. You can read files and the
