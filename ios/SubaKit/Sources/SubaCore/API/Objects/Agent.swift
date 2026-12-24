@@ -34,6 +34,8 @@ public struct Agent: Codable, Identifiable, Equatable, Sendable {
     public var secrets: [String]
     /// Null: all those of the server.
     public var mcpServers: [String]?
+    /// Null: all of them, and those to come. One that was deleted stays there.
+    public var skills: [String]?
     /// Only from `GET /agents/{id}`.
     public var instructions: String?
 }
@@ -55,6 +57,8 @@ public struct AgentChanges: Encodable, Equatable, Sendable {
     public var autonomous: Bool?
     public var secrets: [String]?
     public var mcpServers: [String]??
+    /// Only names that `GET /skills` gives: the server refuses the others.
+    public var skills: [String]??
     public var instructions: String?
     /// A place in the list, from 0.
     public var position: Int?

@@ -55,6 +55,40 @@ import Testing
         #expect(servers == [.init(name: "mail", backends: ["claude"]), .init(name: "files", backends: nil)])
     }
 
+    /// Null is all of them. The name of a deleted one is refused: it is not sent back.
+    @Test func skillsOfAnAgent() throws {
+        #expect(try agent().skills == nil && agent(#", "skills": null"#).skills == nil)
+        let listed = ["backup", "notes"].map { Skill(name: $0, description: "") }
+        let base = try AgentDraft(agent(#", "skills": ["backup", "gone"]"#))
+        var draft = base
+        #expect(try json(draft.changes(from: base, listed: listed)) == "{}")
+        draft.skills?.insert("notes")
+        #expect(try json(draft.changes(from: base, listed: listed)) == #"{"skills":["backup","notes"]}"#)
+        draft.skills = nil
+        #expect(try json(draft.changes(from: base, listed: listed)) == #"{"skills":null}"#)
+        #expect(AgentDraft(backend: "claude").changes(from: nil).skills == nil, "an old server refuses the field")
+        draft = AgentDraft(backend: "claude")
+        draft.skills = []
+        #expect(draft.changes(from: nil, listed: listed).skills == .some([]))
+    }
+
+    @Test func whoUsesATool() throws {
+        let backup = Skill(name: "backup", description: ""), mail = MCPServer(name: "mail", backends: ["claude"])
+        var one = try agent()
+        #expect(one.uses(backup) && one.uses(mail))
+        (one.skills, one.mcpServers) = (["notes"], [])
+        #expect(!one.uses(backup) && !one.uses(mail))
+        (one.skills, one.mcpServers, one.terminal, one.backend) = (nil, nil, false, "codex")
+        #expect(!one.uses(backup) && !one.uses(mail) && one.uses(MCPServer(name: "files", backends: nil)))
+    }
+
+    @Test func oneToolMoreOrLess() {
+        let listed = ["a", "b", "c"]
+        #expect(AgentChanges.names(nil, "b", isOn: false, listed: listed) == ["a", "c"])
+        #expect(AgentChanges.names(["gone", "c"], "a", isOn: true, listed: listed) == ["a", "c"])
+        #expect(AgentChanges.names(["a"], "a", isOn: false, listed: listed) == [])
+    }
+
     @Test func facts() {
         func file(_ text: String) -> Memory.Document {
             .init(name: "USER.md", text: text, facts: text.split(separator: "\n").map { .init(text: String($0), quotes: "") })
