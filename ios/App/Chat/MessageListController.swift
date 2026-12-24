@@ -75,6 +75,7 @@ final class MessageListController: UIViewController {
             return 0
         }
         list.keyboardDismissMode = .interactive
+        list.panGestureRecognizer.addTarget(self, action: #selector(fingerMoved))
         list.topEdgeEffect.isHidden = true
         list.bottomEdgeEffect.isHidden = true
         list.accessibilityIdentifier = "messages"
@@ -143,7 +144,8 @@ final class MessageListController: UIViewController {
     /// It is still the guide that follows a finger.
     @objc private func keyboardMoved(_ note: Notification) {
         keyboard = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
-        followKeyboard(note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25)
+        let curve = note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 0
+        followKeyboard(note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25, .init(rawValue: curve << 16))
     }
 
     /// After an alert of iOS, the keyboard is there again, without a word, and the guide has gone down.
@@ -152,20 +154,39 @@ final class MessageListController: UIViewController {
     /// How far above the bottom the composer has to be, when the guide is under the keyboard. Null when it follows it. Once
     /// `aboveKeyboard` holds the composer, the guide seems right: it is only let go when the keyboard leaves.
     private var missedKeyboard: CGFloat? {
-        guard let keyboard, let window = view.window else { return nil }
-        let top = view.convert(keyboard, from: window.screen.coordinateSpace).minY
+        guard let top = keyboardTop else { return nil }
         let isMissed = aboveKeyboard.isActive || view.keyboardLayoutGuide.layoutFrame.minY > top + 1
         return isMissed && top < view.bounds.maxY - 1 ? top - view.bounds.maxY : nil
     }
 
-    private func followKeyboard(_ seconds: Double) {
+    private var keyboardTop: CGFloat? {
+        guard let keyboard, let window = view.window else { return nil }
+        return view.convert(keyboard, from: window.screen.coordinateSpace).minY
+    }
+
+    /// A finger that goes down over the keyboard takes it along, and the composer with it. The guide does it, once nothing else
+    /// holds the composer; when it really missed the keyboard, the finger tells where that is.
+    @objc private func fingerMoved(_ pan: UIPanGestureRecognizer) {
+        guard aboveKeyboard.isActive, let top = keyboardTop else { return }
+        if pan.state == .began {
+            aboveKeyboard.isActive = false
+            view.layoutIfNeeded()
+            guard view.keyboardLayoutGuide.layoutFrame.minY > top + 1 else { return }
+            aboveKeyboard.isActive = true
+        }
+        guard pan.state == .began || pan.state == .changed else { return }
+        aboveKeyboard.constant = min(max(top, pan.location(in: view).y) - view.bounds.maxY, 0)
+        view.layoutIfNeeded()
+    }
+
+    private func followKeyboard(_ seconds: Double, _ curve: UIView.AnimationOptions = []) {
         // By then the guide has moved, if it does.
         DispatchQueue.main.async { [self] in
             let missed = missedKeyboard
             guard missed != nil || aboveKeyboard.isActive else { return }
             if let missed { aboveKeyboard.constant = missed }
             aboveKeyboard.isActive = missed != nil
-            UIView.animate(withDuration: seconds, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) { self.view.layoutIfNeeded() }
+            UIView.animate(withDuration: seconds, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, curve]) { self.view.layoutIfNeeded() }
         }
     }
 
