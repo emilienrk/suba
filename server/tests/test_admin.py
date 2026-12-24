@@ -163,7 +163,7 @@ async def test_the_memory_of_an_agent_goes_with_it(suba: Harness) -> None:
     for body, code, status in (({"agent": "coach", "file": "MEMORY.md", "text": "x"}, "invalid", 400),
                                ({"file": "OWN_MEMORY.md", "text": "x"}, "invalid", 400),
                                ({"agent": "nobody", "file": "OWN_MEMORY.md", "text": "x"}, "not_found", 404),
-                               ({"agent": "coach", "file": "OWN_MEMORY.md", "text": "x" * 4001}, "too_large", 413)):
+                               ({"agent": "coach", "file": "OWN_MEMORY.md", "text": "x" * 8001}, "too_large", 413)):
         await refused(client.call("PATCH", "/memory", body), code, status)
     content = (await client.http.get("/export")).content
     with tarfile.open(fileobj=io.BytesIO(content)) as archive:

@@ -5,6 +5,8 @@ from typing import Any
 
 import pytest
 
+from suba.agents import LIMITS
+from suba.backends.codex import _MAX_INSTRUCTIONS
 from suba.config import BACKENDS
 
 from .conftest import Harness
@@ -205,6 +207,29 @@ async def test_a_memory_of_its_own(suba: Harness) -> None:
     text = (suba.paths.agent("coach") / "AGENTS.md").read_text()
     assert "80 kg" not in text and "Nova" not in text and "You cannot change it" in text
     assert "80 kg" in await _instructions(suba)
+
+
+async def test_the_longest_instructions_are_read_whole(suba: Harness) -> None:
+    """codex and agy cut a long AGENTS.md. Accents take two bytes."""
+    await suba.start("codex", memory_write=0, own_memory=1, name="é" * 100)
+    agent = suba.store.default_agent()
+    assert agent is not None
+    names = ("SOUL.md", "USER.md", "MEMORY.md", "OWN_MEMORY.md")
+    for name in names:
+        lines = ("é" * 99 + "\n") * (LIMITS[name] // 100 - 1)
+        suba.engine.agents._source(agent, name).write_text(f"{lines}The end of {name}\n")
+    await suba.exchange("hello")
+    whole = (suba.paths.agent("assistant") / "AGENTS.md").read_bytes()
+    assert 32 * 1024 < len(whole) < _MAX_INSTRUCTIONS
+    assert f"project_doc_max_bytes={_MAX_INSTRUCTIONS}" in suba.calls()[-1]["args"]
+    rules = suba.paths.agent("assistant") / ".agents" / "rules"
+    parts = [whole[:24_000], *(file.read_bytes() for file in rules.iterdir())]
+    assert len(parts) > 1 and all(len(part) <= 24_000 for part in parts)
+    seen = b"".join(parts).decode(errors="ignore")
+    assert all(f"The end of {name}" in seen for name in names)
+    (suba.paths.agent("assistant") / "OWN_MEMORY.md").write_text("Short\n")
+    await suba.exchange("again")
+    assert not list(rules.iterdir())
 
 
 async def _instructions(suba: Harness) -> str:

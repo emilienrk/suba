@@ -61,6 +61,8 @@ shorten or remove old entries rather than going over."""
 MEMORY_OWN_READ = "OWN_MEMORY.md, copied below, is your own memory: no other agent has it. You cannot change it."
 MEMORY_NOWHERE = "You keep nothing for later: if the user asks you to remember something, say that you cannot."
 
+AGENTS_MD_GOES_ON = "---\ntrigger: always_on\n---\n\n(The rest of AGENTS.md, which is cut on its way.)\n\n"
+
 DEFAULT_SOUL = "Friendly, direct and concise. Say so when you do not know.\n"
 DEFAULT_MEMORY = {
     "USER.md": "Nothing is known about the user yet.\n",

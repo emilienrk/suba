@@ -26,8 +26,9 @@ logger = logging.getLogger(__name__)
 MEMORY_LIMITS = {"USER.md": 2000, "MEMORY.md": 4000}  # characters
 OWN_MEMORY = "OWN_MEMORY.md"  # in the agent's folder
 CARD = "Your settings"  # not a file: what the user chose for the agent, which its sessions have to know too
-LIMITS = {CARD: 8000, "SOUL.md": 4000, **MEMORY_LIMITS, OWN_MEMORY: 4000}
+LIMITS = {CARD: 8000, "SOUL.md": 4000, **MEMORY_LIMITS, OWN_MEMORY: 8000}
 _PRIVATE = 0o600  # the MCP servers' settings may hold secrets
+_AGY_RULE_BYTES = 23_000  # agy cuts each file of rules at 24,000
 _TOOL_TIMEOUT_S = 660  # longer than the 10 minutes left to the user to answer
 
 
@@ -213,7 +214,9 @@ class Agents:
         parts = [files[CARD],
                  f"SOUL.md, in {folder}/, says how you speak. This AGENTS.md is generated: never edit it.\n",
                  *(_block(name, text) for name, text in files.items() if name != CARD)]
-        write_if_changed(folder / "AGENTS.md", "\n".join(parts))
+        text = "\n".join(parts)
+        write_if_changed(folder / "AGENTS.md", text)
+        _write_agy_rules(folder / ".agents" / "rules", text)
         if agent.skills is not None:
             own, usable = folder / "skills", self.skills(agent)
             own.mkdir(exist_ok=True)
@@ -275,6 +278,23 @@ def _write_agy(folder: Path, servers: dict[str, McpServer], names: list[str]) ->
         for name, server in servers.items()}
     described["suba"] |= {"timeoutSeconds": _TOOL_TIMEOUT_S, "tools": {tool: {"eager": True} for tool in names}}
     _write_json(folder / ".agents" / "mcp_config.json", {"mcpServers": described})
+
+
+def _write_agy_rules(directory: Path, text: str) -> None:
+    """What agy cuts from the end of AGENTS.md, in files that only agy reads."""
+    parts, size = [""], 0
+    for line in text.splitlines(keepends=True):
+        size += len(line.encode())
+        if size > _AGY_RULE_BYTES:
+            parts.append("")
+            size = len(line.encode())
+        parts[-1] += line
+    rest = {f"agents-md-{number}.md": part for number, part in enumerate(parts[1:], 2)}
+    for old in directory.glob("agents-md-*.md"):
+        if old.name not in rest:
+            old.unlink()
+    for name, part in rest.items():
+        write_if_changed(directory / name, prompts.AGENTS_MD_GOES_ON + part)
 
 
 def _write_opencode(folder: Path, servers: dict[str, McpServer], rules: list[dict[str, str]]) -> None:
