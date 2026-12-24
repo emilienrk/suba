@@ -60,11 +60,11 @@ final class IncognitoTests: TrialCase {
     private func sayVoiceNote() {
         let microphone = app.descendants(matching: .any)["microphone"].firstMatch
         XCTAssert(microphone.waitForExistence(timeout: 5))
-        microphone.press(forDuration: 3)
+        microphone.press(forDuration: 6)  // it can take more than a second to open
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Autoriser"].firstMatch
         if allow.waitForExistence(timeout: 2) {
             allow.tap()
-            microphone.press(forDuration: 3)
+            microphone.press(forDuration: 6)  // it can take more than a second to open
         }
     }
 
