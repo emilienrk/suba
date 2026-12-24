@@ -474,6 +474,95 @@ final class SettingsTests: TrialCase {
         XCTAssertEqual(known.files.first { $0.name == "USER.md" }?.facts.last?.text, added)
     }
 
+    /// It writes in the general memory, in its own, or nowhere. Its own is then among the others.
+    func testTheMemoryOfAnAgent() async throws {
+        try launchPaired()
+        let other = try await otherDevice(), name = "Coach \(unique)", fact = "Développé couché \(unique)"
+        var changes = AgentChanges()
+        changes.name = name
+        let id = try await other.addAgent(changes).id
+        addTeardownBlock { try? await other.deleteAgent(id) }
+        open("")
+        tap(button(name))
+        reach(toggle("memory_write"), file: #filePath, line: #line)
+        XCTAssertFalse(toggle("own_memory").exists)
+        flip("memory_write")
+        XCTAssert(toggle("own_memory").waitForExistence(timeout: 5))
+        flip("memory")
+        XCTAssert(toggle("memory_write").waitForNonExistence(timeout: 5))
+        flip("own_memory")
+        app.buttons["Enregistrer"].tap()
+        try await eventually("the rights are not on the server") {
+            let agent = try await other.agent(id)
+            return !agent.memory && agent.memoryWrite == false && agent.ownMemory == true
+        }
+
+        open("memory")
+        reach(app.staticTexts[name], file: #filePath, line: #line)
+        // The last one of the page: the agent was made last.
+        app.swipeUp()
+        let add = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Ajouter un fait'"))
+        tap(add.element(boundBy: add.count - 1))
+        type(fact, in: element("text"))
+        XCTAssert(app.staticTexts["Une phrase courte. \(name) la lira au prochain message."].exists)
+        app.buttons["Enregistrer"].tap()
+        XCTAssert(button(fact).waitForExistence(timeout: 10))
+        let memory = try await other.memory()
+        XCTAssertEqual(memory.files(of: id).first?.known.map(\.text), [fact])
+        XCTAssertFalse(memory.files.contains { $0.text.contains(fact) })
+
+        let better = "\(fact) : 80 kg"
+        try remember([["id": "c\(unique)", "agent": id, "date": "2026-12-24 18:05 CET", "file": "OWN_MEMORY.md", "before": fact, "after": better,
+                       "quotes": "“80 kg”", "position": 0]])
+        _ = try await other.changeFact(of: id, in: "OWN_MEMORY.md", from: fact, to: better)
+        open("memory")
+        tap(app.buttons["undo"].firstMatch)
+        try await eventually("nothing was undone") { try await other.memory().files(of: id).first?.known.map(\.text) == [fact] }
+    }
+
+    /// To look at: the rights of three agents, and the memory with that of two of them.
+    func testPicturesOfTheMemory() async throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["SUBA_SHOTS"] == nil, "SUBA_SHOTS is not set")
+        try launchPaired()
+        let other = try await otherDevice()
+        var made: [String] = []
+        for (name, symbol, color, reads) in [("Coach", "dumbbell", "#0f766e", true), ("Compta", "eurosign", "#b45309", false)] {
+            var changes = AgentChanges()
+            (changes.name, changes.avatar) = (name, .init(symbol: symbol, color: color))
+            (changes.memory, changes.memoryWrite, changes.ownMemory) = (reads, false, true)
+            made.append(try await other.addAgent(changes).id)
+        }
+        let ids = made
+        addTeardownBlock { for id in ids { try? await other.deleteAgent(id) } }
+        _ = try await other.changeMemory(file: "USER.md", text: "Parle français, réponses courtes")
+        _ = try await other.changeMemory(file: "MEMORY.md", text: "Homelab sous Proxmox")
+        _ = try await other.changeMemory(of: ids[0], file: "OWN_MEMORY.md", text: "Développé couché : 80 kg\nPas de course, genou fragile")
+        try remember([["id": "c\(unique)", "agent": ids[0], "date": "2026-12-24 18:05 CET", "file": "OWN_MEMORY.md", "before": "Développé couché : 75 kg",
+                       "after": "Développé couché : 80 kg", "quotes": "“je suis passé à 80 kg au développé couché”", "position": 0]])
+        for (look, arguments) in ["light": ["-theme", "light"], "dark": ["-theme", "dark"],
+                                  "large": ["-theme", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]] {
+            func go(_ page: String) {
+                app.terminate()
+                app.launchArguments = ["-open", "suba://settings/\(page)"] + arguments
+                app.launch()
+            }
+            for name in ["Assistant", "Coach", "Compta"] {
+                go("")
+                tap(button(name))
+                reach(toggle("phone"), file: #filePath, line: #line)
+                try await Task.sleep(for: .seconds(1))
+                try shoot("rights-\(name)-\(look)")
+            }
+            go("memory")
+            XCTAssert(app.staticTexts["Toi"].waitForExistence(timeout: 10))
+            for part in 1...(look == "large" ? 5 : 2) {
+                try await Task.sleep(for: .seconds(1))
+                try shoot("memory-\(look)-\(part)")
+                app.swipeUp()
+            }
+        }
+    }
+
     /// What the server found in the conversations, by itself.
     private func remember(_ changes: [[String: Any]]) throws {
         var database: OpaquePointer?

@@ -204,13 +204,13 @@ struct AgentPage: View {
 
     private func rights(_ draft: Binding<AgentDraft>) -> some View {
         Section("Droits") {
-            ForEach(Right.allCases, id: \.self) { right in
+            ForEach(draft.wrappedValue.visibleRights, id: \.self) { right in
                 let canWithhold = backend?.canWithhold(right) ?? true
                 Toggle(isOn: Binding { !canWithhold || draft.wrappedValue.rights.contains(right) } set: { isOn in
-                    if isOn { draft.wrappedValue.rights.insert(right) } else { draft.wrappedValue.rights.remove(right) }
+                    withAnimation { if isOn { draft.wrappedValue.rights.insert(right) } else { draft.wrappedValue.rights.remove(right) } }
                 }) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(right.name)
+                        Text(right.name(splitsMemory: draft.wrappedValue.splitsMemory))
                         if !canWithhold {
                             Text("\(backendName) ne sait pas s’en passer.").font(.subheadline).foregroundStyle(Palette.muted)
                         } else if let detail = right.detail {
@@ -324,7 +324,7 @@ struct AgentPage: View {
         if let id {
             base = client.agent(id).map(AgentDraft.init)
         } else {
-            base = AgentDraft(backend: client.agents.first?.backend ?? "claude")
+            base = AgentDraft(backend: client.agents.first?.backend ?? "claude", splitsMemory: client.agents.first?.memoryWrite != nil)
         }
         draft = base
     }
@@ -369,11 +369,13 @@ struct AgentPage: View {
 }
 
 extension Right {
-    fileprivate var name: LocalizedStringKey {
+    fileprivate func name(splitsMemory: Bool) -> LocalizedStringKey {
         switch self {
         case .terminal: "Terminal et fichiers"
         case .web: "Web"
-        case .memory: "Accès à ma mémoire"
+        case .memory: splitsMemory ? "Lire la mémoire générale" : "Accès à ma mémoire"
+        case .memoryWrite: "Y écrire"
+        case .ownMemory: "Sa propre mémoire"
         case .phone: "Mon iPhone"
         case .autonomous: "Agir sans me demander"
         }
