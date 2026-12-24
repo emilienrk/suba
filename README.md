@@ -3,7 +3,7 @@
 One iPhone app for the agents that you already pay for: Claude Code, Codex, Antigravity and opencode, on your own server.
 
 <p>
-  <img src="docs/images/conversations.jpg" width="24%" alt="The list of conversations, with one that waits for an answer">
+  <img src="docs/images/conversations.jpg" width="24%" alt="The list of conversations, with one that was not read yet">
   <img src="docs/images/answer.jpg" width="24%" alt="An answer with a table">
   <img src="docs/images/blocks.jpg" width="24%" alt="A chart, then two buttons to answer with, sent by an agent">
   <img src="docs/images/tasks.jpg" width="24%" alt="The scheduled tasks, in the dark theme">
