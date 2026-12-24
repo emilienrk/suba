@@ -35,6 +35,14 @@ def test_the_example_lists_the_default_settings(tmp_path: Path) -> None:
     assert load(write(tmp_path, example)) == load(write(tmp_path, ""))
 
 
+def test_the_headers_of_the_address_come_from_the_secrets(tmp_path: Path) -> None:
+    paths = write(tmp_path, "api: {headers: {CF-Access-Client-Id: '${ID}', X-Plain: a}}")
+    with pytest.raises(ConfigError, match=r"no ID in \.env"):
+        load(paths)
+    paths.env.write_text("ID=1.access\n")
+    assert load(paths).api.headers == {"CF-Access-Client-Id": "1.access", "X-Plain": "a"}
+
+
 def test_an_empty_config_works(tmp_path: Path) -> None:
     assert load(write(tmp_path, "# nothing\n")).enabled_backends == ["claude", "agy", "opencode", "codex"]
 

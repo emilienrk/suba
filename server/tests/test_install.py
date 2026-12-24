@@ -1,18 +1,25 @@
 """Setup, the service, the checks, the removal, and the relay to other services."""
 
 import json
+import os
+import pty
+import re
+import select
 import subprocess
+import sys
 import threading
+import time
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
 
-from suba import cli, doctor, setup, uninstall
-from suba.config import load
+from suba import cli, doctor, questions, setup, uninstall
+from suba.config import PushConfig, load
 from suba.daemon import AlreadyRunning, Lock
 from suba.paths import Paths
+from suba.vault import GOOGLE_KEY, Vault
 
 from .conftest import Harness
 from .test_api import refused
@@ -42,20 +49,86 @@ async def test_setup_alone(home: Path) -> None:
     assert load(paths) == load(Paths(home / "nothing")) and not paths.workspace.exists()
 
 
-async def test_setup_next_to_subpilot(home: Path) -> None:
-    former = home / ".subpilot" / "workspace"
-    (former / "skills" / "backup").mkdir(parents=True)
-    (former / "skills" / "backup" / "SKILL.md").write_text("Do it.")
-    for name in ("USER.md", "MEMORY.md", "SOUL.md"):
-        (former / name).write_text(f"{name} of subpilot")
+def answer(monkeypatch: pytest.MonkeyPatch, *answers: str) -> list[str]:
+    """What the user types, a secret or not. Returns what is left of it."""
+    left = list(answers)
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _: left.pop(0))
+    monkeypatch.setattr("getpass.getpass", lambda _: left.pop(0))
+    return left
+
+
+def test_the_questions_write_the_settings(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     paths = Paths(home / "suba")
-    assert await setup.setup(paths) == 0
-    assert (paths.workspace / "USER.md").read_text() == "USER.md of subpilot"
-    assert (paths.agent("assistant") / "SOUL.md").read_text() == "SOUL.md of subpilot"
-    assert (paths.skills / "backup" / "SKILL.md").is_file() and not load(paths).updates.enabled
-    (paths.workspace / "USER.md").write_text("mine")
-    await setup.setup(paths)
-    assert (paths.workspace / "USER.md").read_text() == "mine"  # once only
+    paths.home.mkdir()
+    key = home / "AuthKey_ABC1234567.p8"
+    key.write_text("-----BEGIN PRIVATE KEY-----\n")
+    left = answer(monkeypatch, "not an address", "suba.example.com/", "y", "1.access", "s3cret", str(home / "none.p8"), str(key),
+                  "", "DEF1234567", "", "com.example.suba", "google")
+    questions.ask(paths)
+    config = load(paths)
+    assert not left and (config.api.url, config.api.host) == ("https://suba.example.com", "0.0.0.0")
+    assert config.api.headers == {"CF-Access-Client-Id": "1.access", "CF-Access-Client-Secret": "s3cret"}
+    assert config.push == PushConfig(str(paths.home / "apns.p8"), "ABC1234567", "DEF1234567", "com.example.suba")
+    assert (paths.home / "apns.p8").stat().st_mode & 0o777 == 0o600 == paths.env.stat().st_mode & 0o777
+    assert "s3cret" not in paths.config.read_text() and Vault(paths).value(GOOGLE_KEY) == "google"
+    assert not Vault(paths).names  # none of them is for the agents
+
+    # Enter keeps everything, and - removes.
+    before = paths.config.read_text(), paths.env.read_text()
+    left = answer(monkeypatch, *[""] * 9)
+    questions.ask(paths)
+    assert not left and (paths.config.read_text(), paths.env.read_text()) == before
+    left = answer(monkeypatch, "", "n", "-", "-", "-")
+    questions.ask(paths)
+    config = load(paths)
+    assert not left and (config.api.host, config.api.headers, config.push) == ("127.0.0.1", {}, None)
+    assert not paths.env.read_text()
+
+
+def test_the_questions_keep_the_other_settings(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = Paths(home / "suba")
+    paths.home.mkdir()
+    former = "# mine\nparallel: 2\napi:\n  port: 9000\n  headers: {X-Mine: a, CF-Access-Client-Id: '${CF_ID}', CF-Access-Client-Secret: '${CF_SECRET}'}\n"
+    paths.config.write_text(former)
+    paths.env.write_text("# mine\nCF_ID=1\nCF_SECRET=2\n")
+    left = answer(monkeypatch, "https://suba.example.com", "", "", "", "", "")
+    questions.ask(paths)
+    config = load(paths)
+    assert not left and (config.parallel, config.api.port) == (2, 9000)
+    assert config.api.headers == {"X-Mine": "a", "CF-Access-Client-Id": "1", "CF-Access-Client-Secret": "2"}
+    assert (paths.home / "config.yaml.old").read_text() == former and "# mine" in paths.env.read_text()
+
+
+def test_a_list_to_tick() -> None:
+    def ticked(keys: bytes) -> str:
+        terminal, entry = pty.openpty()
+        code = "from suba.choose import choose; print(choose('Which ones?', ['one', 'two', 'three']))"
+        child = subprocess.Popen([sys.executable, "-c", code], stdin=entry, stdout=entry, stderr=entry)
+        os.close(entry)
+        shown = b""
+        while b"three" not in shown:
+            shown += os.read(terminal, 1000)
+        for key in re.findall(rb"\x1b\[.|.", keys, re.S):
+            os.write(terminal, key)
+            time.sleep(0.05)
+        while select.select([terminal], [], [], 5)[0]:
+            try:
+                more = os.read(terminal, 1000)
+            except OSError:  # Linux, once the child is gone
+                break
+            shown += more
+            if not more:
+                break
+        child.wait(5)
+        os.close(terminal)
+        return shown.decode()
+
+    assert "[]" in ticked(b"\r")
+    shown = ticked(b" \x1b[B\x1b[B \r")
+    assert "[0, 2]" in shown and "❯ ◉ three" in shown
+    assert "[1]" in ticked(b"\x1b[A  \x1b[A \r")  # it goes round, and Space unticks
+    assert "KeyboardInterrupt" in ticked(b" \x03")
 
 
 async def test_setup_installs_the_missing_agents(home: Path, monkeypatch: pytest.MonkeyPatch,
@@ -70,14 +143,13 @@ async def test_setup_installs_the_missing_agents(home: Path, monkeypatch: pytest
         file.chmod(0o700)
         return subprocess.CompletedProcess(command, 0)
 
-    answers = iter(["codex gpt", ""])
-    monkeypatch.setattr("builtins.input", lambda _: next(answers))
-    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    left = answer(monkeypatch, "", "", "")  # no address, no key
+    monkeypatch.setattr(setup, "choose", lambda _, options: [options.index("Codex")])
     monkeypatch.setattr(subprocess, "run", install)
     assert await setup.setup(Paths(home / "suba")) == 0
     output = capsys.readouterr().out
     assert len(installed) == 1 and "https://chatgpt.com/codex/install.sh" in installed[0]
-    assert "✓ Codex: ready" in output and "no agent 'gpt'" in output
+    assert not left and "✓ Codex: ready" in output and "`suba setup` again" in output
 
 
 def test_service(home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:

@@ -142,6 +142,12 @@ def load(paths: Paths) -> Config:
     config.timezone = config.timezone or _system_timezone()
     for name in BACKENDS:
         config.backends.setdefault(name, BackendConfig())
+    secrets = load_env(paths.env)
+    try:
+        config.api.headers = {key: VARIABLE.sub(lambda match: secrets[match[1]], value)
+                              for key, value in config.api.headers.items()}
+    except KeyError as error:
+        raise ConfigError(f"api.headers: there is no {error.args[0]} in .env") from error
     _validate(config)
     return config
 

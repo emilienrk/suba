@@ -16,7 +16,7 @@ from .paths import Paths
 def main() -> None:
     parser = argparse.ArgumentParser(prog="suba", description="The server of the Suba app.")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("setup", help="create the files, and install the agents")
+    commands.add_parser("setup", help="ask for the settings, and install the agents")
     commands.add_parser("service", help="run the server in the background, with systemd")
     commands.add_parser("pair", help="show the QR code that pairs an iPhone")
     commands.add_parser("doctor", help="check the installation")

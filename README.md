@@ -38,20 +38,18 @@ The app is in French only.
 curl -fsSL https://raw.githubusercontent.com/emilienrk/suba/main/install.sh | bash
 ```
 
-It installs Python and the server in `~/.suba`, then offers the agents that are missing. For
-[the voice](docs/guide.md#voice), put `SUBA_EXTRAS="tts stt"` before `bash`. Then:
+It installs Python and the server in `~/.suba`, then asks for the settings: the https address, the service token of Cloudflare Access
+if you use it, and the keys for the notifications and the voices. Enter skips what you do not have. Then tick the agents to
+install, and let it start the server, now and at every boot. For [the voice](docs/guide.md#voice), put `SUBA_EXTRAS="tts stt"` before
+`bash`.
 
-1. Write the https address in `~/.suba/config.yaml`:
+Two things are left:
 
-   ```yaml
-   api:
-     url: https://suba.example.com
-   ```
-
-2. Send that address to port 8766 of the machine. The proxy must not hold back the stream of events: with Caddy, that is
+1. Send the https address to port 8766 of the machine. The proxy must not hold back the stream of events: with Caddy, that is
    `flush_interval -1`. The guide has [the whole block](docs/guide.md#proxy-and-cloudflare-access).
-3. `suba service` starts the server, now and at every boot.
-4. `suba doctor` checks everything, the public address included.
+2. `suba doctor` checks everything, the public address included.
+
+`suba setup` asks the questions again, with your answers already there.
 
 ## Install the app
 

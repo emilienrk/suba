@@ -26,19 +26,16 @@ run as root. It installs [uv](https://docs.astral.sh/uv/) if it is missing, and 
 
 | | |
 |---|---|
-| `suba setup` | Creates the files, and offers to install the missing agents. The installer runs it. |
+| `suba setup` | Asks for the settings, and offers to install the missing agents. The installer runs it. Run it again to change an answer. |
 | `suba service` | Runs the server with systemd, now and at every boot. Run it again to restart. |
 | `suba pair` | Shows the QR code that pairs an iPhone. |
 | `suba doctor` | Checks the installation. |
 | `suba run` | Runs the server in the foreground. |
 | `suba uninstall` | Removes suba, and your data if you want. |
 
-Write only what you change in `~/.suba/config.yaml`, then restart with `suba service`.
+For the other settings, write only what you change in `~/.suba/config.yaml`, then restart with `suba service`.
 [`config.example.yaml`](../server/config.example.yaml) lists every setting with its default value. An unknown setting is an error.
 Secrets go in `~/.suba/.env`, and need no restart.
-
-Next to [subpilot](https://github.com/emilienrk/subpilot), `suba setup` offers to copy its memory and its skills. It also leaves the
-nightly updates of the agents to subpilot.
 
 ## Proxy and Cloudflare Access
 
@@ -55,15 +52,16 @@ suba.example.com {
 Do not add `encode` to that site: it delays the stream. The server sends compressed answers itself. When the proxy is on another
 machine, set `api.host` to the address that it uses.
 
-With Cloudflare Access, put the two headers of a service token in `api.headers`. The QR code gives them to the app, which sends them
-with every request:
+With Cloudflare Access, protect the address with a rule whose action is **Service Auth**, for a service token. The app cannot pass a
+login page. `suba setup` asks for the two values of the token, keeps them in `.env`, and writes this. The QR code gives them to the
+app, which sends them with every request:
 
 ```yaml
 api:
   url: https://suba.example.com
   headers:
-    CF-Access-Client-Id: ….access
-    CF-Access-Client-Secret: …
+    CF-Access-Client-Id: ${SUBA_ACCESS_ID}
+    CF-Access-Client-Secret: ${SUBA_ACCESS_SECRET}
 ```
 
 `suba doctor` takes the same way as the app: the public address, a pairing, then the stream.
@@ -210,7 +208,8 @@ it, pause it, change its schedule or its agent, and delete it.
 
 ## Notifications
 
-Create a key for Apple's notifications in your developer account, copy it to the server, and fill in `push`:
+Create a key for Apple's notifications in your developer account, and copy it to the server. `suba setup` asks for the file and the rest,
+and writes this:
 
 ```yaml
 push: {key: ~/.suba/apns.p8, key_id: ABC1234567, team_id: DEF1234567, topic: your.app.bundle.id}
@@ -240,7 +239,7 @@ Google's Chirp 3 HD voices need a key, and no extra:
 2. In *APIs & Services › Credentials*, create an API key. Restrict it to the Cloud Text-to-Speech API, and to the public address of
    your server if that never changes. Or in one line:
    `gcloud services api-keys create --display-name=suba --api-target=service=texttospeech.googleapis.com --allowed-ips=203.0.113.7`
-3. Add `GOOGLE_TTS_API_KEY=…` to `~/.suba/.env`: no need to restart. `suba doctor` tries it.
+3. Give it to `suba setup`, which writes `GOOGLE_TTS_API_KEY=…` in `~/.suba/.env`: no need to restart. `suba doctor` tries it.
 
 Google gives a million characters a month, then bills. suba counts those that it sends and stops at 900,000: the `tts` extra then
 takes over, as it does whenever Google fails. The million is for the whole billing account, and suba only knows its own part:

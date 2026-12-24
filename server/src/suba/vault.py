@@ -63,6 +63,10 @@ class Vault:
         """Raises ValueError."""
         if not self.accepts(name):
             raise ValueError(f"{name!r} cannot be the name of a secret")
+        self.keep(name, value)
+
+    def keep(self, name: str, value: str) -> None:
+        """Also one of the server's own. Raises ValueError."""
         if not value.strip() or len(value.splitlines()) != 1 or "\0" in value:
             raise ValueError("a secret is a single line, and is not empty")
         quoted = value != value.strip() or (value[0] == value[-1] and value[0] in "'\"")
