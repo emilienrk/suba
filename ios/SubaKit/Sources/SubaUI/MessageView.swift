@@ -51,9 +51,9 @@ public struct AnswerBlockView: View {
 
     public var body: some View {
         if index < answer.blocks.count {
-            // Only the last block reads `fading`, or every block would be drawn again at each frame.
+            // Only the last block reads `tail`, or every block would be drawn again at each frame.
             let isLast = index == answer.blocks.count - 1, content = answer.blocks[index].content
-            BlockView(block: content, fading: isLast ? answer.fading : 0, isWriting: isLast && answer.isWriting)
+            BlockView(block: content, tail: isLast ? answer.tail : .init(), isWriting: isLast && answer.isWriting)
                 .padding(.top, index == 0 ? 0 : content.spaceAbove)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .environment(\.bleed, margin)

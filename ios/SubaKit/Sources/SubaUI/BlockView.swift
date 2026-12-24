@@ -14,22 +14,22 @@ extension MarkdownBlock {
 
 struct BlockView: View {
     let block: MarkdownBlock
-    var fading = 0
+    var tail = AnswerText.Tail()
     var isWriting = false
     var depth = 0
 
     var body: some View {
         switch block {
         case .paragraph(let text):
-            InlineView(text: text, fading: fading)
+            InlineView(text: text, tail: tail)
         case .heading(let level, let text):
-            InlineView(text: text, fading: fading, font: level == 1 ? .title2 : level == 2 ? .title3 : .headline, factor: 1.25)
+            InlineView(text: text, tail: tail, font: level == 1 ? .title2 : level == 2 ? .title3 : .headline, factor: 1.25)
                 .fontWeight(level == 1 ? .bold : .semibold)
                 .accessibilityAddTraits(.isHeader)
         case .list(let list):
-            ListView(list: list, fading: fading, isWriting: isWriting, depth: depth)
+            ListView(list: list, tail: tail, isWriting: isWriting, depth: depth)
         case .quote(let blocks):
-            BlocksView(blocks: blocks, fading: fading, isWriting: isWriting, depth: depth)
+            BlocksView(blocks: blocks, tail: tail, isWriting: isWriting, depth: depth)
                 .foregroundStyle(Palette.muted)
                 .padding(.leading, 15)
                 .overlay(alignment: .leading) { Capsule().fill(Palette.line).frame(width: 3) }
@@ -48,7 +48,7 @@ struct BlockView: View {
 /// Blocks inside a quote or an item, where nothing may run over the margins.
 struct BlocksView: View {
     let blocks: [MarkdownBlock]
-    var fading = 0
+    var tail = AnswerText.Tail()
     var isWriting = false
     var depth = 0
 
@@ -56,7 +56,7 @@ struct BlocksView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(blocks.indices, id: \.self) { index in
                 let isLast = index == blocks.count - 1
-                BlockView(block: blocks[index], fading: isLast ? fading : 0, isWriting: isLast && isWriting, depth: depth)
+                BlockView(block: blocks[index], tail: isLast ? tail : .init(), isWriting: isLast && isWriting, depth: depth)
                     .padding(.top, index == 0 ? 0 : blocks[index].isList ? 4 : 8)
             }
         }
@@ -70,7 +70,7 @@ extension MarkdownBlock {
 
 private struct ListView: View {
     let list: MarkdownList
-    let fading: Int
+    let tail: AnswerText.Tail
     let isWriting: Bool
     let depth: Int
     @ScaledMetric private var markWidth: CGFloat = 20
@@ -82,7 +82,7 @@ private struct ListView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     mark(item, index: index)
                         .frame(minWidth: markWidth, alignment: list.start == nil ? .center : .trailing)
-                    BlocksView(blocks: item.blocks, fading: isLast ? fading : 0, isWriting: isLast && isWriting, depth: depth + 1)
+                    BlocksView(blocks: item.blocks, tail: isLast ? tail : .init(), isWriting: isLast && isWriting, depth: depth + 1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -113,7 +113,7 @@ private struct ListView: View {
 
 struct InlineView: View {
     let text: AttributedString
-    var fading = 0
+    var tail = AnswerText.Tail()
     var font = Font.body
     var factor: CGFloat = 1.45
 
@@ -166,11 +166,11 @@ struct InlineView: View {
             }
         }
         var end = text.endIndex
-        for step in 0..<3 where fading > step * 4 {
-            let start = text.characters.index(end, offsetBy: -min(4, fading - step * 4), limitedBy: text.startIndex) ?? text.startIndex
+        for (length, opacity) in [(tail.hidden, 0)] + zip(0..<3, [0.2, 0.5, 0.8]).map({ (min(4, tail.fading - $0 * 4), $1) }) where length > 0 {
+            let start = text.characters.index(end, offsetBy: -length, limitedBy: text.startIndex) ?? text.startIndex
             for run in text[start..<end].runs {
                 let color: Color = run.link == nil ? .primary : Palette.link
-                text[run.range].foregroundColor = color.opacity([0.2, 0.5, 0.8][step])
+                text[run.range].foregroundColor = color.opacity(opacity)
             }
             end = start
         }

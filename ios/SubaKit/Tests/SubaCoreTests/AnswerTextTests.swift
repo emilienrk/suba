@@ -1,3 +1,4 @@
+import Foundation
 import SubaSamples
 import Testing
 @testable import SubaCore
@@ -14,7 +15,7 @@ import Testing
         }
         answer.finish()
         for _ in 0..<40 { answer.advance(1 / 60, animated: animated) }
-        #expect(!answer.isWriting && answer.fading == 0)
+        #expect(!answer.isWriting && answer.tail == .init())
         #expect(answer.blocks.map(\.content) == MarkdownParser.blocks(text))
     }
 
@@ -44,6 +45,27 @@ import Testing
         text.finish()
         while text.isWriting { text.advance(1 / 60) }
         #expect(text.blocks.map(\.content) == MarkdownParser.blocks("# Le disque est plein\n\nVoilà."))
+    }
+
+    /// A word has its place before it is seen, all of it, and what was seen never hides again.
+    @Test func wordsAreLaidOutBeforeTheyAreSeen() {
+        let source = "C’est la **principale** justification de la guerre. Avant les frappes de `juin 2025`, l’Iran avait accumulé de l’uranium enrichi."
+        let text = AnswerText()
+        text.follow(source)
+        text.finish()
+        var seen = 0, laidOut = ""
+        while text.isWriting {
+            text.advance(1 / 120)
+            guard text.isWriting, case .paragraph(let all)? = text.blocks.last?.content else { continue }
+            let words = String(all.characters), shown = words.count - text.tail.hidden
+            #expect(shown >= seen && words.hasPrefix(laidOut.trimmingCharacters(in: ["*", "`"])))
+            if shown < words.count {
+                let next = words.dropFirst(shown), rest = source.filter { $0 != "*" && $0 != "`" }.dropFirst(shown)
+                #expect(next.contains(" ") || next.count > 8 || rest.count == next.count)
+            }
+            (seen, laidOut) = (shown, words)
+        }
+        #expect(seen > 100 && text.tail == .init())
     }
 
     /// Below the screen, by pieces: it ends the same, and says each block that changed.

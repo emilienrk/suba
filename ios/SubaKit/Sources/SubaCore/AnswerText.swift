@@ -16,16 +16,28 @@ public final class AnswerText {
         }
     }
 
+    /// The end of the last block, while it is being written.
+    public struct Tail: Equatable, Sendable {
+        /// The very last characters, which only have their place yet. A line that fills up may send its last word to the next
+        /// one, or take it back: that has to be over before anyone sees the word.
+        public var hidden = 0
+        /// How many of those before them are still fading in.
+        public var fading = 0
+
+        public init() {}
+    }
+
     public private(set) var blocks: [Block]
     public private(set) var isWriting: Bool
-    /// How many of the last characters are still fading in.
-    public private(set) var fading = 0
+    public private(set) var tail = Tail()
 
     @ObservationIgnored private var source = ""
     @ObservationIgnored private var pending: Substring = ""
     @ObservationIgnored private var live = LiveMarkdown()
     @ObservationIgnored private var settled = 0
     @ObservationIgnored private var pace = Pace()
+    /// How much of the source is in the blocks, and not to be seen yet.
+    @ObservationIgnored private var ahead = 0
     /// The agent has nothing to add. The screen may still have to show some of it.
     @ObservationIgnored public private(set) var isOver = false
     /// The last blocks, once they are known.
@@ -34,6 +46,8 @@ public final class AnswerText {
     @ObservationIgnored private var changed: Set<Int> = []
 
     private static let fadeLength = 12
+    /// About three words, laid out by pieces rather than at each frame.
+    private static let leastAhead = 12, mostAhead = 24, longestWord = 24
 
     public init(finished blocks: [MarkdownBlock]) {
         self.blocks = blocks.enumerated().map { Block(id: $0, content: $1) }
@@ -58,7 +72,7 @@ public final class AnswerText {
     /// something else, the new text takes the place of the old one.
     public func follow(_ text: String) {
         if !text.utf8.starts(with: source.utf8) {
-            (source, pending, live, settled, pace, fading) = ("", "", LiveMarkdown(), 0, Pace(), 0)
+            (source, pending, live, settled, pace, tail, ahead) = ("", "", LiveMarkdown(), 0, Pace(), Tail(), 0)
             blocks.removeAll()
         }
         let added = String(decoding: text.utf8.dropFirst(source.utf8.count), as: UTF8.self)
@@ -88,8 +102,8 @@ public final class AnswerText {
     public func catchUp(_ characters: Int = 400) -> Bool {
         guard isWriting else { return false }
         pace = Pace()
-        fading = 0
-        if !pending.isEmpty { reveal(characters) }
+        (tail, ahead) = (Tail(), 0)
+        if !pending.isEmpty { layOut(characters) }
         if !pending.isEmpty { pace.receive(pending.count) }  // in case it comes on screen now
         if isOver, pending.isEmpty { close() }
         return true
@@ -99,20 +113,46 @@ public final class AnswerText {
     @discardableResult
     public func advance(_ seconds: Double, animated: Bool = true) -> Bool {
         guard isWriting else { return false }
-        let count = animated ? pace.advance(seconds) : pending.count
-        if !animated { pace = Pace() }
-        if count > 0, !pending.isEmpty { reveal(count) }
-        let fade = !animated ? 0 : count > 0 ? min(fading + count, Self.fadeLength) : pace.isIdle ? max(fading - 1, 0) : fading
-        let moved = count > 0 || fade != fading
-        if fade != fading { fading = fade }
-        if isOver, pace.isIdle, fading == 0 {
+        guard animated else {
+            let hasMore = !pending.isEmpty || tail != Tail()
+            catchUp(.max)
+            return hasMore || !isWriting
+        }
+        let count = pace.advance(seconds)
+        var new = tail
+        if count > 0 {
+            ahead -= count
+            new.hidden = max(new.hidden - count, 0)
+            if !pending.isEmpty, ahead < Self.leastAhead { new.hidden += layOutAhead() }
+            new.hidden = min(new.hidden, max(ahead, 0))  // the marks of Markdown take no place
+        }
+        new.fading = count > 0 ? min(new.fading + count, Self.fadeLength) : pace.isIdle ? max(new.fading - 1, 0) : new.fading
+        let moved = count > 0 || new != tail
+        if new != tail { tail = new }
+        if isOver, pace.isIdle, tail == Tail() {
             close()
             return true
         }
         return moved
     }
 
-    private func reveal(_ count: Int) {
+    /// Up to the end of a word, and returns how many characters it adds to the end of the last block. What is not text wrapped
+    /// in lines has no word to wait for.
+    private func layOutAhead() -> Int {
+        let isText = blocks.last.map { $0.content.wrappedLength != nil } ?? true
+        let wanted = max((isText ? Self.mostAhead : 0) - ahead, 0)
+        guard wanted > 0 else { return 0 }
+        let end = pending.index(pending.startIndex, offsetBy: wanted, limitedBy: pending.endIndex) ?? pending.endIndex
+        let word = isText ? pending[end...].prefix(Self.longestWord).firstIndex(where: \.isWhitespace) ?? end : end
+        let characters = pending.distance(from: pending.startIndex, to: word)
+        let last = blocks.count, before = blocks.last?.content.wrappedLength ?? 0
+        layOut(characters)
+        ahead += characters
+        let after = blocks.last?.content.wrappedLength ?? 0
+        return max(blocks.count > last ? after : after - before, 0)
+    }
+
+    private func layOut(_ count: Int) {
         let end = pending.index(pending.startIndex, offsetBy: count, limitedBy: pending.endIndex) ?? pending.endIndex
         live.append(pending[..<end])
         pending = pending[end...]
@@ -137,5 +177,17 @@ public final class AnswerText {
             changed.insert(index)
         }
         if blocks.count > new.count { blocks.removeLast(blocks.count - new.count) }
+    }
+}
+
+extension MarkdownBlock {
+    /// The length of its last text, when it is wrapped in lines.
+    fileprivate var wrappedLength: Int? {
+        switch self {
+        case .paragraph(let text), .heading(_, let text): text.characters.count
+        case .list(let list): list.items.last.map { $0.blocks.last.map { $0.wrappedLength } ?? 0 } ?? 0
+        case .quote(let blocks): blocks.last.map { $0.wrappedLength } ?? 0
+        case .code, .table, .image, .rule: nil
+        }
     }
 }

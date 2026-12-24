@@ -223,7 +223,7 @@ final class MessageListController: UIViewController {
                 self?.resized(id, $0)
             }
             // These have a state of their own, which a reused cell would give to another message.
-            if ["code", "table", "part"].contains(row.kind(id.part)) { view.id(id) } else { view }
+            FromTheTop { if ["code", "table", "part"].contains(row.kind(id.part)) { view.id(id) } else { view } }
         }
         .margins(.all, 0)
         .minSize(width: 0, height: 0)
@@ -524,5 +524,23 @@ private final class ShadeView: UIView {
         layer.colors = isAtTop ? colors : colors.reversed()
         let soft = min(Self.softness / max(bounds.height, 1), 1)
         layer.locations = (isAtTop ? [0, 1 - soft, 1] : [0, soft, 1]) as [NSNumber]
+    }
+}
+
+/// A text that has one more line is drawn a frame before its row grows. In a row that is too small for it, iOS would center it,
+/// and all its lines would jump by half of one.
+private struct FromTheTop: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = fit(proposal.width, subviews)
+        guard let height = proposal.height, height > 0, height.isFinite else { return size }  // the list asks for its height
+        return CGSize(width: size.width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for view in subviews { view.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil)) }
+    }
+
+    private func fit(_ width: CGFloat?, _ subviews: Subviews) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)) ?? .zero
     }
 }
