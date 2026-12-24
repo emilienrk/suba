@@ -55,6 +55,8 @@ struct WorkView: View {
                             .lineLimit(step.kind == .text ? 4 : 2)
                     }
                     .foregroundStyle(step.ok == false ? Palette.danger : Palette.muted)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityValue(step.ok == false ? Text("Échec") : Text(verbatim: ""))
                 }
             } else {
                 Text(model.client.isOffline ? "Le détail se lit avec une connexion." : "Chargement…").foregroundStyle(Palette.muted)

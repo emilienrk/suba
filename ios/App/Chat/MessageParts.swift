@@ -7,7 +7,7 @@ struct MessageBubble: View {
     let row: MessageRow
 
     var body: some View {
-        BubbleView(row.message.words).modifier(DeliveryMark(row: row))
+        BubbleView(row.message.words).modifier(DeliveryMark(row: row, sent: "Ton message"))
     }
 }
 
@@ -33,11 +33,13 @@ struct VoiceNoteRow: View {
 /// A clock beside what has not left yet, without moving anything.
 private struct DeliveryMark: ViewModifier {
     let row: MessageRow
+    /// What VoiceOver says of it once it has left.
+    var sent: LocalizedStringKey = ""
     @State private var isLate = false
 
     func body(content: Content) -> some View {
         content
-            .accessibilityValue(isLate ? state?.words ?? "Pas encore envoyé" : "")
+            .accessibilityValue(isLate ? state?.words ?? "Pas encore envoyé" : sent)
             .overlay(alignment: .bottomLeading) {
                 if let state, isLate {
                     HStack(spacing: 4) {
