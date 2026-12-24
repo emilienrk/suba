@@ -82,7 +82,7 @@ class Agents:
         """Those of our MCP server that this agent may call."""
         names = ["show", "ask_user", "task"]
         names += ["send"] if agent.terminal else []
-        names += ["history"] if agent.memory else []
+        names += ["history"] if agent.memory or agent.has_own_memory else []
         names += ["iphone"] if agent.phone else []
         return names
 
@@ -182,7 +182,7 @@ class Agents:
             prompts.RULE_TERMINAL.format(out=self.folder(agent) / "out", folder=where, skills=skills)
             if agent.terminal else prompts.RULE_NO_TERMINAL,
             "" if agent.web else prompts.RULE_NO_WEB,
-            prompts.RULE_HISTORY if agent.memory else "",
+            prompts.RULE_HISTORY if agent.memory else prompts.RULE_OWN_HISTORY if agent.has_own_memory else "",
             prompts.RULE_PHONE if agent.phone else "",
             prompts.RULE_SECRETS.format(names=", ".join(secrets)) if secrets else "")
         text = prompts.RULES.format(name=agent.name, rules="\n".join(rule for rule in rules if rule))

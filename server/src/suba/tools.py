@@ -127,9 +127,10 @@ class Tools:
         return f"{task.name}: {action} done."
 
     async def _history(self, turn: Running, agent: Agent, arguments: dict[str, Any]) -> str:
+        only = "" if agent.memory else agent.id  # the general memory is closed to it, and so are the other agents
         if identifier := str(arguments.get("conversation") or ""):
             conversation = self._store.conversation(identifier)
-            if conversation is None or conversation.locked:
+            if conversation is None or conversation.locked or only not in ("", conversation.agent_id):
                 raise ValueError(f"there is no conversation {identifier!r}")
             text = context.whole(self._store, identifier)
             cut = "[the beginning is omitted]\n" if len(text) > context.CONTEXT_CHARS else ""
@@ -137,9 +138,10 @@ class Tools:
         query = str(arguments.get("query") or "")
         if not query.strip():
             raise ValueError("give a query, or a conversation")
+        results = await self._service.search(query, without=turn.conversation_id, agent=only)
         lines = [f"- {datetime.fromtimestamp(found.at, self._engine.config.tz):%Y-%m-%d %H:%M}, conversation "
                  f"{found.conversation_id} ({found.title}): {found.extract or 'its title matches'}"
-                 for found in await self._service.search(query, without=turn.conversation_id) if not found.locked]
+                 for found in results if not found.locked]
         return "\n".join(lines) or "Nothing found."
 
 

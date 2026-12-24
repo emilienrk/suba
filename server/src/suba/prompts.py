@@ -35,6 +35,7 @@ RULE_NO_WEB = "- You have no access to the web."
 RULE_FOLDER = "You work in {folder}/: before anything else there, read its own AGENTS.md or CLAUDE.md."
 RULE_PROJECTS = "The user's projects live in {projects}/. Before touching one, read its AGENTS.md or CLAUDE.md."
 RULE_HISTORY = "- Past conversations with every agent: search them with `history` when the user refers to one."
+RULE_OWN_HISTORY = "- Your past conversations: search them with `history` when the user refers to one."
 RULE_PHONE = """\
 - `iphone` reads and adds reminders and events, and gives the location. The user approves each addition, and each use of
   the location: they may refuse."""
