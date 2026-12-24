@@ -15,10 +15,12 @@ struct ConversationMenu: View {
         }
         Button(conversation.locked ? "Retirer le verrou" : "Verrouiller", systemImage: conversation.locked ? "lock.open" : "lock") {
             client.toggleLock(of: conversation)
+            if !conversation.locked { act(.putAway) }
         }
         Button("Renommer", systemImage: "pencil") { act(.rename(conversation)) }
         Button(conversation.archived ? "Désarchiver" : "Archiver", systemImage: conversation.archived ? "tray.and.arrow.up" : "archivebox") {
             client.change([conversation.id], ConversationChanges(archived: !conversation.archived))
+            if !conversation.archived { act(.putAway) }
         }
         if isInList {
             Button("Sélectionner", systemImage: "checkmark.circle") { act(.select(conversation)) }
@@ -63,6 +65,8 @@ struct HandOverMenu: View {
 /// What has to be asked first, or that belongs to the list.
 enum ConversationAction {
     case rename(Conversation), select(Conversation), delete([Conversation])
+    /// It was locked or archived: its own screen has nothing more to show.
+    case putAway
 }
 
 extension Client {

@@ -103,6 +103,7 @@ struct DiscussionsScreen: View {
         case .rename(let conversation): renamed = conversation
         case .delete(let conversations): deleted = conversations
         case .select(let conversation): selected = [conversation.id]
+        case .putAway: break
         }
     }
 

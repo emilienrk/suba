@@ -69,7 +69,6 @@ struct DetailsSheet: View {
             .renaming($renamed)
             .deleting($deleted) { leave() }
             .alert(model.errand)
-            .onChange(of: model.conversation?.archived) { if $1 == true { leave() } }
         }
         .presentationDetents([.medium, .large])
         .task(id: client.isConnected) {
@@ -110,6 +109,7 @@ struct DetailsSheet: View {
                         switch action {
                         case .rename(let conversation): renamed = conversation
                         case .delete(let conversations): deleted = conversations
+                        case .putAway: leave()
                         case .select: break
                         }
                     }

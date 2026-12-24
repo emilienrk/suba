@@ -49,6 +49,20 @@ final class DetailsTests: TrialCase {
         XCTAssert(discussion(name).waitForNonExistence(timeout: 5))
     }
 
+    func testLock() throws {
+        try launchPaired()
+        startConversation()
+        let word = "verrou \(unique)"
+        write("SAY \(word)")
+        waitFor(word)
+        details.tap()
+        reach("Verrouiller")
+        app.buttons["Verrouiller"].tap()
+        XCTAssert(app.tabBars.buttons["Discussions"].waitForExistence(timeout: 5), "back to the list")
+        XCTAssert(app.buttons.matching(NSPredicate(format: "identifier == 'discussion' AND label CONTAINS %@ AND label CONTAINS 'Verrouillée'", word))
+            .firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testDelete() throws {
         try launchPaired()
         startConversation()
