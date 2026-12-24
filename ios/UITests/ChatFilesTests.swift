@@ -1,12 +1,16 @@
+import SQLite3
 import SubaCore
 import SubaTesting
 import UIKit
 import XCTest
 
 /// Files in a conversation: what waits above the field, how it leaves, and what an agent sends. The position needs `xcrun simctl
-/// location SIMULATOR set 45.764,4.8357` before.
+/// location SIMULATOR set 45.764,4.8357` before, and the video `xcrun simctl addmedia SIMULATOR a.mov`.
 final class ChatFilesTests: OutsideCase {
     private let word = String(newID().prefix(6))
+
+    /// Kept: without it, its connections end.
+    private var network: Proxy!
 
     private var chips: XCUIElementQuery { app.descendants(matching: .any).matching(identifier: "attachment") }
     private var send: XCUIElement { app.buttons["send"] }
@@ -18,11 +22,42 @@ final class ChatFilesTests: OutsideCase {
 
     private func choosePhotos(_ count: Int) throws {
         try attach("Photo ou vidéo")
-        let photos = app.scrollViews.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info'"))
+        let photos = app.scrollViews.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' AND NOT label CONTAINS[c] 'vidéo'"))
         try need(photos.firstMatch, "a photo to choose")
         for index in 0..<count { photos.element(boundBy: index).tap() }
         app.buttons.matching(NSPredicate(format: "identifier == 'Add' OR label IN {'Ajouter', 'Terminé'}")).firstMatch.tap()
         areReady(count)
+    }
+
+    /// By the app Fichiers, where it is put first.
+    private func chooseFile(_ name: String, megabytes: Int) throws {
+        let original = try onThisPhone().appending(path: name)
+        try Data((0..<megabytes << 20).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 >> 12) }).write(to: original)
+        addTeardownBlock { try? FileManager.default.removeItem(at: original) }
+        try attach("Fichier")
+        let icon = app.cells.matching(NSPredicate(format: "label CONTAINS %@ OR identifier CONTAINS %@", word, word)).firstMatch
+        if !icon.waitForExistence(timeout: 5) {
+            app.buttons["Explorer"].firstMatch.tap()
+            let place = app.cells["DOC.sidebar.item.Sur mon iPhone"].firstMatch
+            if place.waitForExistence(timeout: 5) { place.tap() }
+        }
+        try need(icon, "the file").tap()
+        let open = app.buttons["Ouvrir"].firstMatch
+        if open.waitForExistence(timeout: 2) { open.tap() }
+        areReady(1)
+    }
+
+    /// When the server heard of these files. It takes the parts of a file for seven days. True once there is one.
+    private func date(_ date: Date, files kind: File.Kind, of conversation: String) throws -> Bool {
+        var database: OpaquePointer?
+        defer { sqlite3_close(database) }
+        let sql = """
+            UPDATE files SET created_at = \(date.timeIntervalSince1970) WHERE kind = '\(kind.rawValue)' AND missing IS NOT NULL
+            AND message_id IN (SELECT id FROM messages WHERE conversation_id = '\(conversation)')
+            """
+        guard sqlite3_open(server.database.path(percentEncoded: false), &database) == SQLITE_OK, sqlite3_busy_timeout(database, 5_000) == SQLITE_OK,
+              sqlite3_exec(database, sql, nil, nil, nil) == SQLITE_OK else { throw Missing(description: String(cString: sqlite3_errmsg(database))) }
+        return sqlite3_changes(database) > 0
     }
 
     private func areReady(_ count: Int) {
@@ -185,5 +220,104 @@ final class ChatFilesTests: OutsideCase {
         try need(app.webViews.firstMatch.buttons["Répondre"], "the page", 15).tap()
         try need(field, "the conversation")
         XCTAssertEqual(field.value as? String, "Merci\nOui \(word)")
+    }
+
+    /// A conversation that the server knows, on the screen, by a network that can be cut.
+    private func begin() async throws -> (proxy: Proxy, other: API, conversation: String) {
+        let proxy = try await Proxy(to: server.port), other = try await otherDevice()
+        network = proxy
+        try launchPaired(port: proxy.port)
+        startConversation()
+        write("SAY prêt \(word)")
+        waitFor("prêt \(word)")
+        let found = try await other.search("prêt \(word)")
+        return (proxy, other, try XCTUnwrap(found.first?.conversation))
+    }
+
+    private func file(_ name: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'file' AND label CONTAINS %@", name)).firstMatch
+    }
+
+    /// The server refuses what comes too late: it is said, and the user chooses.
+    func testAFileThatIsRefused() async throws {
+        let (proxy, other, conversation) = try await begin(), name = "Refusé \(word)", alert = app.alerts["Ce fichier n’est pas parti"]
+        try chooseFile("\(name).bin", megabytes: 12)
+        proxy.cutUploads(after: 1 << 16)
+        proxy.cut()
+        field.tap()
+        field.typeText("SAY reçu \(word)")
+        send.tap()
+        try await eventually("the server does not know it") { try date(.distantPast, files: .document, of: conversation) }
+        proxy.cutUploads(after: nil)
+        proxy.cut()
+        let card = file(name), failed = NSPredicate(format: "value CONTAINS[c] 'refus'")
+        await fulfillment(of: [expectation(for: failed, evaluatedWith: card)], timeout: 60)
+        try shoot("files-refused")
+        card.tap()
+        try need(alert, "the question")
+        XCTAssert(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch.exists)
+        try shoot("files-refused-alert")
+        XCTAssert(try date(.now, files: .document, of: conversation))
+        alert.buttons["Réessayer"].tap()
+        let sent = try await message(other, conversation) { $0.files.first?.complete == true }
+        XCTAssertEqual(sent.files.first?.size, 12 << 20)
+        _ = try await message(other, conversation) { $0.role == .agent && $0.text.contains("ECHO") }
+        await fulfillment(of: [expectation(for: NSPredicate(format: "NOT value CONTAINS[c] 'refus'"), evaluatedWith: card)], timeout: 20)
+
+        // A picture says it in its own way, and its message goes away.
+        proxy.cutUploads(after: 1 << 16)
+        proxy.cut()
+        try choosePhotos(1)
+        send.tap()
+        try await eventually("the server does not know it") { try date(.distantPast, files: .image, of: conversation) }
+        proxy.cutUploads(after: nil)
+        proxy.cut()
+        let ring = app.buttons["Ce fichier n’est pas parti"].firstMatch
+        try need(ring, "the picture that failed", 60)
+        try shoot("files-refused-picture")
+        ring.tap()
+        try need(alert.buttons["Supprimer le message"], "the question").tap()
+        XCTAssert(ring.waitForNonExistence(timeout: 10))
+        try await eventually("the server still has it") { try await !other.messages(conversation, around: 100).contains { $0.files.contains { $0.kind == .image } } }
+        XCTAssert(card.exists)
+    }
+
+    func testAFileThatIsStopped() async throws {
+        let (proxy, other, conversation) = try await begin(), name = "Arrêté \(word)", card = file(name)
+        try chooseFile("\(name).bin", megabytes: 40)
+        proxy.cutUploads(after: 6 << 20)
+        proxy.cut()
+        send.tap()
+        await fulfillment(of: [expectation(for: NSPredicate(format: "value MATCHES '[1-9][0-9]? ?%.*'"), evaluatedWith: card)], timeout: 30)
+        try shoot("files-moving")
+        // The ring, at the left of the card, which is one element for VoiceOver.
+        let width = min(app.frame.width * 0.81, 320)
+        card.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: 34 - width, dy: 0)).tap()
+        XCTAssert(card.waitForNonExistence(timeout: 10), "the message is still there")
+        proxy.cutUploads(after: nil)
+        try await eventually("the server still has it") { try await !other.messages(conversation, around: 100).contains { !$0.files.isEmpty } }
+        write("SAY après \(word)")
+        waitFor("après \(word)")
+        try shoot("files-stopped")
+    }
+
+    func testAVideo() async throws {
+        let (_, other, conversation) = try await begin()
+        try attach("Photo ou vidéo")
+        let video = app.scrollViews.images.matching(NSPredicate(format: "identifier == 'PXGGridLayout-Info' AND label CONTAINS[c] 'vidéo'")).firstMatch
+        try need(video, "a video to choose").tap()
+        app.buttons.matching(NSPredicate(format: "identifier == 'Add' OR label IN {'Ajouter', 'Terminé'}")).firstMatch.tap()
+        areReady(1)
+        try shoot("files-video-chip")
+        send.tap()
+        let sent = try await message(other, conversation) { $0.files.first?.complete == true }, film = try XCTUnwrap(sent.files.first)
+        XCTAssertEqual(film.kind, .video)
+        XCTAssertGreaterThan(film.info.seconds ?? 0, 0)
+        let card = app.descendants(matching: .any).matching(identifier: "file").firstMatch
+        try need(card, "the video")
+        try shoot("files-video")
+        card.tap()
+        XCTAssert(card.waitForNonExistence(timeout: 10) || !card.isHittable, "it does not open")
+        try shoot("files-video-open")
     }
 }

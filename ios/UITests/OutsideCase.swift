@@ -40,6 +40,19 @@ class OutsideCase: TrialCase {
         }
         return element
     }
+
+    /// Where Fichiers keeps what is « Sur mon iPhone ».
+    func onThisPhone() throws -> URL {
+        let device = try XCTUnwrap(ProcessInfo.processInfo.environment["SIMULATOR_SHARED_RESOURCES_DIRECTORY"])
+        let groups = URL(filePath: device).appending(path: "Containers/Shared/AppGroup")
+        for group in try FileManager.default.contentsOfDirectory(at: groups, includingPropertiesForKeys: nil) {
+            let about = group.appending(path: ".com.apple.mobile_container_manager.metadata.plist")
+            if NSDictionary(contentsOf: about)?["MCMMetadataIdentifier"] as? String == "group.com.apple.FileProvider.LocalStorage" {
+                return group.appending(path: "File Provider Storage")
+            }
+        }
+        throw Missing(description: "the folder of Fichiers")
+    }
 }
 
 /// What is done with a notification. The trial server needs an Apple that pushes to this simulator: see `apple.py`.
