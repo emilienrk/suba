@@ -112,7 +112,7 @@ class Engine:
         self.backends = backends
         self.vault = vault
         self.attachments = attachments
-        # Told of the ends and of the questions: (done, failed, stopped, question or phone; the message; its block).
+        # Told of the ends and of the questions, with the message and its block. For the kinds, see Notifier.
         self.notify: Notify = _nobody
         self.quota_ran_out: Callable[[str, Turn], None] = lambda answer_id, turn: None
         self.workers: dict[str, Worker] = {}  # by conversation

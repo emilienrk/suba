@@ -131,7 +131,7 @@ reaches neither the iPhone nor your server. It can suggest an answer, which only
 | **Notifications**, **Autorisations** | What this iPhone rings for, and what iOS lets the app do. |
 | **Quotas** | What is left of each subscription, and the button that signs a CLI in. |
 | **Secrets** | Their names, and the agents that have each one. |
-| **Outils** | The skills and the MCP servers, and who uses them. |
+| **Outils** | The skills and the MCP servers, and who uses them. First of them, [Suba itself](#an-agent-that-runs-suba). |
 | **Mémoire** | [Each fact](#memory), and the history of the changes. |
 | **Rangement** | Archives, room used on the server, and the export. |
 | **Appareils** | The paired devices. You can remove one at once. |
@@ -160,6 +160,24 @@ An agent has a name, instructions, a CLI, a model, an effort, a folder of the se
 
 The agent that the server creates has its terminal. One that you create in the app does not, until you turn it on. Then come the
 secrets, the skills and the MCP servers that it has. An agent without its terminal has no skill.
+
+### An agent that runs Suba
+
+**Réglages › Outils › Suba** lets an agent use the app in your place: "archive the conversations about the move", "make me an agent for
+cooking". It is off for every agent until you turn it on there, or on the page of the agent. No agent can give it, to itself or to
+another.
+
+| | |
+|---|---|
+| **By itself** | List, rename, pin, archive and hand over your conversations. Put the files in folders. Read the settings of the agents, the names of the secrets and of the tools, the quotas, the voices, and how the server is doing. |
+| **If you agree, each time** | Create, change or delete an agent. Delete conversations. Write in another one, open one with another agent, stop or resume its work. Change a fact of the memory, or undo a change. Delete a secret. Change the settings of the server, or update it. |
+| **Never** | See or touch a locked or incognito conversation, or lock one. Read a secret. Add or remove a device. Sign a CLI in. Export your data. |
+
+When it needs you, a card says exactly what will be done, and the server does that or nothing: if something changed meanwhile, it does
+not. The words are the server's, and what the agent adds is quoted as such. Only the button counts, never a message. After ten minutes,
+it is no. **Agir sans me demander** does not change this, nor does a task or a webhook.
+
+An agent that does not read the general memory only sees its own conversations and their files there too.
 
 ## Memory
 
@@ -287,7 +305,8 @@ the repository, and build it again.
 ## Security and the limits of the rights
 
 - **Nothing that an agent with its terminal does is blocked or confirmed.** It is told to ask you before something destructive, paid or
-  visible from outside, but it decides. It runs as your user account.
+  visible from outside, but it decides. It runs as your user account. [The approvals of Suba](#an-agent-that-runs-suba) hold what goes
+  through its tools: with a terminal, a hostile agent could go around them, straight to the files of `~/.suba`.
 - **Devices.** The key of a device stays on it. Only the server can make a pairing code: nobody can add a device from a stolen iPhone.
 - **Secrets** stay in `~/.suba/.env`. The app writes them, and nobody reads them back. They are masked in what the agents write, but an
   agent with a terminal could read that file.

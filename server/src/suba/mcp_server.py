@@ -17,6 +17,8 @@ _TIMEOUT_S = 650
 _PROTOCOL = "2025-06-18"
 
 _TEXTS = {"type": "array", "items": {"type": "string"}}
+_EFFORT = "none, low, medium, high, xhigh or max. null: the default one"
+_WHY = {"type": "string", "description": "For the user, next to what they approve: why you ask, in a few words"}
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -133,6 +135,133 @@ TOOLS: list[dict[str, Any]] = [
                 "query": {"type": "string", "description": "A few words"},
                 "conversation": {"type": "string", "description": "The id of a conversation, instead of a query"},
             },
+        },
+    },
+    {
+        "name": "conversations",
+        "description": "The user's conversations in the app. list: the latest first, 40 at a time. change: what you "
+                       "give, for all the ids. These wait for the user's approval in the app, 10 minutes at most: "
+                       "delete; write, in the user's place, in one conversation, or in a new one with an agent; stop "
+                       "its work; resume its last answer, which failed or was cut. To read or search what was said, "
+                       "use `history`. The locked ones are not for you.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "change", "delete", "write", "stop", "resume"]},
+                "ids": {**_TEXTS, "description": "From list, or \"this\" for the one that you are in (all but list)"},
+                "query": {"type": "string", "description": "Words of the title (list)"},
+                "archived": {"type": "boolean", "description": "Only the archived ones (list), or to archive (change)"},
+                "agent": {"type": "string", "description": "The id of an agent: whose conversations (list), who goes "
+                          "on with them (change), who answers a new one (write)"},
+                "title": {"type": "string", "description": "(change)"},
+                "pinned": {"type": "boolean", "description": "(change)"},
+                "backend": {"type": ["string", "null"], "description": "Instead of its agent's, null for the agent's "
+                            "(change)"},
+                "model": {"type": ["string", "null"], "description": "Of this backend (change)"},
+                "effort": {"type": ["string", "null"], "description": f"{_EFFORT} (change)"},
+                "text": {"type": "string", "description": "The message (write)"},
+                "before": {"type": "number", "description": "What the end of a list says, for the next page"},
+                "why": _WHY,
+            },
+            "required": ["action"],
+        },
+    },
+    {
+        "name": "files",
+        "description": "The files of the conversations. list: the latest first, 40 at a time, and all the folders. "
+                       "move: puts files in a folder, which exists as long as something is in it.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "move"]},
+                "query": {"type": "string", "description": "A part of the name (list)"},
+                "kind": {"type": "string", "enum": ["image", "video", "audio", "voice", "page", "document"]},
+                "folder": {"type": ["string", "null"], "description": "Only this one (list), or where they go, null "
+                           "for no folder (move)"},
+                "ids": {**_TEXTS, "description": "From list (move)"},
+                "from_folder": {"type": "string", "description": "Instead of ids: all the files of a folder, to "
+                                "rename it (move)"},
+                "before": {"type": "number", "description": "What the end of a list says, for the next page"},
+            },
+            "required": ["action"],
+        },
+    },
+    {
+        "name": "agents",
+        "description": "The agents of the app, you included. get: all the settings of one, by the names that create "
+                       "and change take. create, change (only what you give) and delete wait for the user's approval "
+                       "in the app, 10 minutes at most. Without a word on its rights, a new one has the web and the "
+                       "general memory, and no terminal.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "get", "create", "change", "delete"]},
+                "id": {"type": "string", "description": "From list (get, change, delete)"},
+                "name": {"type": "string"},
+                "description": {"type": "string", "description": "What it is for, in a few words"},
+                "instructions": {"type": "string", "description": "How it speaks, what it knows, what it never does: "
+                                 "the whole text, which replaces the former one"},
+                "backend": {"type": "string", "enum": ["claude", "agy", "opencode", "codex"]},
+                "model": {"type": ["string", "null"], "description": "From `server`, engines. null: the default one"},
+                "effort": {"type": ["string", "null"], "description": _EFFORT},
+                "folder": {"type": ["string", "null"], "description": "Where it works on the server"},
+                "voice": {"type": ["string", "null"], "description": "From `server`, voices"},
+                "terminal": {"type": "boolean", "description": "Commands and files, with all the user's rights"},
+                "web": {"type": "boolean"},
+                "memory": {"type": "boolean", "description": "Reads the general memory"},
+                "memory_write": {"type": "boolean", "description": "Writes there what it learns"},
+                "own_memory": {"type": "boolean", "description": "Keeps what it learns for itself"},
+                "phone": {"type": "boolean", "description": "The user's reminders, calendar and location"},
+                "autonomous": {"type": "boolean", "description": "Acts without asking"},
+                "secrets": {**_TEXTS, "description": "The names of all those that it has. For a new secret: `show`"},
+                "mcp_servers": {"type": ["array", "null"], "items": {"type": "string"}, "description": "The names of "
+                                "all those that it has, null for every one"},
+                "skills": {"type": ["array", "null"], "items": {"type": "string"}, "description": "The same"},
+                "symbol": {"type": "string", "description": "Of its avatar, an SF Symbol: sparkle, book, dumbbell, "
+                           "fork.knife, cart, creditcard, envelope, house, server.rack…"},
+                "color": {"type": "string", "description": "Of its avatar, such as #0f766e"},
+                "position": {"type": "integer", "description": "In the list, from 0: the first is the default agent"},
+                "why": _WHY,
+            },
+            "required": ["action"],
+        },
+    },
+    {
+        "name": "memory",
+        "description": "What the app remembers of the user, one fact a line. list: the files that are open to you, and "
+                       "what the server changed there. change: one fact, and undo: one of these changes. Both wait "
+                       "for the user's approval in the app, 10 minutes at most.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["list", "change", "undo"]},
+                "file": {"type": "string", "enum": ["USER.md", "MEMORY.md", "OWN_MEMORY.md"]},
+                "before": {"type": "string", "description": "The exact line to replace, nothing to add one (change)"},
+                "after": {"type": "string", "description": "The new line, nothing to remove it (change)"},
+                "id": {"type": "string", "description": "Of a change, from list (undo)"},
+                "why": _WHY,
+            },
+            "required": ["action"],
+        },
+    },
+    {
+        "name": "server",
+        "description": "The server of the app. status, check (what is wrong with it), usage (of the subscriptions), "
+                       "engines (the CLIs and their models), tools (the MCP servers and the skills), voices, secrets "
+                       "(their names, and who has them). These wait for the user's approval in the app, 10 minutes at "
+                       "most: delete_secret, change_settings, update (the CLIs and the server).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["status", "check", "usage", "engines", "tools", "voices",
+                                                       "secrets", "delete_secret", "change_settings", "update"]},
+                "language": {"type": "string", "description": "Such as fr (voices)"},
+                "name": {"type": "string", "description": "Of the secret (delete_secret)"},
+                "archive_after_days": {"type": ["integer", "null"], "description": "When a conversation without "
+                                       "activity is archived, null for never (change_settings)"},
+                "why": _WHY,
+            },
+            "required": ["action"],
         },
     },
 ]

@@ -116,6 +116,21 @@ running answer moves after the messages that join it.
 | `secret` | `name`, `why` | `{"value": "…"}` |
 | `question` | `question`, `options` | `{"option": 1}` or `{"text": "…"}` |
 | `phone` | `action`, `title`, `notes`, `list`, `start`, `end`, `place` | `{"result": {…}}`, `{"refused": true}`, `{"error": "…"}` |
+| `approval` | `action`, `name`, `agent`, `changes: [{field, before, after}]`, `conversations: [{id, title, agent, messages, active_at}]`, `deletes`, `why` | `{"approved": true}`, `{"refused": true}` |
+
+An `approval` is something that an agent wants to do to Suba itself. The server writes it from what is true, and does exactly
+that, once. Only `why` comes from the agent: show it as its words.
+
+- `action` is `delete_conversations`, `write` (in the conversation `name`), `open` (a new one with the agent `name`),
+  `stop`, `resume`, `create_agent`, `change_agent`, `delete_agent`, `change_memory`, `undo_memory` (`name` is the file),
+  `delete_secret`, `change_settings` or `update`. For another one, show `text`. `deletes`: something is lost for good.
+- `field` is a field of the agent, or `model`, `symbol`, `color`, `rights` (a list of their names), `heir`, `to`, `text`,
+  `fact`, `agents`, `version` or `archive_after_days`. `before` is null for something new, and `after` for what goes. `mcp_servers`
+  and `skills` are a list, or `"all"`. Of `instructions`, only the lines that differ.
+- It is open only while the agent waits, 10 minutes at most. A message of the user, the end of the turn or a restart closes it
+  with an empty `state`: that is a no. An answer that comes later gets `conflict`: never keep one to send it later.
+- `state` is then `{"refused": true}`, or `{"approved": true}`, followed at once by `"done": true`, or by `"problem"`:
+  `changed` (what was shown is not true any more) or `failed`. Nothing was done in either case.
 
 **Task**: `id`, `rev`, `agent` (null: the default one), `conversation`, `name`, `schedule`, `prompt` or `command`,
 `next_run` (null: paused), `once`, `rings`, `builtin`, `runs`, `last: {started_at, backend, result, message}`.
@@ -132,13 +147,15 @@ running answer moves after the messages that join it.
   a message that was deleted since.
 
 **Agent**: `id`, `rev`, `position`, `name`, `description`, `avatar`, `backend`, `models`, `effort`, `folder`, `voice`,
-`terminal`, `web`, `memory`, `memory_write`, `own_memory`, `phone`, `autonomous`, `secrets`, `mcp_servers` (null: all), `skills`
-(null: all). The first one is the default.
+`terminal`, `web`, `memory`, `memory_write`, `own_memory`, `phone`, `autonomous`, `suba`, `secrets`, `mcp_servers` (null: all),
+`skills` (null: all). The first one is the default.
 
 - `memory`: it reads the general memory. `memory_write`: what it learns goes there, which needs `memory`. A change of `memory`
   without `memory_write` sets both.
 - `own_memory`: what it learns goes in a memory that no other agent has, unless `memory_write` is on. With neither, it keeps
   nothing.
+- `suba`: it acts on Suba itself, with the tools `conversations`, `files`, `agents`, `memory` and `server`. False for all at
+  first, and `mcp_servers: null` does not give it.
 
 ## Conversations and messages
 
@@ -218,9 +235,10 @@ all, and those to come. With a list, it only has these, in its instructions and 
 
 ## Notifications
 
-`aps.category` is `ANSWER`, `FAILURE`, `QUESTION`, `PHONE` or `HIDDEN`. Next to `aps`: `type` (`done`, `failed`,
-`question`, `phone`, `task`), `conversation`, `message`, `agent`, and `block` with its `options`, `failure` or `phone`.
-Without words of its own, the alert has a `loc-key` for the app to translate: the category, or `HIDDEN_<category>`.
+`aps.category` is `ANSWER`, `FAILURE`, `QUESTION`, `PHONE`, `APPROVAL` or `HIDDEN`. Next to `aps`: `type` (`done`, `failed`,
+`question`, `phone`, `approval`, `task`), `conversation`, `message`, `agent`, and `block` with its `options`, `failure` or `phone`.
+Without words of its own, the alert has a `loc-key` for the app to translate: the category, or `HIDDEN_<category>`. That of an
+approval never says what it is about: it can be refused from there, and approved only where it is read whole.
 
 Apple refuses more than 4096 bytes, so every text may be cut, and then ends with `…`: an option at 80 characters, a text of
 `phone` at 200, and shorter still when that is not enough. All the options are there, in order. Before acting on a block,

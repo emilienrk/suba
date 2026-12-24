@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Iterable
+from typing import Any
 
 HIDDEN = "•••"
 _SHORTEST = 8  # characters: masking a shorter secret would spoil ordinary words
@@ -20,6 +21,14 @@ class Mask:
 
     def __call__(self, text: str) -> str:
         return self._pattern.sub(HIDDEN, text) if self._pattern else text
+
+    def inside(self, value: Any) -> Any:
+        """The same value, with each text of its lists and its mappings masked."""
+        if isinstance(value, str):
+            return self(value)
+        if isinstance(value, list):
+            return [self.inside(item) for item in value]
+        return {key: self.inside(item) for key, item in value.items()} if isinstance(value, dict) else value
 
     def beginning(self, text: str) -> str:
         """Of a text that goes on: without its end, as long as it may be the beginning of a secret."""

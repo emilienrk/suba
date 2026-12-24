@@ -28,6 +28,7 @@ OWN_MEMORY = "OWN_MEMORY.md"  # in the agent's folder
 CARD = "Your settings"  # not a file: what the user chose for the agent, which its sessions have to know too
 LIMITS = {CARD: 8000, "SOUL.md": 4000, **MEMORY_LIMITS, OWN_MEMORY: 8000}
 SPARE = 1000  # what an undo may write over the limit, until the memory is tidied
+PILOT = ("conversations", "files", "agents", "memory", "server")  # the tools that act on Suba itself
 _PRIVATE = 0o600  # the MCP servers' settings may hold secrets
 _AGY_RULE_BYTES = 23_000  # agy cuts each file of rules at 24,000
 _TOOL_TIMEOUT_S = 660  # longer than the 10 minutes left to the user to answer
@@ -85,6 +86,7 @@ class Agents:
         names += ["send"] if agent.terminal else []
         names += ["history"] if agent.memory or agent.has_own_memory else []
         names += ["iphone"] if agent.phone else []
+        names += PILOT if agent.suba else []
         return names
 
     def all_skills(self) -> dict[str, Path]:
@@ -185,6 +187,7 @@ class Agents:
             "" if agent.web else prompts.RULE_NO_WEB,
             prompts.RULE_HISTORY if agent.memory else prompts.RULE_OWN_HISTORY if agent.has_own_memory else "",
             prompts.RULE_PHONE if agent.phone else "",
+            prompts.RULE_SUBA if agent.suba else "",
             prompts.RULE_SECRETS.format(names=", ".join(secrets)) if secrets else "")
         text = prompts.RULES.format(name=agent.name, rules="\n".join(rule for rule in rules if rule))
         return text + self._memory(agent)

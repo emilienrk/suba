@@ -5,19 +5,23 @@ from pathlib import Path
 from typing import Any
 
 from . import blocks, context, prompts
+from .agents import PILOT
 from .asking import Asking
 from .attachments import Attachments, FileProblem
 from .cron import date
 from .engine import Engine, Running
+from .pilot import Pilot
 from .scheduler import Scheduler
-from .service import Service
+from .service import Refused, Service
 from .store import Agent, Store
 
 
 class Tools:
     def __init__(self, store: Store, engine: Engine, service: Service, asking: Asking,
-                 attachments: Attachments, scheduler: Scheduler | None = None) -> None:
+                 attachments: Attachments, scheduler: Scheduler | None = None, pilot: Pilot | None = None) -> None:
+        """Without the last two, for a conversation that is not kept."""
         self._scheduler = scheduler
+        self._pilot = pilot
         self._store = store
         self._engine = engine
         self._service = service
@@ -31,12 +35,14 @@ class Tools:
         # The list was given to the MCP server when it started: a right may have been withdrawn since.
         if agent is None or name not in self._engine.agents.tools(agent):
             raise ValueError(f"unknown tool {name!r}")
-        arguments = _masked(self._engine.vault.mask, arguments)
+        arguments = self._engine.vault.mask.inside(arguments)
         try:
+            if name in PILOT and self._pilot is not None:
+                return self._engine.vault.mask(await self._pilot.call(turn, agent, name, arguments))
             handler = {"show": self._show, "ask_user": self._ask_user, "iphone": self._iphone, "send": self._send,
                        "history": self._history, "task": self._task}[name]
             return await handler(turn, agent, arguments)
-        except FileProblem as error:
+        except (FileProblem, Refused) as error:
             raise ValueError(str(error)) from error
 
     async def _show(self, turn: Running, agent: Agent, arguments: dict[str, Any]) -> str:
@@ -129,8 +135,8 @@ class Tools:
     async def _history(self, turn: Running, agent: Agent, arguments: dict[str, Any]) -> str:
         only = "" if agent.memory else agent.id  # the general memory is closed to it, and so are the other agents
         if identifier := str(arguments.get("conversation") or ""):
-            conversation = self._store.conversation(identifier)
-            if conversation is None or conversation.locked or only not in ("", conversation.agent_id):
+            conversation = self._store.visible(identifier, agent)
+            if conversation is None:
                 raise ValueError(f"there is no conversation {identifier!r}")
             text = context.whole(self._store, identifier)
             cut = "[the beginning is omitted]\n" if len(text) > context.CONTEXT_CHARS else ""
@@ -143,11 +149,3 @@ class Tools:
                  f"{found.conversation_id} ({found.title}): {found.extract or 'its title matches'}"
                  for found in results if not found.locked]
         return "\n".join(lines) or "Nothing found."
-
-
-def _masked(mask: Any, value: Any) -> Any:
-    if isinstance(value, str):
-        return mask(value)
-    if isinstance(value, list):
-        return [_masked(mask, item) for item in value]
-    return {key: _masked(mask, item) for key, item in value.items()} if isinstance(value, dict) else value

@@ -81,6 +81,26 @@ class Phone:
     place: str = ""
 
 
+@dataclass
+class Change:
+    """Of long texts, only the lines that differ. `before` is null for what was not there, and `after` for what goes."""
+    field: str
+    before: Any = None
+    after: Any = None
+
+
+@dataclass
+class Approval:
+    """Written by the server alone, from what is true: an agent has no way to choose these words, but `why`."""
+    action: str
+    name: str = ""  # of what it is about
+    agent: str | None = None  # the id of the one that it is about
+    changes: list[Change] = field(default_factory=list)
+    conversations: list[dict[str, Any]] = field(default_factory=list)  # title, agent, messages, active_at
+    deletes: bool = False  # something is lost for good
+    why: str = ""  # in the words of the agent that asks
+
+
 SHOWN: dict[str, Any] = {"checklist": Checklist, "buttons": Buttons, "form": Form, "album": Album, "chart": Chart,
                          "secret": Secret}
 _KINDS: dict[str, Any] = {**SHOWN, "question": Question, "phone": Phone}
@@ -144,6 +164,10 @@ def answer(kind: str, data: dict[str, Any], raw: dict[str, Any]) -> Answer:
             return Answer({"error": raw["error"][:500]}, f"The iPhone could not do it: {raw['error'][:500]}")
         if isinstance(raw.get("result"), dict):
             return Answer({"result": raw["result"]}, f"Done. The iPhone answered: {raw['result']}")
+    if kind == "approval":  # nothing but these: no text is ever an approval
+        for choice in ("approved", "refused"):
+            if raw.get(choice) is True and len(raw) == 1:
+                return Answer({choice: True})
     raise ShapeError("this is not an answer to this block")
 
 
@@ -198,8 +222,39 @@ def text(kind: str, data: dict[str, Any], state: dict[str, Any]) -> str:
             lines.append(f"{series['name']}: {points}")
     elif kind == "secret":
         lines.append(f"{data['name']}: {'given' if state else 'not given yet'}")
+    elif kind == "approval":
+        lines = _approval(data, state)
     elif kind == "phone":
         details = [str(value) for name, value in data.items() if name not in ("action", "title") and value]
         lines.append(" · ".join([data["action"].replace("_", " "), *details]))
         lines += [str(state)] if state else []
     return "\n".join(lines)[:_TEXT_CHARS]
+
+
+_ACTIONS = {
+    "delete_conversations": "Delete these conversations, with their messages and their files",
+    "write": "Write in the conversation “{name}”", "open": "Open a conversation with {name}",
+    "stop": "Stop the work in the conversation “{name}”",
+    "resume": "Go on with the last answer of the conversation “{name}”",
+    "create_agent": "Create the agent {name}", "change_agent": "Change the agent {name}",
+    "delete_agent": "Delete the agent {name}, with its instructions and its own memory",
+    "change_memory": "Change the memory, in {name}", "undo_memory": "Undo a change of the memory, in {name}",
+    "delete_secret": "Delete the secret {name}", "change_settings": "Change the settings of the server",
+    "update": "Update the agents and the server",
+}
+
+
+def _approval(data: dict[str, Any], state: dict[str, Any]) -> list[str]:
+    lines = [_ACTIONS.get(data["action"], data["action"]).format(name=data["name"])]
+    lines += [f"• {one['title']} ({one['messages']} messages)" for one in data["conversations"]]
+    for change in data["changes"]:
+        lines.append(f"{change['field']}:")
+        lines += [f"{mark} {line}" for mark, value in (("-", change["before"]), ("+", change["after"]))
+                  if value is not None for line in _shown(value).splitlines()]
+    lines += [f"Why, in the words of the agent: {data['why']}"] if data["why"] else []
+    if state.get("approved"):
+        lines.append("→ approved, and done" if state.get("done") else "→ approved, but nothing was done"
+                     if state.get("problem") else "→ approved")
+    elif state.get("refused"):
+        lines.append("→ refused")
+    return lines

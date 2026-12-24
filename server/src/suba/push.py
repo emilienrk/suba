@@ -34,8 +34,10 @@ _PHONE_CHARS = 200
 _QUESTION_CHARS = 400
 _KEEP_S = 86400
 # What a device can turn off, and what Apple is told of each kind.
-_CHOICE = {"done": "answers", "failed": "failures", "question": "questions", "phone": "questions", "task": "tasks"}
-_CATEGORY = {"done": "ANSWER", "failed": "FAILURE", "question": "QUESTION", "phone": "PHONE", "task": "ANSWER"}
+_CHOICE = {"done": "answers", "failed": "failures", "question": "questions", "phone": "questions",
+           "approval": "questions", "task": "tasks"}
+_CATEGORY = {"done": "ANSWER", "failed": "FAILURE", "question": "QUESTION", "phone": "PHONE", "approval": "APPROVAL",
+             "task": "ANSWER"}
 DEFAULTS = {"answers": True, "failures": True, "questions": True, "tasks": True, "hide": False}
 
 
@@ -130,7 +132,7 @@ class Notifier:
     # ── notifications ──
 
     def notify(self, kind: str, message_id: str, block_id: str = "", *, silent: bool = False) -> None:
-        """`kind`: done, failed, question, phone or task. A turn that the user stopped is no news."""
+        """`kind`: done, failed, question, phone, approval or task. A turn that the user stopped is no news."""
         if kind not in _CHOICE:
             return
         message, block = self._store.message(message_id), self._store.block(block_id) if block_id else None

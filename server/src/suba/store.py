@@ -26,7 +26,7 @@ ARCHIVE_AFTER_DAYS = 30  # until the user chooses
 _DAY_S = 86400
 
 
-RIGHTS = ("terminal", "web", "memory", "memory_write", "own_memory", "phone", "autonomous")
+RIGHTS = ("terminal", "web", "memory", "memory_write", "own_memory", "phone", "autonomous", "suba")
 
 
 @dataclass(frozen=True)
@@ -52,6 +52,7 @@ class Agent:
     secrets: list[str]
     mcp_servers: list[str] | None
     skills: list[str] | None
+    suba: int  # acts on Suba itself, see pilot.py
 
     @property
     def writes_memory(self) -> bool:
@@ -303,10 +304,11 @@ _JSON = {"models", "avatar", "secrets", "mcp_servers", "skills", "seen", "contex
          "told", "info", "missing", "last"}
 _VIEWS = {"agents": Agent, "conversations": Conversation, "messages": Message, "tasks": Task,
           "devices": Device}
-# Of a file and its copies, the oldest that can be listed.
+# Of a file and its copies, the oldest that can be listed. `:agent`: only in its conversations, "" for all.
 _ONLY_FILE = ("NOT EXISTS (SELECT 1 FROM files o JOIN messages om ON om.id = o.message_id "
               "JOIN conversations oc ON oc.id = om.conversation_id "
-              "WHERE (o.id = f.source OR o.source = f.source) AND om.n < m.n AND NOT oc.locked)")
+              "WHERE (o.id = f.source OR o.source = f.source) AND om.n < m.n AND NOT oc.locked "
+              "AND (:agent = '' OR oc.agent_id = :agent))")
 _Row = TypeVar("_Row", Agent, Conversation, Message, Device, Task, Step, Session, Block, File,
                MemoryChange)
 
@@ -504,6 +506,29 @@ class Store:
 
     def conversation(self, identifier: str) -> Conversation | None:
         return self._one(Conversation, "SELECT * FROM conversations WHERE id = ?", identifier)
+
+    def visible(self, identifier: str, agent: Agent) -> Conversation | None:
+        """A conversation that this agent may know of: never a locked one, and only its own when the general memory is
+        closed to it."""
+        conversation = self.conversation(identifier)
+        hidden = conversation is None or conversation.locked or not (agent.memory or conversation.agent_id == agent.id)
+        return None if hidden else conversation
+
+    def list_conversations(self, limit: int, *, title: str = "", agent: str = "", archived: bool = False,
+                           before: float | None = None) -> list[Conversation]:
+        """Those that are not locked, the latest first. `title`: words that it holds, or how they begin."""
+        query = _fts(title)
+        if title.strip() and not query:
+            return []
+        return self._all(
+            Conversation, "SELECT * FROM conversations WHERE NOT locked AND archived = ? AND (? = '' OR agent_id = ?) "
+                          "AND active_at < ? AND (? = '' OR n IN "
+                          "(SELECT rowid FROM titles_fts WHERE titles_fts MATCH ?)) ORDER BY active_at DESC LIMIT ?",
+            archived, agent, agent, before or 2**62, query, query or '""', limit)
+
+    def count_messages(self, conversation_id: str) -> int:
+        return int(self._db.execute("SELECT count(*) FROM messages WHERE conversation_id = ?",
+                                    (conversation_id,)).fetchone()[0])
 
     def add_conversation(self, identifier: str, agent_id: str, title: str, *, titled: bool = False,
                          origin: str = "app", task_id: str | None = None) -> None:
@@ -724,24 +749,27 @@ class Store:
                     self._db.execute("UPDATE files SET folder = ? WHERE id = ?", (folder, row["id"]))
                     self._touch("messages", row["message_id"])
 
-    def folders(self) -> list[dict[str, Any]]:
+    def folders(self, agent: str = "") -> list[dict[str, Any]]:
         """Their names and how many files each has, as find_files gives them."""
         return [dict(row) for row in self._db.execute(
             "SELECT f.folder AS name, count(*) AS files FROM files f JOIN messages m ON m.id = f.message_id "
             "JOIN conversations c ON c.id = m.conversation_id WHERE f.folder IS NOT NULL AND f.missing IS NULL "
-            f"AND NOT c.locked AND {_ONLY_FILE} GROUP BY f.folder ORDER BY f.folder COLLATE NOCASE")]
+            f"AND NOT c.locked AND (:agent = '' OR c.agent_id = :agent) AND {_ONLY_FILE} "
+            "GROUP BY f.folder ORDER BY f.folder COLLATE NOCASE", {"agent": agent})]
 
-    def find_files(self, text: str, kind: str, before: float | None, limit: int,
-                   folder: str = "") -> list[dict[str, Any]]:
-        """The files of every conversation, the latest first, with where they are."""
+    def find_files(self, text: str, kind: str, before: float | None, limit: int, folder: str = "",
+                   agent: str = "") -> list[dict[str, Any]]:
+        """The files of every conversation, or of those of an agent, the latest first, with where they are."""
         name = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         rows = self._db.execute(
             "SELECT f.id, m.id AS message, m.conversation_id AS conversation, m.role FROM files f "
             "JOIN messages m ON m.id = f.message_id JOIN conversations c ON c.id = m.conversation_id "
-            f"WHERE f.missing IS NULL AND NOT c.locked AND {_ONLY_FILE} AND f.name LIKE ? ESCAPE '\\' "
-            "AND (? = '' OR f.kind = ?) AND (? = '' OR f.folder = ?) AND f.created_at < ? "
-            "ORDER BY f.created_at DESC LIMIT ?",
-            (name, kind, kind, folder, folder, before or 2**62, limit)).fetchall()
+            f"WHERE f.missing IS NULL AND NOT c.locked AND {_ONLY_FILE} AND f.name LIKE :name ESCAPE '\\' "
+            "AND (:agent = '' OR c.agent_id = :agent) AND (:kind = '' OR f.kind = :kind) "
+            "AND (:folder = '' OR f.folder = :folder) AND f.created_at < :before "
+            "ORDER BY f.created_at DESC LIMIT :limit",
+            {"name": name, "agent": agent, "kind": kind, "folder": folder, "before": before or 2**62,
+             "limit": limit}).fetchall()
         return [{**file.view(), "message": row["message"], "conversation": row["conversation"], "role": row["role"]}
                 for row in rows if (file := self.file(row["id"]))]
 
@@ -963,6 +991,8 @@ class Store:
                 actions = sum(step.kind != "text" for step in self.steps(answer.id))
                 self._update(answer.id, status="interrupted", finished=revision, ended_at=last or answer.started_at,
                              actions=actions)
+            for row in self._db.execute("SELECT message_id FROM blocks WHERE type = 'approval' AND open").fetchall():
+                self.close_blocks(row["message_id"], ("approval",))  # what waited for it is forgotten
 
     # ── steps ──
     # They have no revision: the app gets them live, then asks for those of a message when it shows them.
@@ -1324,11 +1354,9 @@ class Store:
         """Titles first, then messages, the latest first. Each word is a prefix.
 
         `before` is the number of the last message found, to go on after it. `without` leaves a conversation out."""
-        # Composed characters, because \w does not match an accent that stands alone.
-        words = re.findall(r"\w+", unicodedata.normalize("NFC", text))
-        if not words or self._path is None:
+        query = _fts(text)
+        if not query or self._path is None:
             return []
-        query = " ".join(f'"{word}"*' for word in words)
         among = "AND c.id != ? AND (? = '' OR c.agent_id = ?)"
         database = db.connect_to_read(self._path)
         try:
@@ -1352,6 +1380,12 @@ class Store:
                             row["n"], row["source"], "" if row["locked"] else row["extract"]) for row in messages)]
         finally:
             database.close()
+
+
+def _fts(text: str) -> str:
+    """The query of an index for these words, each one a prefix. Empty without any."""
+    # Composed characters, because \w does not match an accent that stands alone.
+    return " ".join(f'"{word}"*' for word in re.findall(r"\w+", unicodedata.normalize("NFC", text)))
 
 
 def _together(waiting: list[Message], alone: Callable[[Message], bool]) -> list[Message]:

@@ -319,6 +319,11 @@ SELECT one.value ->> 'id', one.value ->> 'agent', one.value ->> 'date', one.valu
        one.value ->> 'after', one.value ->> 'quotes', one.value ->> 'position'
 FROM settings, json_each(settings.value) AS one WHERE settings.key = 'memory_changes' ORDER BY one.key DESC;
 DELETE FROM settings WHERE key = 'memory_changes';
+""", """\
+-- The right to act on Suba itself. Off for all: only the user gives it.
+ALTER TABLE agents ADD COLUMN suba INTEGER NOT NULL DEFAULT 0;
+UPDATE clock SET rev = rev + 1;
+UPDATE agents SET rev = (SELECT rev FROM clock);
 """)
 
 

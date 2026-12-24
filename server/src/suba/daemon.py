@@ -31,6 +31,7 @@ from .events import Events
 from .google_voice import Budget, Google
 from .incognito import PREFIX, Incognito
 from .paths import Paths
+from .pilot import Pilot
 from .push import Apple, Notifier
 from .review import MemoryReview
 from .scheduler import Scheduler
@@ -61,6 +62,7 @@ class Suba:
     engine: Engine
     auth: Auth
     eraser: Eraser
+    pilot: Pilot
     port: int
 
 
@@ -95,7 +97,8 @@ async def serve(paths: Paths, config: Config) -> AsyncIterator[Suba]:
             review = MemoryReview(config, store, engine)
             reader = Reader(Google(config.google_voice, vault), Budget(store, config.google_voice.monthly_characters))
             admin = Admin(config, paths, store, engine, vault, scheduler, runs, review, updates, reader)
-            tools = Tools(store, engine, service, asking, attachments, scheduler)
+            pilot = Pilot(store, engine, service, admin, asking)
+            tools = Tools(store, engine, service, asking, attachments, scheduler, pilot)
             requests = LocalRequests(tools, incognito, auth)
             relays = Relays(config.api.relay, vault)
             listener = socket.create_server((config.api.host, config.api.port))
@@ -111,10 +114,12 @@ async def serve(paths: Paths, config: Config) -> AsyncIterator[Suba]:
             try:
                 async with _listening(Api(service, admin, incognito, auth, relays), listener):
                     try:
-                        yield Suba(service, admin, incognito, store, engine, auth, eraser, listener.getsockname()[1])
+                        yield Suba(service, admin, incognito, store, engine, auth, eraser, pilot,
+                                   listener.getsockname()[1])
                     finally:
                         events.close()  # the streams would hold the end of the server
             finally:
+                asking.close()
                 local.close()
                 await incognito.close_all()
                 await admin.shutdown()

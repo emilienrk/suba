@@ -19,7 +19,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from ..admin import Admin
 from ..attachments import MAX_PREVIEW, NewFile
 from ..incognito import Incognito
-from ..service import ID, Refused, Service
+from ..service import ID, AgentChanges, Refused, Service
 from ..shapes import ShapeError, build, changes
 from ..wire import dumps, loads
 from .auth import Auth, WrongClock
@@ -79,30 +79,6 @@ class Branch:
 @dataclass
 class ActivityToken:
     token: str
-
-
-@dataclass
-class AgentChanges:
-    name: str = ""
-    description: str = ""
-    avatar: dict[str, Any] = field(default_factory=dict)
-    backend: str = ""
-    models: dict[str, str] = field(default_factory=dict)
-    effort: str | None = None
-    folder: str | None = None
-    voice: str | None = None
-    terminal: bool = True
-    web: bool = True
-    memory: bool = True
-    memory_write: bool = True
-    own_memory: bool = False
-    phone: bool = False
-    autonomous: bool = False
-    secrets: list[str] = field(default_factory=list)
-    mcp_servers: list[str] | None = None
-    skills: list[str] | None = None
-    instructions: str = ""
-    position: int = 0
 
 
 @dataclass

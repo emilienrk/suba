@@ -18,6 +18,7 @@ keeps your conversations. The app talks to that server only. No API key is neede
 | **Agents of your own** | Each one has its instructions, folder, rights, secrets, skills and MCP servers. |
 | **More than text** | Files, photos, voice notes, checklists, forms, charts and web pages. |
 | **Go back, or branch off** | Return to any message, or continue from it in a new conversation. |
+| **An agent that runs the app** | It tidies your conversations and makes other agents for you. What matters waits for your approval. |
 | **Scheduled tasks** | "Every Monday at 9, list my meetings." Ask for it in a conversation. |
 | **Memory that you control** | Shared by the agents, or private to one. You see each change, and can undo it. |
 | **Out of the app** | Notifications that you answer in place, Live Activities, widgets, the Action button, the share sheet. |

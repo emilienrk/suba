@@ -6,6 +6,7 @@ import re
 import secrets
 import unicodedata
 from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +20,7 @@ from .engine import Engine
 from .erasing import Eraser
 from .events import Event, Events, Subscription
 from .rewind import Rewind, TurnAfter
-from .store import ARCHIVE_AFTER_DAYS, PAGE, TITLE_CHARS, Agent, File, Found, Message, Store, announced
+from .store import ARCHIVE_AFTER_DAYS, PAGE, TITLE_CHARS, Agent, Block, File, Found, Message, Store, announced
 
 FOLDER_CHARS = 60
 MAX_CATCH_UP = 500  # messages: beyond that, the app starts again from bootstrap
@@ -32,6 +33,32 @@ class Refused(Exception):
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
         self.code = code
+
+
+@dataclass
+class AgentChanges:
+    """What the user can choose for an agent."""
+    name: str = ""
+    description: str = ""
+    avatar: dict[str, Any] = field(default_factory=dict)
+    backend: str = ""
+    models: dict[str, str] = field(default_factory=dict)
+    effort: str | None = None
+    folder: str | None = None
+    voice: str | None = None
+    terminal: bool = True
+    web: bool = True
+    memory: bool = True
+    memory_write: bool = True
+    own_memory: bool = False
+    phone: bool = False
+    autonomous: bool = False
+    suba: bool = False
+    secrets: list[str] = field(default_factory=list)
+    mcp_servers: list[str] | None = None
+    skills: list[str] | None = None
+    instructions: str = ""
+    position: int = 0
 
 
 class Service:
@@ -64,7 +91,7 @@ class Service:
 
     def bootstrap(self) -> dict[str, Any]:
         """Everything but the messages, and the revision to follow the events from."""
-        return {**self._store.everything(), "settings": self._settings()}
+        return {**self._store.everything(), "settings": self.settings()}
 
     def follow(self, epoch: str, after: int, device: str = "") -> Subscription:
         """The events after this revision: first what moved since, as a single change, then the answers being written.
@@ -239,8 +266,9 @@ class Service:
         file = self._file(identifier)
         return file, self._store.path_of(file)
 
-    def files(self, text: str, kind: str, before: float | None, folder: str = "") -> dict[str, Any]:
-        return {"files": self._store.find_files(text, kind, before, PAGE, folder), "folders": self._store.folders()}
+    def files(self, text: str, kind: str, before: float | None, folder: str = "", agent: str = "") -> dict[str, Any]:
+        return {"files": self._store.find_files(text, kind, before, PAGE, folder, agent),
+                "folders": self._store.folders(agent)}
 
     def change_files(self, identifiers: list[str], values: dict[str, Any]) -> None:
         """The folder that they are in, or None for no folder."""
@@ -330,6 +358,8 @@ class Service:
             raise Refused("not_found", "there is no such block")
         if not block.open:
             raise Refused("conflict", "this block is closed")
+        if block.type == "approval":
+            return self._decide(block, message, blocks.answer(block.type, block.data, raw))
         if block.type == "secret":
             self._keep_secret(message, block.data["name"], raw.get("value"))
             answer = blocks.Answer({"saved": True}, prompts.SECRET_GIVEN.format(name=block.data["name"]))
@@ -345,6 +375,14 @@ class Service:
                 self._store.receive(f"{block_id}-answer", message.conversation_id, answer.words, kind=kind)
         if answer.words and not heard:
             self._engine.wake(message.conversation_id)
+        return self._view(message.id)
+
+    def _decide(self, block: Block, message: Message, answer: blocks.Answer) -> dict[str, Any]:
+        """Unlike the other answers, this one is never kept for later: it counts only while the agent waits for it."""
+        heard = message.status == "running" and self._asking.decided(block, approved="approved" in answer.state)
+        self._store.answer_block(block, answer.state if heard else block.state, open=False, told=True)
+        if not heard:
+            raise Refused("conflict", "nobody waits for this answer any more")
         return self._view(message.id)
 
     def _keep_secret(self, message: Message, name: str, value: object) -> None:
@@ -374,14 +412,14 @@ class Service:
         known = {agent.id for agent in self._store.agents()}
         names = (base, *(f"{base}-{number}" for number in range(2, 1000)))
         identifier = next(name for name in names if name not in known)
-        self._check_agent(values, reads=True)
+        self.check_agent(values, reads=True)
         installed = self._engine.installed
         self._store.add_agent(identifier, name, values.get("backend") or (installed or ["claude"])[0])
         return self.change_agent(identifier, values)
 
     def change_agent(self, identifier: str, values: dict[str, Any]) -> dict[str, Any]:
         agent = self._existing_agent(identifier)
-        self._check_agent(values, reads=bool(agent.memory))
+        self.check_agent(values, reads=bool(agent.memory))
         values = dict(values)
         if "memory" in values:  # an older app only knows this one, for both
             values.setdefault("memory_write", values["memory"])
@@ -392,8 +430,8 @@ class Service:
             self._store.update_agent(identifier, values)
         return self.agent(identifier)
 
-    def _check_agent(self, values: dict[str, Any], *, reads: bool) -> None:
-        """`reads`: whether it has the general memory so far."""
+    def check_agent(self, values: dict[str, Any], *, reads: bool) -> None:
+        """Raises Refused for what an agent cannot be. `reads`: whether it has the general memory so far."""
         if "name" in values and not values["name"].strip():
             raise Refused("invalid", "name: it cannot be empty")
         if "backend" in values and values["backend"] not in self._engine.backends:
@@ -419,12 +457,17 @@ class Service:
         if folder is not None and not Path(folder).expanduser().is_dir():
             raise Refused("invalid", f"folder: {folder} is not a folder on the server")
 
-    def delete_agent(self, identifier: str) -> None:
+    def check_deletion(self, identifier: str) -> Agent:
+        """The agent, if it can be deleted now. Raises Refused."""
         agent = self._existing_agent(identifier)
         if len(self._store.agents()) == 1:
             raise Refused("conflict", "the last agent cannot be deleted")
         if self._engine.works(identifier):
             raise Refused("conflict", "this agent is at work")
+        return agent
+
+    def delete_agent(self, identifier: str) -> None:
+        agent = self.check_deletion(identifier)
         self._store.delete_agent(identifier)
         self._engine.agents.remove(agent)
 
@@ -538,16 +581,19 @@ class Service:
             self._store.update_device(identifier, values)
         return next(device for device in self.devices() if device["id"] == identifier)
 
-    def _settings(self) -> dict[str, Any]:
+    def settings(self) -> dict[str, Any]:
         return {"archive_after_days": self._store.setting("archive_after_days", ARCHIVE_AFTER_DAYS)}
 
-    def change_settings(self, values: dict[str, Any]) -> dict[str, Any]:
+    def check_settings(self, values: dict[str, Any]) -> None:
         days = values.get("archive_after_days")
         if days is not None and days < 1:
             raise Refused("invalid", "archive_after_days: at least 1, or null for never")
+
+    def change_settings(self, values: dict[str, Any]) -> dict[str, Any]:
+        self.check_settings(values)
         for key, value in values.items():
             self._store.set_setting(key, value)
-        return self._settings()
+        return self.settings()
 
     def set_activity(self, message_id: str, device_id: str, token: str) -> None:
         """Apple's token for the Live Activity that shows this answer. Nothing to do once it is over."""

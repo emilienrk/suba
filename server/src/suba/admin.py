@@ -120,8 +120,8 @@ class Admin:
     def memory(self) -> dict[str, Any]:
         return self._review.view()
 
-    def change_memory(self, name: str, text: str, agent: str | None = None) -> dict[str, Any]:
-        """The general one, or that of an agent."""
+    def check_memory(self, name: str, text: str, agent: str | None = None) -> Path:
+        """The file where this text can go. Raises Refused."""
         files = self._review.files(agent)
         if not files:
             raise Refused("not_found", f"there is no agent {agent!r} with a memory of its own")
@@ -129,7 +129,11 @@ class Admin:
             raise Refused("invalid", f"file: expected one of {', '.join(files)}")
         if len(text) > max(LIMITS[name], len(files[name].read_text("utf-8")) - 1 if files[name].exists() else 0):
             raise Refused("too_large", f"{name} is limited to {LIMITS[name]} characters")
-        write_atomic(files[name], text.strip() + "\n")
+        return files[name]
+
+    def change_memory(self, name: str, text: str, agent: str | None = None) -> dict[str, Any]:
+        """The general one, or that of an agent."""
+        write_atomic(self.check_memory(name, text, agent), text.strip() + "\n")
         return self.memory()
 
     def undo_memory(self, identifier: str) -> dict[str, Any]:
