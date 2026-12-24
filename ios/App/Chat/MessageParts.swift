@@ -7,7 +7,7 @@ struct MessageBubble: View {
     let row: MessageRow
 
     var body: some View {
-        BubbleView(row.message.words).modifier(DeliveryMark(row: row))
+        BubbleView(row.message.words).modifier(DeliveryMark(row: row, sent: "Ton message"))
     }
 }
 
@@ -33,11 +33,13 @@ struct VoiceNoteRow: View {
 /// A clock beside what has not left yet, without moving anything.
 private struct DeliveryMark: ViewModifier {
     let row: MessageRow
+    /// What VoiceOver says of it once it has left.
+    var sent: LocalizedStringKey = ""
     @State private var isLate = false
 
     func body(content: Content) -> some View {
         content
-            .accessibilityValue(isLate ? state?.words ?? "Pas encore envoyé" : "")
+            .accessibilityValue(isLate ? state?.words ?? "Pas encore envoyé" : sent)
             .overlay(alignment: .bottomLeading) {
                 if let state, isLate {
                     HStack(spacing: 4) {
@@ -99,11 +101,13 @@ struct EventLine: View {
 struct RefusalView: View {
     let row: MessageRow
     let model: ChatModel
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let line = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 8)) : AnyLayout(HStackLayout(spacing: 20))
         VStack(alignment: .trailing, spacing: 0) {
             Text(reason).font(.footnote).foregroundStyle(Palette.danger).multilineTextAlignment(.trailing)
-            HStack(spacing: 20) {
+            line {
                 Button("Supprimer", role: .destructive) { model.client.discard(row.id) }.tint(Palette.danger)
                 Button("Réessayer") { model.client.retry(row.id) }.tint(Palette.link)
             }

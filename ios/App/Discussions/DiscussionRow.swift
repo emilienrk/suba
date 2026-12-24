@@ -6,6 +6,7 @@ struct DiscussionRow: View {
     let row: ConversationRow
     @Environment(Client.self) private var client
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var conversation: Conversation { row.conversation }
     private var isUnread: Bool { conversation.unread > 0 }
@@ -14,35 +15,29 @@ struct DiscussionRow: View {
 
     var body: some View {
         let agent = client.agent(conversation.agent)
-        HStack(spacing: 12) {
-            AvatarView(agent?.avatar, size: 54)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(conversation.name).font(.body.weight(isUnread ? .bold : .medium)).lineLimit(1)
-                    Spacer(minLength: 0)
-                    if conversation.locked || conversation.pinned {
-                        Image(systemName: conversation.locked ? "lock" : "pin").font(.footnote)
-                            .foregroundStyle(Palette.muted)
-                            .accessibilityLabel(conversation.locked ? "Verrouillée" : "Épinglée")
+        Group {
+            if isLarge {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        AvatarView(agent?.avatar, size: 54)
+                        Spacer(minLength: 0)
+                        marks
                     }
-                    Text(conversation.activeAt.short).font(.subheadline.weight(isUnread ? .semibold : .regular)).foregroundStyle(isUnread ? Palette.link : Palette.muted)
+                    VStack(alignment: .leading, spacing: 2) {
+                        name.accessibilitySortPriority(1)
+                        words(of: agent)
+                    }
                 }
-                Text(agent?.name ?? "").font(.subheadline).foregroundStyle(Palette.muted)
-                HStack(spacing: 8) {
-                    preview.font(.subheadline.weight(isUnread ? .medium : .regular)).lineLimit(1)
-                    Spacer(minLength: 0)
-                    if isAtWork {
-                        Image(systemName: "circle.fill").font(.system(size: 10)).foregroundStyle(Palette.live)
-                            .symbolEffect(.pulse, isActive: !reduceMotion)
-                            .accessibilityHidden(true)
-                    } else if isUnread {
-                        Text(conversation.unread, format: .number)
-                            .font(.footnote.bold())
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6)
-                            .frame(minWidth: 22, minHeight: 22)
-                            .background(Palette.accent, in: .capsule)
-                            .accessibilityLabel("^[\(conversation.unread) message](inflect: true) à lire")
+            } else {
+                HStack(spacing: 12) {
+                    AvatarView(agent?.avatar, size: 54)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            name
+                            Spacer(minLength: 0)
+                            marks
+                        }
+                        words(of: agent)
                     }
                 }
             }
@@ -50,6 +45,43 @@ struct DiscussionRow: View {
         .foregroundStyle(Palette.text)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
+    }
+
+    /// The largest texts need the whole width, and more lines.
+    private var isLarge: Bool { typeSize.isAccessibilitySize }
+
+    private var name: some View {
+        Text(conversation.name).font(.body.weight(isUnread ? .bold : .medium)).lineLimit(isLarge ? 3 : 1).fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var marks: some View {
+        if conversation.locked || conversation.pinned {
+            Image(systemName: conversation.locked ? "lock" : "pin").font(.footnote)
+                .foregroundStyle(Palette.muted)
+                .accessibilityLabel(conversation.locked ? "Verrouillée" : "Épinglée")
+        }
+        Text(conversation.activeAt.short).font(.subheadline.weight(isUnread ? .semibold : .regular)).foregroundStyle(isUnread ? Palette.link : Palette.muted)
+    }
+
+    @ViewBuilder private func words(of agent: Agent?) -> some View {
+        Text(agent?.name ?? "").font(.subheadline).foregroundStyle(Palette.muted)
+        HStack(spacing: 8) {
+            preview.font(.subheadline.weight(isUnread ? .medium : .regular)).lineLimit(isLarge ? 3 : 1)
+            Spacer(minLength: 0)
+            if isAtWork {
+                Image(systemName: "circle.fill").font(.system(size: 10)).foregroundStyle(Palette.live)
+                    .symbolEffect(.pulse, isActive: !reduceMotion)
+                    .accessibilityHidden(true)
+            } else if isUnread {
+                Text(conversation.unread, format: .number)
+                    .font(.footnote.bold())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: 22, minHeight: 22)
+                    .background(Palette.accent, in: .capsule)
+                    .accessibilityLabel("^[\(conversation.unread) message](inflect: true) à lire")
+            }
+        }
     }
 
     private var preview: Text {

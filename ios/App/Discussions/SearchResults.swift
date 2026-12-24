@@ -9,6 +9,7 @@ struct SearchResults: View {
     @Environment(Router.self) private var router
     @State private var found: [Found] = []
     @State private var isOver = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         List {
@@ -44,16 +45,18 @@ struct SearchResults: View {
     }
 
     private func line(_ result: Found) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(result.title).font(.headline).lineLimit(1)
-                Spacer(minLength: 0)
+        let isLarge = typeSize.isAccessibilitySize
+        let head = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        return VStack(alignment: .leading, spacing: 3) {
+            head {
+                Text(result.title).font(.headline).lineLimit(isLarge ? 3 : 1)
+                if !isLarge { Spacer(minLength: 0) }
                 Text(result.at.short).font(.subheadline).foregroundStyle(Palette.muted)
             }
             if result.locked {
                 Label("Verrouillée", systemImage: "lock").font(.subheadline).foregroundStyle(Palette.muted)
             } else if !result.extract.isEmpty {
-                Text(verbatim: result.extract.plain).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(2)
+                Text(verbatim: result.extract.plain).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(isLarge ? 4 : 2)
             }
         }
         .foregroundStyle(Palette.text)

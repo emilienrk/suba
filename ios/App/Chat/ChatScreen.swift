@@ -51,8 +51,14 @@ struct ChatView: View {
             .navigationSubtitle(subtitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if model.isNew { ToolbarItem(placement: .topBarTrailing) { IncognitoToggle(model: model, turn: turn) }.sharedBackgroundVisibility(.hidden) }
-                ToolbarItem(placement: .topBarTrailing) { DetailsButton(model: model) }.sharedBackgroundVisibility(.hidden)
+                // One item, and pinned: with the largest texts, iOS would put them in a menu that does not show them.
+                ToolbarItem(placement: .topBarPinnedTrailing) {
+                    HStack(spacing: 10) {
+                        if model.isNew { IncognitoToggle(model: model, turn: turn) }
+                        DetailsButton(model: model)
+                    }
+                }
+                .sharedBackgroundVisibility(.hidden)
             }
             .modifier(OwnMenu(model: model))
             .toolbarVisibility(.hidden, for: .tabBar)
