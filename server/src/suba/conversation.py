@@ -178,6 +178,7 @@ class Worker:
         self._engine = engine
         self._id = conversation_id
         self._current: ChatTurn | None = None
+        self.over = asyncio.Event()
 
     async def run(self) -> None:
         store = self._engine.store
@@ -195,6 +196,7 @@ class Worker:
                             self._current = None
         finally:
             del self._engine.workers[self._id]
+            self.over.set()
 
     def offer(self) -> None:
         """Let the messages that wait join the turn, now or when its current action ends."""

@@ -7,12 +7,27 @@ final class TasksTests: TrialCase {
         app.buttons.matching(NSPredicate(format: "identifier == 'task' AND label CONTAINS %@", name)).firstMatch
     }
 
-    private func menu(_ name: String, _ choice: String) {
+    private func menu(_ name: String, _ choices: String...) {
         for _ in 0..<4 where !card(name).isHittable { app.swipeUp(velocity: .slow) }
         card(name).press(forDuration: 0.8)
-        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", choice)).firstMatch
-        XCTAssert(button.waitForExistence(timeout: 5), "no \(choice) in the menu")
-        button.tap()
+        for choice in choices {
+            // Not the tab that has the same name.
+            let button = app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", choice)).firstMatch
+            XCTAssert(button.waitForExistence(timeout: 5), "no \(choice) in the menu")
+            button.tap()
+        }
+    }
+
+    /// Where the answers of a task go, of the three choices of its menu, which is then closed.
+    private func chosen(_ name: String) -> [String] {
+        menu(name, "Discussions")
+        let choices = ["Une par exécution", "Toutes ensemble", "Qui se suivent"].filter {
+            let choice = app.collectionViews.buttons[$0].firstMatch
+            return choice.waitForExistence(timeout: 5) && choice.images["checkmark"].exists
+        }
+        try? shoot("tasks-menu")
+        while app.collectionViews.buttons["Une par exécution"].exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap() }
+        return choices
     }
 
     /// Made in a conversation, then everything that the screen can do to it.
@@ -162,18 +177,19 @@ final class TasksTests: TrialCase {
         back()
         XCTAssert(card(name).waitForExistence(timeout: 5) && card(name).label.contains("Non lu"))
 
-        menu(name, "Une seule discussion")
-        try await eventually("it still has several") {
-            card(name).press(forDuration: 0.8)
-            let choice = app.buttons["Une seule discussion"].firstMatch, isOn = choice.waitForExistence(timeout: 5) && choice.images["checkmark"].exists
-            if isOn { try shoot("tasks-menu") }
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
-            return isOn
-        }
+        // All in one conversation, where the card now leads.
+        menu(name, "Discussions", "Toutes ensemble")
+        try await eventually("they are not together") { chosen(name) == ["Toutes ensemble"] }
+        menu(name, "Lancer maintenant")
+        try await eventually("it did not run") { !card(name).label.contains("Travaille") && card(name).label.contains("Non lu") }
         card(name).tap()
         XCTAssert(field.waitForExistence(timeout: 10))
+        let answers = app.staticTexts.matching(NSPredicate(format: "label == 'Trois sujets'"))
+        try await eventually("they are not in one conversation") { answers.count == 2 }
+        try shoot("tasks-together")
         back()
-        XCTAssert(card(name).waitForExistence(timeout: 5))
+        menu(name, "Discussions", "Qui se suivent")
+        try await eventually("they do not follow on") { chosen(name) == ["Qui se suivent"] }
         menu(name, "Supprimer")
         XCTAssert(app.staticTexts["Sa discussion reste."].waitForExistence(timeout: 5))
         app.buttons["Supprimer"].firstMatch.tap()

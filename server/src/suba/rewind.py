@@ -35,8 +35,9 @@ class Rewind:
         cuts: list[tuple[Session, Message, list[Message]]] = []
         with self._store.write():
             for session in self._store.sessions(conversation_id):
-                if self._store.knows_any(session, gone):
-                    if anchor := _anchor(session, kept, gone):
+                heard = [message for message in gone if message.position >= session.since]
+                if self._store.knows_any(session, heard):
+                    if anchor := _anchor(session, kept, heard):
                         known = [message for message in kept if _said_by(session, message, anchor)]
                         cuts.append((session, anchor, known))
                         self._eraser.held.add(session.cli_id)  # until its copy is made
@@ -78,7 +79,8 @@ class Rewind:
         origin = self._store.conversation(answer.conversation_id)
         assert origin is not None
         messages = [message for message in self._store.messages(origin.id) if message.finished is not None]
-        before = [message for message in messages if message.position < answer.position]
+        start = self._store.memory_start(origin.id, answer.position)
+        before = [message for message in messages if start <= message.position < answer.position]
         seed = "\n\n".join(text for text in (origin.seed, context.said(self._store, before)) if text)
         files = [self._engine.attachments.again(file.id, announced(file)) for file in self._store.files(answer.id)]
         first = self._store.copy_answer(answer, conversation_id, origin, seed, files)

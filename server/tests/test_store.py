@@ -111,11 +111,25 @@ def test_the_conversations_of_the_tasks_find_them_again(tmp_path: Path, monkeypa
     database.close()
     store = Store(file, print)
     moved = store.changes(7)  # what an app that was up to date is sent
-    assert moved is not None and moved.id == 8
+    assert moved is not None and moved.id == 9
     assert {row["id"]: row["task"] for row in moved.data["conversations"]} == {"news": "t2", "orphan": None}
-    assert {row["id"]: (row["conversation"], row["follows"], row["last"]["message"]) for row in moved.data["tasks"]} == {
-        "t1": ("news", False, "m"), "t2": ("news", False, "m"), "t3": ("main", False, "m"), "t4": (None, False, "m")}
+    assert {row["id"]: (row["conversation"], row["runs"], row["last"]["message"]) for row in moved.data["tasks"]} == {
+        "t1": ("news", "apart", "m"), "t2": ("news", "apart", "m"), "t3": ("main", "apart", "m"), "t4": (None, "apart", "m")}
     assert store.conversation("main").task_id is None and len(store.everything()["conversations"]) == 4  # type: ignore[union-attr]
+
+
+def test_the_tasks_that_followed_on_still_do(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "data.db"
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:5])
+        database = db.connect(file)
+    for name, follows in (("a", 0), ("b", 1)):
+        database.execute("INSERT INTO tasks (id, rev, name, schedule, follows) VALUES (?, 1, ?, '@daily', ?)",
+                         (name, name, follows))
+    after = database.execute("SELECT rev FROM clock").fetchone()[0]
+    database.close()
+    moved = Store(file, print).changes(after)
+    assert moved is not None and {row["id"]: row["runs"] for row in moved.data["tasks"]} == {"a": "apart", "b": "following"}
 
 
 def test_an_old_sqlite_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

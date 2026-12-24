@@ -409,15 +409,15 @@ extension Store {
     }
 
     @Test func theTasksToRead() async throws {
-        func task(_ id: String, _ conversation: String, follows: Any) -> JSONObject { ["id": id, "conversation": conversation, "follows": follows] }
+        func task(_ id: String, _ conversation: String, runs: Any) -> JSONObject { ["id": id, "conversation": conversation, "runs": runs] }
         let store = try Store()
         try await store.restart(from: Wrote.everything([
             run("mon", 1, ["unread": 1]), run("tue", 2), run("then", 1, ["task": "shares", "unread": 1]), run("now", 2, ["task": "shares"]),
             run("gone", 1, ["task": "quiet", "unread": 1, "archived": true]), Wrote.conversation("before", ["unread": 1]),
         ]))
         try await store.apply(["tasks": [
-            task("t", "tue", follows: false), task("shares", "now", follows: true), task("quiet", "gone", follows: false),
-            task("old server", "before", follows: NSNull()),
+            task("t", "tue", runs: "apart"), task("shares", "now", runs: "together"), task("quiet", "gone", runs: "apart"),
+            task("old server", "before", runs: NSNull()),
         ]], 2)
         let unread = try await store.database.read(Store.unreadTasks)
         #expect(unread == ["t", "old server"])

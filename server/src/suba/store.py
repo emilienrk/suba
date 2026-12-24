@@ -111,11 +111,12 @@ class Message:
     error: str
     notice: str
     retry_at: float | None
+    fresh: int  # the agent knows nothing of what comes before
 
     def view(self) -> dict[str, Any]:
         view = {"id": self.id, "rev": self.rev, "conversation": self.conversation_id, "position": self.position,
                 "role": self.role, "kind": self.kind, "status": self.status, "text": self.text,
-                "created_at": self.created_at}
+                "fresh": bool(self.fresh), "created_at": self.created_at}
         if self.role == "user":
             return {**view, "shared": self.shared, "turn": self.turn_id}
         return {**view, "backend": self.backend, "model": self.model, "started_at": self.started_at,
@@ -140,6 +141,9 @@ class Device:
                 "seen_at": self.seen_at, "push": bool(self.push), "notify": self.notify}
 
 
+# Each run in a conversation of its own, or all in one: without any memory of the others, or with it.
+RUNS = ("apart", "together", "following")
+
 @dataclass(frozen=True)
 class Task:
     id: str
@@ -154,7 +158,7 @@ class Task:
     ring: int | None  # None: see `rings`
     builtin: int
     last: dict[str, Any]  # started_at, backend, result and message
-    follows: int  # all its runs share one conversation, and know what was said there
+    runs: str  # one of RUNS
 
     @property
     def once(self) -> bool:
@@ -169,7 +173,7 @@ class Task:
         return {"id": self.id, "rev": self.rev, "agent": self.agent_id, "conversation": self.conversation_id,
                 "name": self.name, "schedule": self.schedule, "prompt": self.prompt, "command": self.command,
                 "next_run": self.next_run, "once": self.once, "rings": self.rings, "builtin": bool(self.builtin),
-                "follows": bool(self.follows), "last": self.last}
+                "runs": self.runs, "last": self.last}
 
 
 @dataclass(frozen=True)
@@ -236,6 +240,7 @@ class Session:
     seen: dict[str, str]
     given_through: int
     context: dict[str, Any]
+    since: int  # where its memory starts in the conversation, see Store.memory_start
 
     @property
     def fork(self) -> bool:
@@ -361,8 +366,9 @@ class Store:
     def _context_of(self, conversation: Conversation) -> dict[str, Any] | None:
         """How full the session of its present CLI is. None until that is measured."""
         row = self._db.execute("SELECT s.context FROM sessions s JOIN agents a ON a.id = s.agent_id "
-                               "WHERE s.conversation_id = ? AND s.agent_id = ? AND s.backend = coalesce(?, a.backend)",
-                               (conversation.id, conversation.agent_id, conversation.backend)).fetchone()
+                               "WHERE s.conversation_id = ? AND s.agent_id = ? AND s.backend = coalesce(?, a.backend) "
+                               "AND s.since = ?", (conversation.id, conversation.agent_id, conversation.backend,
+                                                   self.memory_start(conversation.id))).fetchone()
         context = loads(row["context"]) if row else {}
         return {key: context[key] for key in ("tokens", "limit", "estimated")} if "tokens" in context else None
 
@@ -471,7 +477,7 @@ class Store:
             for session in self.sessions(identifier):
                 self.lose_session(session)
             for task in self._all(Task, "SELECT * FROM tasks WHERE conversation_id = ?", identifier):
-                former = None if task.follows else self._db.execute(
+                former = None if task.runs != "apart" else self._db.execute(
                     "SELECT id FROM conversations WHERE task_id = ? AND id != ? ORDER BY created_at DESC LIMIT 1",
                     (task.id, identifier)).fetchone()
                 self._set("tasks", task.id, {"conversation_id": former and former["id"]})
@@ -533,10 +539,32 @@ class Store:
         return self._all(Message, "SELECT * FROM messages WHERE conversation_id = ? AND position >= ? "
                                   "ORDER BY position LIMIT ?", conversation_id, position, limit)
 
-    def delete_message(self, message: Message) -> None:
-        with self.write():
+    def memory_start(self, conversation_id: str, at: int = 2**62) -> int:
+        """The position of the last fresh message, up to this one, or 0: an agent is given nothing from before it."""
+        return int(self._db.execute("SELECT coalesce(max(position), 0) FROM messages WHERE conversation_id = ? "
+                                    "AND fresh AND position <= ?", (conversation_id, at)).fetchone()[0])
+
+    def _move_start(self, conversation_id: str, position: int) -> None:
+        """The fresh message that was there is gone, or has moved: the next one takes its part."""
+        following = self._db.execute("SELECT id, position, fresh FROM messages WHERE conversation_id = ? "
+                                     "AND position > ? ORDER BY position LIMIT 1",
+                                     (conversation_id, position)).fetchone()
+        if following and not following["fresh"]:
+            self._update(following["id"], fresh=1)
+            self._db.execute("UPDATE sessions SET since = ? WHERE conversation_id = ? AND since = ?",
+                             (following["position"], conversation_id, position))
+
+    def _erase(self, messages: list[Message]) -> None:
+        for message in messages:
             self._db.execute("DELETE FROM messages WHERE id = ?", (message.id,))
             self._deleted.append(("message", message.id))
+        for message in messages:
+            if message.fresh:
+                self._move_start(message.conversation_id, message.position)
+
+    def delete_message(self, message: Message) -> None:
+        with self.write():
+            self._erase([message])
             self._touch("conversations", message.conversation_id)
         self.checkpoint()
 
@@ -599,7 +627,9 @@ class Store:
                          session_id=self._db.execute("SELECT session_id FROM messages WHERE id = ?",
                                                      (answer.id,)).fetchone()[0])
             self.add_files(identifier, files)
-            self._update(answer.id, position=self._next_position(answer.conversation_id))
+            self._update(answer.id, position=self._next_position(answer.conversation_id), fresh=0)
+            if answer.fresh:
+                self._move_start(answer.conversation_id, answer.position)
         return identifier
 
     # ── files ──
@@ -706,10 +736,11 @@ class Store:
                 self.answer_block(block, block.state, open=False, told=True)
 
     def changed_blocks(self, conversation_id: str) -> list[Block]:
-        """Those that the user changed and that the agent does not know of."""
+        """Those that the user changed and that the agent does not know of. From before its memory, only those that
+        they answered: that answer is a message, which means nothing without its question."""
         return self._all(Block, "SELECT b.* FROM blocks b JOIN messages m ON m.id = b.message_id "
-                                "WHERE m.conversation_id = ? AND b.state != b.told ORDER BY m.position, b.n",
-                         conversation_id)
+                                "WHERE m.conversation_id = ? AND b.state != b.told AND (m.position >= ? OR NOT b.open) "
+                                "ORDER BY m.position, b.n", conversation_id, self.memory_start(conversation_id))
 
     def tell_blocks(self, told: list[Block]) -> None:
         for block in told:
@@ -841,11 +872,14 @@ class Store:
 
     # ── answers ──
 
-    def begin(self, answer_id: str, conversation_id: str, kind: str, backend: str, model: str | None) -> Message:
-        """The answer of a turn that no message asks for, such as a task's."""
+    def begin(self, answer_id: str, conversation_id: str, kind: str, backend: str, model: str | None,
+              opens: bool = False) -> Message:
+        """The answer of a turn that no message asks for, such as a task's. `opens`: it knows nothing of the others."""
         with self.write() as revision:
+            fresh = opens and self._db.execute("SELECT 1 FROM messages WHERE conversation_id = ? LIMIT 1",
+                                               (conversation_id,)).fetchone() is not None
             self._insert(answer_id, revision, conversation_id, "agent", kind, "running")
-            self._update(answer_id, backend=backend, model=model, started_at=time.time())
+            self._update(answer_id, backend=backend, model=model, started_at=time.time(), fresh=int(fresh))
         answer = self.message(answer_id)
         assert answer is not None
         return answer
@@ -904,8 +938,10 @@ class Store:
     # ── the CLIs' sessions ──
 
     def session(self, conversation_id: str, agent_id: str, backend: str) -> Session | None:
-        return self._one(Session, "SELECT * FROM sessions WHERE conversation_id = ? AND agent_id = ? AND backend = ?",
-                         conversation_id, agent_id, backend)
+        """Not one from before the present memory: it is kept in case that memory leaves nothing, see TaskRuns."""
+        return self._one(Session, "SELECT * FROM sessions WHERE conversation_id = ? AND agent_id = ? AND backend = ? "
+                                  "AND since = ?", conversation_id, agent_id, backend,
+                         self.memory_start(conversation_id))
 
     def open_session(self, conversation_id: str, agent_id: str, backend: str, cli_id: str) -> None:
         """The CLI's own id for the conversation. Another one than before replaces it."""
@@ -914,8 +950,12 @@ class Store:
             return
         with self.write():
             if known is None:
-                self._db.execute("INSERT INTO sessions (conversation_id, agent_id, backend, cli_id) "
-                                 "VALUES (?, ?, ?, ?)", (conversation_id, agent_id, backend, cli_id))
+                for former in self.sessions(conversation_id):  # from before the present memory
+                    if (former.agent_id, former.backend) == (agent_id, backend):
+                        self.lose_session(former)
+                self._db.execute("INSERT INTO sessions (conversation_id, agent_id, backend, cli_id, since) "
+                                 "VALUES (?, ?, ?, ?, ?)", (conversation_id, agent_id, backend, cli_id,
+                                                            self.memory_start(conversation_id)))
             else:
                 if not known.fork:  # otherwise the former one is still that of another conversation
                     self.expire(backend, known.cli_id, agent_id)
@@ -957,9 +997,9 @@ class Store:
     def replace_session(self, session: Session, cli_id: str, kept: list[Message], given_through: int) -> None:
         """A shorter copy of a session, once it is ready: it knows `kept`, and what else it was given up to there."""
         with self.write():
-            self._db.execute("INSERT INTO sessions (conversation_id, agent_id, backend, cli_id, given_through) "
-                             "VALUES (?, ?, ?, ?, ?)",
-                             (session.conversation_id, session.agent_id, session.backend, cli_id, given_through))
+            self._db.execute("INSERT INTO sessions (conversation_id, agent_id, backend, cli_id, given_through, since) "
+                             "VALUES (?, ?, ?, ?, ?, ?)", (session.conversation_id, session.agent_id, session.backend,
+                                                           cli_id, given_through, session.since))
             made = self.session(session.conversation_id, session.agent_id, session.backend)
             assert made is not None
             self._db.executemany("UPDATE messages SET session_id = ? WHERE id = ?",
@@ -972,9 +1012,7 @@ class Store:
 
     def delete_messages(self, conversation_id: str, messages: list[Message]) -> None:
         with self.write():
-            for message in messages:
-                self._db.execute("DELETE FROM messages WHERE id = ?", (message.id,))
-                self._deleted.append(("message", message.id))
+            self._erase(messages)
             # The cut sessions forgot what the user did with the blocks that are left: they are told again.
             self._db.execute("UPDATE blocks SET told = '{}' WHERE message_id IN "
                              "(SELECT id FROM messages WHERE conversation_id = ?)", (conversation_id,))
@@ -1028,14 +1066,14 @@ class Store:
             self._touch("conversations", session.conversation_id)
 
     def missed(self, answer: Message, session: Session | None) -> list[Message]:
-        """What was finished in the conversation and that this session was not given, apart from the present turn.
+        """What was finished in the present memory and that this session was not given, apart from the present turn.
 
         By revision, not by position: a task may end long after the messages that follow it."""
         return self._all(
             Message, "SELECT * FROM messages WHERE conversation_id = ? AND finished > ? AND session_id IS NOT ? "
-                     "AND turn_id IS NOT ? AND id != ? ORDER BY position",
+                     "AND turn_id IS NOT ? AND id != ? AND position >= ? ORDER BY position",
             answer.conversation_id, session.given_through if session else 0, session.id if session else -1,
-            answer.id, answer.id)
+            answer.id, answer.id, self.memory_start(answer.conversation_id))
 
     # ── tasks ──
 
@@ -1047,13 +1085,13 @@ class Store:
 
     def add_task(self, identifier: str, name: str, schedule: str, next_run: float, *, prompt: str = "",
                  command: str = "", agent_id: str | None = None, conversation_id: str | None = None,
-                 ring: bool | None = None, follows: bool = False, builtin: bool = False) -> None:
+                 ring: bool | None = None, runs: str = "apart", builtin: bool = False) -> None:
         with self.write() as revision:
             self._db.execute(
                 "INSERT INTO tasks (id, rev, agent_id, conversation_id, name, schedule, prompt, command, next_run, "
-                "ring, follows, builtin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "ring, runs, builtin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (identifier, revision, agent_id, conversation_id, name, schedule, prompt, command, next_run, ring,
-                 follows, builtin))
+                 runs, builtin))
             self._touch("tasks", identifier)
 
     def update_task(self, identifier: str, values: dict[str, Any]) -> None:

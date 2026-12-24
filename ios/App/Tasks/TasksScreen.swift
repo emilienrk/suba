@@ -144,8 +144,13 @@ private struct TaskCard: View {
                 choice(String(localized: "Par défaut"), isOn: task.agent == nil) { $0.agent = .some(nil) }
                 ForEach(client.agents) { agent in choice(agent.name, isOn: task.agent == agent.id) { $0.agent = agent.id } }
             }
-            if let follows = task.follows, !task.once {
-                choice(String(localized: "Une seule discussion"), isOn: follows) { $0.follows = !follows }.disabled(client.isOffline)
+            if task.runs != nil, !task.once {
+                Menu("Discussions", systemImage: "bubble.left.and.bubble.right") {
+                    choice(String(localized: "Une par exécution"), isOn: task.runs == .apart) { $0.runs = .apart }
+                    choice(String(localized: "Toutes ensemble"), isOn: task.runs == .together) { $0.runs = .together }
+                    choice(String(localized: "Qui se suivent"), isOn: task.runs == .following) { $0.runs = .following }
+                }
+                .disabled(client.isOffline)
             }
             Divider()
             Button("Supprimer", systemImage: "trash", role: .destructive) { isDeleting = true }.disabled(client.isOffline)
