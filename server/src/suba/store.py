@@ -173,6 +173,9 @@ class Task:
     builtin: int
     last: dict[str, Any]  # started_at, backend, result and message
     runs: str  # one of RUNS
+    text: str  # a reminder: sent as it is, instead of waking an agent with `prompt`
+    own: int  # with a date: it has a conversation of its own, instead of answering where it was asked for
+    over: int  # with a date: it ran, and the user is not done with it
 
     @property
     def once(self) -> bool:
@@ -181,11 +184,12 @@ class Task:
     @property
     def rings(self) -> bool:
         """The iPhone rings when it succeeds. It always does for a failure."""
-        return bool(self.ring) if self.ring is not None else self.once or bool(self.command)
+        return bool(self.ring) if self.ring is not None else self.once or bool(self.command or self.text)
 
     def view(self) -> dict[str, Any]:
         return {"id": self.id, "rev": self.rev, "agent": self.agent_id, "conversation": self.conversation_id,
                 "name": self.name, "schedule": self.schedule, "prompt": self.prompt, "command": self.command,
+                "text": self.text, "own": bool(self.own), "over": bool(self.over),
                 "next_run": self.next_run, "once": self.once, "rings": self.rings, "builtin": bool(self.builtin),
                 "runs": self.runs, "last": self.last}
 
@@ -547,6 +551,9 @@ class Store:
             for session in self.sessions(identifier):
                 self.lose_session(session)
             for task in self._all(Task, "SELECT * FROM tasks WHERE conversation_id = ?", identifier):
+                if task.over:  # its result goes with it
+                    self.delete_task(task.id)
+                    continue
                 former = None if task.runs != "apart" else self._db.execute(
                     "SELECT id FROM conversations WHERE task_id = ? AND id != ? ORDER BY created_at DESC LIMIT 1",
                     (task.id, identifier)).fetchone()
@@ -1215,14 +1222,14 @@ class Store:
         return self._all(Task, "SELECT * FROM tasks ORDER BY name")
 
     def add_task(self, identifier: str, name: str, schedule: str, next_run: float, *, prompt: str = "",
-                 command: str = "", agent_id: str | None = None, conversation_id: str | None = None,
-                 ring: bool | None = None, runs: str = "apart", builtin: bool = False) -> None:
+                 command: str = "", text: str = "", agent_id: str | None = None, conversation_id: str | None = None,
+                 ring: bool | None = None, runs: str = "apart", own: bool = False, builtin: bool = False) -> None:
         with self.write() as revision:
             self._db.execute(
-                "INSERT INTO tasks (id, rev, agent_id, conversation_id, name, schedule, prompt, command, next_run, "
-                "ring, runs, builtin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (identifier, revision, agent_id, conversation_id, name, schedule, prompt, command, next_run, ring,
-                 runs, builtin))
+                "INSERT INTO tasks (id, rev, agent_id, conversation_id, name, schedule, prompt, command, text, "
+                "next_run, ring, runs, own, builtin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (identifier, revision, agent_id, conversation_id, name, schedule, prompt, command, text, next_run,
+                 ring, runs, own, builtin))
             self._touch("tasks", identifier)
 
     def update_task(self, identifier: str, values: dict[str, Any]) -> None:

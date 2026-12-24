@@ -91,7 +91,123 @@ async def test_a_single_run_answers_where_it_was_asked(suba: Harness) -> None:
     suba.store.update_task(task.id, {"schedule": "2001-09-09 01:46", "next_run": PAST})
     suba.suba.admin._scheduler._changed.set()
     await suba.until(lambda: suba.app.texts()[-1] == "tea time")
-    await suba.until(lambda: suba.store.task(task.id) is None)
+    over = await suba.until(lambda: (known := suba.store.task(task.id)) and known.over and known.view())
+    assert (over["over"], over["next_run"], over["last"]["result"], over["conversation"]) == (True, None, "succeeded", "main")
+    # The user is done with it: what was said stays.
+    client = await suba.client()
+    await refused(client.call("PATCH", f"/tasks/{task.id}", {"paused": False}), "invalid", 400)
+    await client.call("DELETE", f"/tasks/{task.id}")
+    assert suba.app.texts()[-1] == "tea time"
+
+
+async def once(suba: Harness, task: Task) -> dict[str, Any]:
+    """Its date comes, and it runs. Returns it as it is then: over, or deleted."""
+    suba.store.update_task(task.id, {"schedule": "2001-09-09 01:46", "next_run": PAST})
+    suba.suba.admin._scheduler._changed.set()
+    await suba.until(lambda: (known := suba.store.task(task.id)) is None or known.over)
+    await suba.until(lambda: not suba.suba.admin._scheduler._running)
+    known = suba.store.task(task.id)
+    return known.view() if known else {}
+
+
+async def test_what_is_left_of_a_single_run(suba: Harness) -> None:
+    await suba.start()
+    client, date = await suba.client(), "2099-01-01 10:00"
+    for silent in ({"prompt": "SAY [SILENT]"}, {"command": "true"}):
+        assert await once(suba, add(suba, schedule=date, **silent)) == {}
+    task = add(suba, schedule=date, command="exit 1")
+    assert (await once(suba, task))["last"]["result"] == "failed"
+    # Once more, by hand: it is still over, and goes when it has nothing to say.
+    assert (await ran(suba, task))["over"]
+    await client.call("PATCH", f"/tasks/{task.id}", {"command": "true"})
+    await ran(suba, suba.store.task(task.id))  # type: ignore[arg-type]
+    assert suba.store.task(task.id) is None
+    # Put off: it waits for its new date.
+    task = add(suba, "SAY hi", date)
+    assert (await once(suba, task))["over"]
+    later = await client.call("PATCH", f"/tasks/{task.id}", {"schedule": "2099-02-01 10:00"})
+    assert not later["over"] and later["next_run"] > time.time()
+    # Run by hand before its date, it still waits for it.
+    assert not (await ran(suba, suba.store.task(task.id)))["over"]  # type: ignore[arg-type]
+    # It goes with the conversation where its result is.
+    done = await once(suba, task)
+    await suba.service.delete(done["conversation"])
+    await suba.until(lambda: task.id not in suba.app.rows["tasks"])
+
+
+async def test_a_single_run_with_a_conversation_of_its_own(suba: Harness) -> None:
+    await suba.start()
+    client, date = await suba.client(), "2099-01-01 10:00"
+    await suba.exchange(tool("task", action="create", name="Tea", schedule=date, prompt="SAY tea time", own=True))
+    await suba.exchange(tool("task", action="create", name="Stage", schedule=date, prompt="SAY write to them"))
+    assert "Tea (2099-01-01 10:00, own conversation)" in await suba.exchange(tool("task", action="list"))
+    tea, stage = (next(task for task in suba.store.tasks() if task.name == name) for name in ("Tea", "Stage"))
+    assert (tea.view()["own"], stage.view()["own"], stage.conversation_id) == (True, False, "main")
+    # Turned on for a task that is already there.
+    assert (await client.call("PATCH", f"/tasks/{stage.id}", {"own": True}))["own"]
+    before = len(suba.app.messages("main"))
+    for task, said in ((tea, "tea time"), (stage, "write to them")):
+        done = await once(suba, task)
+        conversation = await suba.until(lambda done=done: suba.app.rows["conversations"].get(done["conversation"]))
+        assert (conversation["title"], conversation["agent"], conversation["task"]) == (task.name, "assistant", task.id)
+        assert suba.app.texts(conversation["id"]) == [said]
+        # Again: in the same one.
+        assert (await ran(suba, task))["conversation"] == conversation["id"]
+    assert len(suba.app.messages("main")) == before
+    # The user goes on in the session of the run.
+    await suba.exchange("SAY more", conversation=conversation["id"])
+    assert suba.calls()[-1]["session"]
+
+
+async def test_a_single_run_of_another_agent_has_its_own(suba: Harness) -> None:
+    await suba.start()
+    client = await suba.client()
+    await client.call("POST", "/agents", {"name": "Bob", "backend": "codex"})
+    await suba.exchange("SAY hello")
+    before, more = len(suba.app.messages("main")), {"schedule": "2099-01-01 10:00", "conversation_id": "main", "agent_id": "bob"}
+    done = await once(suba, add(suba, "SAY hi", **more))
+    conversation = await suba.until(lambda: suba.app.rows["conversations"].get(done["conversation"]))
+    assert (conversation["agent"], conversation["title"]) == ("bob", "Job") and len(suba.app.messages("main")) == before
+    # No agent talks in a reminder: it comes where it was asked for.
+    assert (await once(suba, add(suba, text="Call Paul", **more)))["conversation"] == "main"
+
+
+async def test_a_reminder(suba: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    apple = FakeApple(suba, monkeypatch)
+    await suba.start()
+    await paired(suba)
+    await suba.exchange(tool("task", action="create", name="Paul", schedule="2099-01-01 10:00", text="Call Paul about the lease"))
+    task, count = next(task for task in suba.store.tasks() if task.name == "Paul"), len(suba.calls())
+    assert (task.text, task.rings, task.conversation_id) == ("Call Paul about the lease", True, "main")
+    apple.sent.clear()
+    assert (await once(suba, task))["conversation"] == "main" and len(suba.calls()) == count
+    message = await suba.until(lambda: suba.app.texts()[-1] == task.text and suba.app.messages("main")[-1])
+    block, = message["blocks"]
+    assert (block["type"], block["data"]) == ("reminder", {"title": "Paul", "text": task.text, "at": PAST})
+    payload = await suba.until(lambda: apple.alerts() and apple.alerts()[0])
+    assert (payload["aps"]["alert"]["body"], payload["aps"]["sound"], payload["conversation"]) == (task.text, "default", "main")
+    # Its agent hears of it with the answer, in the session where it was asked for.
+    await suba.exchange("SAY done")
+    call = suba.calls()[-1]
+    assert call["session"] and f"agent (task): {task.text}\nReminder: Paul" in call["prompt"]
+
+
+async def test_a_reminder_that_repeats_keeps_one_conversation(suba: Harness) -> None:
+    await suba.start()
+    client, task = await suba.client(), add(suba, text="Pills")
+    assert (task.runs, task.rings) == ("together", True)
+    conversation = (await ran(suba, task))["conversation"]
+    assert (await ran(suba, task))["conversation"] == conversation
+    assert [(message["text"], message["fresh"]) for message in suba.app.messages(conversation)] == [("Pills", False), ("Pills", True)]
+    await suba.exchange("SAY ok", conversation=conversation)
+    assert suba.calls()[-1]["prompt"].count("Pills") == 1 and len(suba.calls()) == 1
+    # A task that becomes a reminder, and the other way round.
+    other = add(suba, "SAY hi")
+    changed = await client.call("PATCH", f"/tasks/{other.id}", {"text": "Hi"})
+    assert (changed["text"], changed["prompt"], changed["runs"]) == ("Hi", "", "together")
+    changed = await client.call("PATCH", f"/tasks/{other.id}", {"prompt": "SAY hi"})
+    assert (changed["text"], changed["prompt"]) == ("", "SAY hi")
+    await refused(client.call("PATCH", f"/tasks/{other.id}", {"text": "a", "command": "b"}), "invalid", 400)
 
 
 async def test_the_tool_and_its_errors(suba: Harness) -> None:
@@ -101,7 +217,7 @@ async def test_the_tool_and_its_errors(suba: Harness) -> None:
             ({"action": "list"}, "Job (0 8 * * *)"), ({"action": "pause", "id": task.id}, "Job: pause done"),
             ({"action": "resume", "id": task.id}, "Job: resume done"), ({"action": "run", "id": "nope"}, "no task 'nope'"),
             ({"action": "update", "id": task.id, "command": "echo x"}, "Job: update done"),
-            ({"action": "update", "id": task.id, "command": "a", "prompt": "b"}, "either a prompt or a command"),
+            ({"action": "update", "id": task.id, "command": "a", "prompt": "b"}, "only one of prompt, command and text"),
             ({"action": "update", "id": "updates", "command": "b"}, "is built in"),
             ({"action": "delete", "id": "updates"}, "is built in"), ({"action": "dance", "id": task.id}, "unknown action"),
             ({"action": "create", "name": "x", "prompt": "y", "schedule": "99 * * * *"}, "out of range"),
@@ -406,7 +522,7 @@ async def test_missed_runs_happen_once_at_the_start(suba: Harness) -> None:
     suba.store.update_task(recurring.id, {"next_run": PAST})
     suba.store.update_task(once.id, {"next_run": PAST, "schedule": "2001-09-09 01:46"})
     await suba.restart()
-    await suba.until(lambda: suba.store.task(once.id) is None and len(suba.calls()) == 2)
+    await suba.until(lambda: suba.store.task(once.id).over and len(suba.calls()) == 2)  # type: ignore[union-attr]
     await suba.until(lambda: not suba.suba.admin._scheduler._running)
     left = suba.store.task(recurring.id)
     assert left is not None and (left.next_run or 0) > time.time() and len(suba.calls()) == 2

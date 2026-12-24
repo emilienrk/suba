@@ -13,6 +13,7 @@ from .store import RUNS, Store, Task
 
 logger = logging.getLogger(__name__)
 
+_CONTENTS = ("prompt", "command", "text")
 _MAX_SLEEP_S = 30.0  # the clock may jump (suspend, NTP)
 
 
@@ -38,36 +39,40 @@ class Scheduler:
             raise ValueError(f"there is no task {identifier!r}")
         return task
 
-    def add(self, name: str, schedule: str, *, prompt: str = "", command: str = "", agent_id: str | None = None,
-            conversation_id: str | None = None, ring: bool | None = None,
-            runs: str = "apart") -> Task:
+    def add(self, name: str, schedule: str, *, prompt: str = "", command: str = "", text: str = "",
+            agent_id: str | None = None, conversation_id: str | None = None, ring: bool | None = None,
+            runs: str | None = None, own: bool = False) -> Task:
         """Raises ValueError when something is missing or the schedule is wrong."""
-        prompt, command = prompt.strip(), command.strip()
-        if not name.strip() or bool(prompt) == bool(command):
-            raise ValueError("a task needs a name, and either a prompt or a command")
+        prompt, command, text = prompt.strip(), command.strip(), text.strip()
+        if not name.strip() or [prompt, command, text].count("") != 2:
+            raise ValueError("a task needs a name, and only one of prompt, command and text")
+        runs = runs or ("together" if text else "apart")
         _check_runs(runs)
         identifier = secrets.token_hex(4)
         self._store.add_task(identifier, name.strip(), schedule.strip(), next_time(schedule, self._tz, time.time()),
-                             prompt=prompt, command=command, agent_id=agent_id, conversation_id=conversation_id,
-                             ring=ring, runs=runs)
+                             prompt=prompt, command=command, text=text, agent_id=agent_id,
+                             conversation_id=conversation_id, ring=ring, runs=runs, own=own)
         self._changed.set()
         return self.get(identifier)
 
     def update(self, task: Task, values: dict[str, Any]) -> Task:
-        """Change what is given: name, schedule, prompt or command, ring, runs, agent_id. Raises ValueError."""
+        """Change what is given: name, schedule, prompt, command or text, ring, runs, own, agent_id. Raises
+        ValueError."""
         if task.builtin:
             raise ValueError(f"{task.name} is built in: change it in config.yaml")
-        if not values or (values.get("prompt") and values.get("command")):
-            raise ValueError("give what changes, and either a prompt or a command")
-        _check_runs(values.get("runs", task.runs))
         values = {key: value.strip() if isinstance(value, str) else value for key, value in values.items()}
-        if values.get("prompt"):
-            values["command"] = ""  # one replaces the other
-        elif values.get("command"):
-            values["prompt"] = ""
+        contents = [name for name in _CONTENTS if values.get(name)]
+        if not values or len(contents) > 1:
+            raise ValueError("give what changes, and only one of prompt, command and text")
+        if contents:  # one replaces the others
+            values |= {name: "" for name in _CONTENTS if name not in contents}
+            if contents == ["text"] and not task.text:
+                values.setdefault("runs", "together")
+        _check_runs(values.get("runs", task.runs))
         if "schedule" in values:
             next_run = next_time(values["schedule"], self._tz, time.time())
-            values["next_run"] = None if task.next_run is None else next_run
+            values["next_run"] = None if task.next_run is None and not task.over else next_run
+            values["over"] = False
         return self._write(task, values)
 
     def _write(self, task: Task, values: dict[str, Any]) -> Task:
@@ -139,13 +144,16 @@ class Scheduler:
         present = self._store.task(task.id)
         if present is None:
             return
-        if present.once and (present.next_run is None or present.next_run <= time.time()):
-            self._store.delete_task(task.id)
-        elif advanced := self._advanced(present):
+        advanced = self._advanced(present)
+        if advanced.get("over") and present.last.get("result") == "succeeded" and not present.last.get("message"):
+            self._store.delete_task(task.id)  # it had nothing to say
+        elif advanced:
             self._store.update_task(task.id, advanced)
         self._changed.set()
 
     def _advanced(self, task: Task) -> dict[str, float | None]:
-        if task.next_run is None or task.next_run > time.time():
+        if task.next_run is not None and task.next_run > time.time():
             return {}
-        return {"next_run": None if task.once else next_time(task.schedule, self._tz, time.time())}
+        if task.once:
+            return {"next_run": None, "over": True}
+        return {} if task.next_run is None else {"next_run": next_time(task.schedule, self._tz, time.time())}

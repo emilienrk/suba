@@ -13,7 +13,7 @@ from .engine import Engine, Running
 from .pilot import Pilot
 from .scheduler import Scheduler
 from .service import Refused, Service
-from .store import Agent, Store
+from .store import Agent, Store, Task
 
 
 class Tools:
@@ -91,27 +91,30 @@ class Tools:
 
     async def _task(self, turn: Running, agent: Agent, arguments: dict[str, Any]) -> str:
         assert self._scheduler is not None  # the tool is only for the conversations that are kept
-        action, ring = arguments.get("action"), arguments.get("ring")
-        given = {key: str(arguments[key]) for key in ("name", "schedule", "prompt", "command", "runs")
-                 if arguments.get(key)}
+        action = arguments.get("action")
+        flags = {key: arguments[key] for key in ("ring", "own") if arguments.get(key) is not None}
+        words = ("name", "schedule", "prompt", "command", "text", "runs")
+        given: dict[str, Any] = {key: str(arguments[key]) for key in words if arguments.get(key)}
         other = arguments.get("agent")
         if other is not None and self._store.agent(str(other)) is None:
             known = ", ".join(one.id for one in self._store.agents())
             raise ValueError(f"there is no agent {other!r} (known: {known})")
-        if ring is not None and not isinstance(ring, bool):
-            raise ValueError("ring: expected true or false")
+        for key, value in flags.items():
+            if not isinstance(value, bool):
+                raise ValueError(f"{key}: expected true or false")
         if given.get("command") and not agent.terminal:
-            raise ValueError("without a terminal, you cannot run commands: give a prompt")
+            raise ValueError("without a terminal, you cannot run commands: give a prompt or a text")
         if action == "list":
             return "\n".join(f"{task.id}: {task.name} ({task.schedule}"
-                             f"{'' if task.runs == 'apart' else f', {task.runs}'}"
-                             f"{', paused' if task.next_run is None else ''})\n"
-                             f"  {f'command: {task.command}' if task.command else task.prompt}"
+                             f"{'' if task.once or task.runs == 'apart' else f', {task.runs}'}"
+                             f"{', own conversation' if task.once and task.own else ''}"
+                             f"{', over' if task.over else ', paused' if task.next_run is None else ''})\n"
+                             f"  {_content(task)}"
                              for task in self._store.tasks()) or "No task."
         if action == "create":
             once = date(given.get("schedule", "")) is not None
             task = self._scheduler.add(
-                given.pop("name", ""), given.pop("schedule", ""), **given, ring=ring,
+                given.pop("name", ""), given.pop("schedule", ""), **given, **flags,
                 agent_id=str(other or agent.id), conversation_id=turn.conversation_id if once else None)
             first = datetime.fromtimestamp(task.next_run or 0, self._engine.config.tz)
             return f"Task {task.id} created, first run {first:%Y-%m-%d %H:%M %Z}. The user sees it among their tasks."
@@ -119,8 +122,7 @@ class Tools:
         if action == "run":
             return f"{task.name}: " + ("started." if self._scheduler.start(task) else "already running.")
         if action == "update":
-            values: dict[str, Any] = {**given, **({} if ring is None else {"ring": ring}),
-                                      **({} if other is None else {"agent_id": str(other)})}
+            values: dict[str, Any] = {**given, **flags, **({} if other is None else {"agent_id": str(other)})}
             self._scheduler.update(task, values)
         elif action == "delete":
             self._scheduler.delete(task)
@@ -149,3 +151,7 @@ class Tools:
                  f"{found.conversation_id} ({found.title}): {found.extract or 'its title matches'}"
                  for found in results if not found.locked]
         return "\n".join(lines) or "Nothing found."
+
+
+def _content(task: Task) -> str:
+    return f"command: {task.command}" if task.command else f"text: {task.text}" if task.text else task.prompt

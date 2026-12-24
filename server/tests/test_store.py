@@ -111,7 +111,7 @@ def test_the_conversations_of_the_tasks_find_them_again(tmp_path: Path, monkeypa
     database.close()
     store = Store(file, print)
     moved = store.changes(7)  # what an app that was up to date is sent
-    assert moved is not None and moved.id == 11
+    assert moved is not None and moved.id == 12
     assert {row["id"]: row["task"] for row in moved.data["conversations"]} == {"news": "t2", "orphan": None}
     assert {row["id"]: (row["conversation"], row["runs"], row["last"]["message"]) for row in moved.data["tasks"]} == {
         "t1": ("news", "apart", "m"), "t2": ("news", "apart", "m"), "t3": ("main", "apart", "m"), "t4": (None, "apart", "m")}
@@ -130,6 +130,23 @@ def test_the_tasks_that_followed_on_still_do(tmp_path: Path, monkeypatch: pytest
     database.close()
     moved = Store(file, print).changes(after)
     assert moved is not None and {row["id"]: row["runs"] for row in moved.data["tasks"]} == {"a": "apart", "b": "following"}
+
+
+def test_the_single_runs_that_were_cut_are_over(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "data.db"
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:10])
+        database = db.connect(file)
+    for name, schedule, next_run, last in (
+            ("cut", "2025-01-01 10:00", None, '{"result": "interrupted"}'), ("paused", "2099-01-01 10:00", None, "{}"),
+            ("later", "2099-01-01 10:00", 4e9, "{}"), ("daily", "@daily", None, '{"result": "succeeded"}')):
+        database.execute("INSERT INTO tasks (id, rev, name, schedule, next_run, last) VALUES (?, 1, ?, ?, ?, ?)",
+                         (name, name, schedule, next_run, last))
+    after = database.execute("SELECT rev FROM clock").fetchone()[0]
+    database.close()
+    moved = Store(file, print).changes(after)
+    assert moved is not None and {row["id"]: (row["over"], row["own"], row["text"]) for row in moved.data["tasks"]} == {
+        "cut": (True, False, ""), **dict.fromkeys(("paused", "later", "daily"), (False, False, ""))}
 
 
 def test_the_access_to_the_memory_becomes_two_rights(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

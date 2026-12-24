@@ -53,11 +53,15 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "task",
-        "description": "Scheduled tasks. With a prompt, each run wakes an agent in a new session, and its answer is "
-                       "shown to the user: the prompt must stand on its own. With a command, each run is a shell "
-                       "command without any agent or quota: what it prints is shown as it is, nothing when it prints "
-                       "nothing, and its stderr when it fails. The output is shown as Markdown: put aligned columns "
-                       "and raw text between ``` lines. Prefer a command when no judgment is needed.",
+        "description": "Scheduled tasks and reminders. To tell the user something at a given time, give a text: it is "
+                       "sent as it is, without any agent or quota, and they can then talk about it with you. To do "
+                       "something, give a prompt or a command. With a prompt, each run wakes an agent in a new "
+                       "session, and its answer is shown to the user: the prompt must stand on its own. With a "
+                       "command, each run is a shell command without any agent or quota: what it prints is shown as "
+                       "it is, nothing when it prints nothing, and its stderr when it fails. The output is shown as "
+                       "Markdown: put aligned columns and raw text between ``` lines. Prefer a command when no "
+                       "judgment is needed. What has a date stays in the user's list once it ran, until they are done "
+                       "with it: delete it when they say so.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -70,17 +74,24 @@ TOOLS: list[dict[str, Any]] = [
                 "prompt": {"type": "string", "description": "What to do at each run (create, update)"},
                 "command": {"type": "string", "description": "Instead of a prompt: a bash command, 10 minutes at most "
                             "(create, update)"},
+                "text": {"type": "string", "description": "Instead of a prompt: a reminder, in the user's language, "
+                         "with what they need to know of its subject (create, update)"},
                 "agent": {"type": "string", "description": "The id of another agent than you, only if the user wants "
                           "it (create, update)"},
                 "ring": {"type": "boolean", "description": "Whether the iPhone rings for a result. By default, only "
-                         "for one-off tasks and commands: set it for a recurring reminder or alert (create, update)"},
+                         "for one-off tasks, commands and reminders: set it for a recurring alert (create, update)"},
+                "own": {"type": "boolean", "description": "Only with a date. By default, the answer comes in this "
+                        "conversation. True: it has a conversation of its own, named after the task. Set it when the "
+                        "user asks for it, or for several tasks made at once. A prompt for another agent always has "
+                        "its own (create, update)"},
                 "runs": {"type": "string", "enum": ["apart", "together", "following"], "description":
                          "\"apart\", by default: each run has a conversation of its own and knows nothing of the "
                          "others. \"following\", when a run needs the previous ones (\"compare with yesterday\", "
                          "\"what has changed\", \"the next lesson\"): all in one conversation, and each is given "
                          "what was said there lately, the user's replies included. \"together\", only if the user "
                          "wants everything in one place: one conversation too, but each run knows nothing of what is "
-                         "above it (create, update)"},
+                         "above it. A recurring reminder is always \"together\", unless you say otherwise "
+                         "(create, update)"},
                 "id": {"type": "string", "description": "The task's id, from list (every other action)"},
             },
             "required": ["action"],

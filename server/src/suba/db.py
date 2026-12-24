@@ -324,6 +324,16 @@ DELETE FROM settings WHERE key = 'memory_changes';
 ALTER TABLE agents ADD COLUMN suba INTEGER NOT NULL DEFAULT 0;
 UPDATE clock SET rev = rev + 1;
 UPDATE agents SET rev = (SELECT rev FROM clock);
+""", """\
+-- A reminder: sent as it is, instead of waking an agent with `prompt`.
+ALTER TABLE tasks ADD COLUMN text TEXT NOT NULL DEFAULT '';
+-- With a date: 1 when it has a conversation of its own, 0 when it answers where it was asked for.
+ALTER TABLE tasks ADD COLUMN own INTEGER NOT NULL DEFAULT 0;
+-- With a date: it ran and had something to say, or failed. It stays until the user is done with it.
+ALTER TABLE tasks ADD COLUMN over INTEGER NOT NULL DEFAULT 0;
+UPDATE clock SET rev = rev + 1;
+UPDATE tasks SET rev = (SELECT rev FROM clock), over = schedule GLOB '[0-9][0-9][0-9][0-9]-*' AND next_run IS NULL
+    AND last ->> 'result' IS NOT NULL;
 """)
 
 

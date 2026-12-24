@@ -116,7 +116,11 @@ running answer moves after the messages that join it.
 | `secret` | `name`, `why` | `{"value": "…"}` |
 | `question` | `question`, `options` | `{"option": 1}` or `{"text": "…"}` |
 | `phone` | `action`, `title`, `notes`, `list`, `start`, `end`, `place` | `{"result": {…}}`, `{"refused": true}`, `{"error": "…"}` |
+| `reminder` | `title`, `text`, `at` (when it was due) | |
 | `approval` | `action`, `name`, `agent`, `changes: [{field, before, after}]`, `conversations: [{id, title, agent, messages, active_at}]`, `deletes`, `why` | `{"approved": true}`, `{"refused": true}` |
+
+A `reminder` is alone in a message of the kind `task`, whose `text` is the same as its own. No agent wrote it: the one of
+the conversation hears of it with the user's next message.
 
 An `approval` is something that an agent wants to do to Suba itself. The server writes it from what is true, and does exactly
 that, once. Only `why` comes from the agent: show it as its words.
@@ -134,17 +138,23 @@ that, once. Only `why` comes from the agent: show it as its words.
 - `state` is then `{"refused": true}`, or `{"approved": true}`, followed at once by `"done": true`, or by `"problem"`:
   `changed` (what was shown is not true any more) or `failed`. Nothing was done in either case.
 
-**Task**: `id`, `rev`, `agent` (null: the default one), `conversation`, `name`, `schedule`, `prompt` or `command`,
-`next_run` (null: paused), `once`, `rings`, `builtin`, `runs`, `last: {started_at, backend, result, message}`.
+**Task**: `id`, `rev`, `agent` (null: the default one), `conversation`, `name`, `schedule`, `prompt`, `command` or
+`text`, `next_run` (null: paused, or `over`), `once`, `own`, `over`, `rings`, `builtin`, `runs`, `last: {started_at, backend, result, message}`.
 
-- `runs` is `apart` (by default): each run has a conversation of its own, with the task's name as its title, and writing
+- One of three is not empty. `prompt` wakes an agent. `command` runs a script. `text` is a reminder, sent as it is at its
+  time, without any agent.
+- `runs` is `apart` (by default, but for a reminder): each run has a conversation of its own, with the task's name as its title, and writing
   there goes on from that run. `conversation` is the latest one, and the runs are the conversations whose `task` is this
   task. They outlive it, and are archived like any other.
-- `together`: all the runs share `conversation`, and each one starts there with a `fresh` message. Writing there goes on
+- `together` (by default for a reminder): all the runs share `conversation`, and each one starts there with a `fresh` message. Writing there goes on
   from the last run. A run waits for the end of the exchange with the one before.
 - `following`: all the runs share `conversation`, and each one is given what was said there lately, from the last `fresh`
   message on.
-- With `once`, the answer goes where it was asked for, in `conversation`, whatever `runs` says.
+- With `once`, whatever `runs` says, the answer goes where it was asked for, in `conversation`. With `own`, or when a
+  `prompt` is for another agent than the one of that conversation, it goes in a new one with the task's agent, and its
+  name as its title: `conversation` is then this one, from the first run on.
+- `over`: a task with `once` that ran, and that waits for the user to be done with it. `DELETE` it then: its conversation
+  stays. A new `schedule` puts it off. It goes by itself when it had nothing to say, and with its conversation.
 - A run with nothing to say leaves no message and no conversation: `last.message` is then null. It may also be the id of
   a message that was deleted since.
 
@@ -212,7 +222,7 @@ conversation like the others. `DELETE /incognito/{id}` forgets it, as do 15 minu
 | `GET /mcp-servers` | `{"servers": [{name, backends}]}`, those of `config.yaml` and those that an agent added: the names that an agent's `mcp_servers` accepts, and the CLIs that each one is given to, installed or not. |
 | `GET /skills` | `{"skills": [{name, description}]}`: the names that an agent's `skills` accepts. |
 | `GET /secrets`, `PUT`, `DELETE /secrets/{name}` | `{"value", "agents"}`. Values never come back. |
-| `PATCH`, `DELETE /tasks/{id}`, `POST /tasks/{id}/run` | `paused`, `ring`, `runs`, `name`, `schedule`, `prompt`, `command`, `agent`. |
+| `PATCH`, `DELETE /tasks/{id}`, `POST /tasks/{id}/run` | `paused`, `ring`, `runs`, `own`, `name`, `schedule`, `prompt`, `command`, `text`, `agent`. |
 | `GET /memory` | `{"files", "changes", "agents": [{"id", "files", "changes"}]}`: the general one, then that of each agent that writes in its own. `changes` holds all that the server did, the latest first: `before` has one line for each fact that was replaced, `after` is empty when they were removed. |
 | `PATCH /memory` | `{"file", "text"}`, and `agent` for its own memory. |
 | `POST /memory/changes/{id}/undo` | For both kinds. `conflict`: the fact has changed since. `too_large`: no room for what it would give back. |

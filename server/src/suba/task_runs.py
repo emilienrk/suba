@@ -44,6 +44,8 @@ class TaskRuns:
             self._note(task, result="failed" if problem else "succeeded")
         elif task.command:
             await self._run_command(task)
+        elif task.text:
+            await self._remind(task)
         else:
             await self._run_prompt(task)
 
@@ -58,10 +60,13 @@ class TaskRuns:
 
     def _conversation(self, task: Task) -> tuple[str, bool]:
         """Where a run answers, and whether it knows nothing of what was said there. A single run answers where it was
-        asked for. The others have a conversation each, or share one that is only theirs."""
+        asked for, unless it is to have its own conversation, or another agent talks there. The others have one each, or
+        share one that is only theirs."""
         known, agent = self._store.task(task.id) or task, self._agent(task.agent_id)
         present = self._store.conversation(known.conversation_id) if known.conversation_id else None
-        if present and (known.once or (known.runs != "apart" and present.task_id == known.id)):
+        its = present is not None and present.task_id == known.id
+        elsewhere = known.own or (known.prompt and present is not None and present.agent_id != agent.id)
+        if present and ((its or not elsewhere) if known.once else (its and known.runs != "apart")):
             opens = known.runs == "together" and not known.once
             if opens and present.agent_id != agent.id:  # the user goes on with the one that ran
                 self._store.update_conversations([present.id], {"agent_id": agent.id, "backend": None, "model": None,
@@ -106,13 +111,23 @@ class TaskRuns:
             await self._report(task, mask(output), "done")
         self._note(task, result="succeeded" if code == 0 else "failed")
 
-    async def _report(self, task: Task, text: str, status: str) -> None:
+    async def _remind(self, task: Task) -> None:
+        """No agent: it hears of it with what the user answers."""
+        now = time.time()
+        self._note(task, started_at=now, backend="", result="running", message=None)
+        due = task.next_run if task.next_run is not None and task.next_run <= now else now
+        await self._report(task, task.text, "done", {"title": task.name, "text": task.text, "at": due})
+        self._note(task, result="succeeded")
+
+    async def _report(self, task: Task, text: str, status: str, reminder: dict[str, Any] | None = None) -> None:
         """A message that no agent wrote."""
         while worker := self._exchange(task):
             await worker.over.wait()
         with self._store.write():
             conversation_id, opens = self._conversation(task)
             answer = self._store.begin(new_id(), conversation_id, "task", "", None, opens)
+            if reminder:
+                self._store.add_block(answer.id, "reminder", reminder)
             if status == "done":
                 self._store.finish(answer, status, text)
             else:

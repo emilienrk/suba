@@ -131,9 +131,11 @@ class TaskChanges:
     schedule: str = ""
     prompt: str = ""
     command: str = ""
+    text: str = ""
     agent: str | None = None
     ring: bool = False
     runs: str = ""
+    own: bool = False
     paused: bool = False
 
 

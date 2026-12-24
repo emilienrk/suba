@@ -224,6 +224,8 @@ def text(kind: str, data: dict[str, Any], state: dict[str, Any]) -> str:
         lines.append(f"{data['name']}: {'given' if state else 'not given yet'}")
     elif kind == "approval":
         lines = _approval(data, state)
+    elif kind == "reminder":  # its text is that of the message
+        lines = [f"Reminder: {data['title']}"]
     elif kind == "phone":
         details = [str(value) for name, value in data.items() if name not in ("action", "title") and value]
         lines.append(" · ".join([data["action"].replace("_", " "), *details]))
