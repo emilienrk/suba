@@ -63,15 +63,13 @@ final class ChatAccessibilityTests: AuditCase {
         try shoot("\(theme)-chat-\(name)")
         let list = app.scrollViews["messages"], keyboard = app.keyboards.firstMatch
         let words = list.exists ? Self.labels(try list.snapshot()) : []
-        let composer = ["stop", "engine"].map { app.buttons[$0] }.first(where: \.exists)?.frame.minY ?? app.frame.maxY
+        let composer = app.buttons["engine"].exists ? app.buttons["engine"].frame.minY : app.frame.maxY
         let clear = app.navigationBars.firstMatch.frame.maxY + 30 ... max(composer - 40, 200)
         let suggestions = keyboard.exists ? keyboard.frame.minY - 50 : .infinity
         try audit("\(name) \(theme)", types) { issue, element in
             switch issue.auditType {
             // iOS fades what goes under the bars.
             case .contrast where words.contains(element.label): !(clear.contains(element.frame.minY) && clear.contains(element.frame.maxY))
-            // Over that same fading. Its colors make 6.5 to 1 or more.
-            case .contrast: element.identifier == "stop"
             // The title of iOS.
             case .hitRegion: element.frame.maxY < clear.lowerBound - 30 && element.identifier.isEmpty
             // The words of an agent, and the suggestions of the keyboard.

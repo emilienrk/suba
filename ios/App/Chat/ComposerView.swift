@@ -16,7 +16,6 @@ struct ComposerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let row = model.working { ActivityLine(row: row, model: model) }
             if let start = model.commandStart { CommandList(model: model, start: start) }
             EngineMenu(model: model)
             VoiceNotice(voice: model.voice)
@@ -40,7 +39,7 @@ struct ComposerView: View {
 
     private var isRecording: Bool { model.voice.gesture.isRecording }
     /// During a dictation too, whose words fill the field: it is what stops it. And never away from under a finger.
-    private var hasMicrophone: Bool { isEmpty || model.voice.isDictating || model.voice.gesture.phase != .idle }
+    private var hasMicrophone: Bool { isEmpty && model.working == nil || model.voice.isDictating || model.voice.gesture.phase != .idle }
 
     private var field: some View {
         @Bindable var draft = model.draft
@@ -65,6 +64,8 @@ struct ComposerView: View {
                         voice.words = Vocabulary.words(model.client.agents.map(\.name))
                         voice.perform(outcome, field: $draft.text)
                     }
+                } else if isEmpty {
+                    stop
                 } else {
                     send
                 }
@@ -90,6 +91,23 @@ struct ComposerView: View {
     }
 
     private var prompt: LocalizedStringKey { model.voice.isWriting ? "Ton vocal part…" : "Message" }
+
+    /// While an agent works. What is written meanwhile can still be sent: it joins the turn.
+    private var stop: some View {
+        Button(action: model.stop) {
+            Image(systemName: "stop.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .contentShape(.circle)
+        }
+        .glassEffect(.regular.tint(Palette.accent.opacity(canStop ? 1 : 0.4)).interactive(), in: .circle)
+        .disabled(!canStop)
+        .accessibilityLabel("Arrêter la réponse")
+        .accessibilityIdentifier("stop")
+    }
+
+    private var canStop: Bool { !model.errand.isRunning && !model.client.isOffline }
 
     private var send: some View {
         Button {

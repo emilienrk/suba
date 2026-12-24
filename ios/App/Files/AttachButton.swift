@@ -11,7 +11,6 @@ struct AttachButton: View {
     @State private var isChoosingPhotos = false
     @State private var isChoosingFiles = false
     @State private var photos: [PhotosPickerItem] = []
-    @State private var hasPicture = false
 
     private enum Opened: String, Identifiable {
         case camera, scanner
@@ -22,16 +21,9 @@ struct AttachButton: View {
         Menu {
             Button("Photo ou vidéo", systemImage: "photo") { isChoosingPhotos = true }
             Button("Appareil photo", systemImage: "camera") { opened = .camera }.disabled(!CameraView.isThere)
-            Button { opened = .scanner } label: {
-                Label("Scanner un document", systemImage: "document.viewfinder")
-                Text("Cadré, redressé et envoyé en PDF")
-            }
-            .disabled(!ScannerView.isThere)
+            Button("Scanner un document", systemImage: "document.viewfinder") { opened = .scanner }.disabled(!ScannerView.isThere)
             Button("Fichier", systemImage: "folder") { isChoosingFiles = true }
             Button("Position", systemImage: "location") { attachments.addPlace() }
-            if hasPicture {
-                Button("Coller l’image", systemImage: "doc.on.clipboard") { attachments.paste(UIPasteboard.general.itemProviders) }
-            }
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 19, weight: .semibold))
@@ -45,10 +37,6 @@ struct AttachButton: View {
         .accessibilityIdentifier("attach")
         // It would come back over the field as they close.
         .onChange(of: opened != nil || isChoosingPhotos || isChoosingFiles) { if $1 { UIApplication.shared.closeKeyboard() } }
-        // Only whether there is one: iOS asks the user before it gives it.
-        .task { hasPicture = UIPasteboard.general.hasImages }
-        .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in hasPicture = UIPasteboard.general.hasImages }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in hasPicture = UIPasteboard.general.hasImages }
         .photosPicker(isPresented: $isChoosingPhotos, selection: $photos, maxSelectionCount: 20, matching: .any(of: [.images, .videos]),
                       preferredItemEncoding: .current)
         .onChange(of: photos) {

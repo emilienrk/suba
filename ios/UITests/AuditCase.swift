@@ -20,7 +20,7 @@ class AuditCase: TrialCase {
     /// Without the sizes of the text, where it takes the rows of a `Form` for wrong: `testVeryLargeText` shows them.
     static let all = XCUIAccessibilityAuditType.all.subtracting([.dynamicType, .textClipped])
     /// Measured on pictures, at 5.1 to 1 or more: the audit does not see through the glass.
-    private static let onGlass = ["OK", "Scanner le QR code"]
+    private static let onGlass = ["OK", "Scanner le QR code", "claude-test"]
 
     /// Everything that the audit finds, at once.
     func audit(_ name: String, _ types: XCUIAccessibilityAuditType = all, ignoring: @escaping (XCUIAccessibilityAuditIssue, XCUIElement) -> Bool = { _, _ in false }) throws {

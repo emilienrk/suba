@@ -92,6 +92,12 @@ public struct Backend: Codable, Identifiable, Equatable, Sendable {
 
     /// It can answer: installed, and signed in.
     public var isReady: Bool { installed && (problem == .none || problem == .outdated) }
+
+    /// « Sonnet 5.6 » for `claude-sonnet-5-6`, which is what an answer says. The others stay as they are.
+    public static func modelName(_ id: String) -> String {
+        guard let parts = id.wholeMatch(of: /claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?/)?.output else { return id }
+        return "\(parts.1.capitalized) \(parts.2)" + (parts.3.map { ".\($0)" } ?? "")
+    }
 }
 
 /// An attempt to sign a CLI in.

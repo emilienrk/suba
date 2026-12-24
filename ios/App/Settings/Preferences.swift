@@ -13,9 +13,12 @@ enum Preferences {
     /// What the menu of the files says. See `FileChoices`.
     static let filesLayout = "filesLayout", filesOrder = "filesOrder", filesKind = "filesKind", filesAgent = "filesAgent",
                filesConversation = "filesConversation"
+    /// By engine, the model that answers when none is chosen: the CLI only says it in its answers.
+    static let usualModels = "usualModels"
 
     /// Some of them are about a server.
-    static func forgetFiles() {
+    static func forgetServer() {
+        UserDefaults.standard.removeObject(forKey: usualModels)
         for key in [filesLayout, filesOrder, filesKind, filesAgent, filesConversation] { UserDefaults.standard.removeObject(forKey: key) }
     }
 

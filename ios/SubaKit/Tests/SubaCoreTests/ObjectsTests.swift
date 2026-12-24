@@ -18,6 +18,11 @@ import Testing
         #expect(message.blocks[0].content == .unknown && message.blocks[0].text == "Une carte")
     }
 
+    @Test func modelNames() {
+        #expect(Backend.modelName("claude-sonnet-5-6") == "Sonnet 5.6" && Backend.modelName("claude-opus-5-20260101") == "Opus 5")
+        #expect(Backend.modelName("claude-haiku-5-5-20260101") == "Haiku 5.5" && Backend.modelName("gpt-6") == "gpt-6")
+    }
+
     @Test func context() throws {
         func context(_ json: String) throws -> Conversation.Context { try decode(json) }
         #expect(try context(#"{"tokens": 84000, "limit": 200000, "estimated": true}"#) == .init(tokens: 84_000, limit: 200_000, estimated: true))

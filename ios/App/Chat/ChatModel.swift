@@ -53,6 +53,8 @@ final class ChatModel {
     /// The message whose text is in a sheet, to choose a passage of.
     var selecting: MessageRow?
     var isSearching = false
+    private var usualModels = UserDefaults.standard.dictionary(forKey: Preferences.usualModels) as? [String: String] ?? [:]
+    @ObservationIgnored private var unchosen: (answer: String, engine: String)?
     /// « Détails » is open.
     var isDetailed = false
     /// The keyboard is there.
@@ -260,6 +262,7 @@ final class ChatModel {
         rows = next.reversed()
         changed.formUnion(groupPictures())
         (isEmpty, working) = (rows.isEmpty, rows.first { $0.message.isUnderWay })
+        learnUsualModel()
         // Nothing from above a wave can be resumed.
         let last = rows.first { $0.message.isAnswer || $0.message.fresh == true }
         lastAnswer = last?.message.isAnswer == true ? last?.id : nil
@@ -693,6 +696,30 @@ final class ChatModel {
     var backend: String { choice.backend ?? agent?.backend ?? "" }
     /// What the model goes back to when none is chosen.
     var agentModel: String? { agent?.models[backend] }
+
+    private var chosenModel: String? {
+        let model = choice.model ?? agentModel
+        return model == "default" ? nil : model
+    }
+
+    /// Of the model that answers the next message, or of its engine as long as no answer has said it.
+    var modelName: String {
+        let engine = client.backends.first { $0.name == backend }
+        guard let id = chosenModel ?? usualModels[backend] else { return engine?.label ?? Backend.name(backend) }
+        return engine?.models.first { $0.id == id }?.label ?? Backend.modelName(id)
+    }
+
+    /// From an answer that began while no model was chosen.
+    private func learnUsualModel() {
+        if let working {
+            if working.id != unchosen?.answer { unchosen = chosenModel == nil ? (working.id, backend) : nil }
+        } else if let (answer, engine) = unchosen {
+            unchosen = nil
+            guard let message = byID[answer]?.message, message.backend == engine, let model = message.model else { return }
+            usualModels[engine] = model
+            UserDefaults.standard.set(usualModels, forKey: Preferences.usualModels)
+        }
+    }
 }
 
 extension UIApplication {

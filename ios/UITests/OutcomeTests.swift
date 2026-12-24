@@ -19,7 +19,7 @@ final class OutcomeTests: TrialCase {
         XCTAssertEqual(engine.value as? String, "Claude")
         choose("Opus 5.5")
         choose("Moyen", in: "Effort")
-        XCTAssertEqual(engine.value as? String, "Opus 5.5 · Moyen")
+        XCTAssertEqual(engine.value as? String, "Opus 5.5")
         write("SAY premier \(number)")
         waitFor("premier \(number)")
         let conversation = try await conversation(of: "premier \(number)")
@@ -28,7 +28,7 @@ final class OutcomeTests: TrialCase {
         XCTAssertEqual(value(of: "--effort", arguments), "medium")
 
         choose("Codex", in: "Moteur")
-        XCTAssertEqual(engine.value as? String, "Codex · Moyen")
+        XCTAssertEqual(engine.value as? String, "Codex")
         write("SAY deuxième \(number)")
         waitFor("deuxième \(number)")
         choose("Comme l’agent")
@@ -39,6 +39,7 @@ final class OutcomeTests: TrialCase {
         let answers = try await other.messages(conversation, around: 1).filter { $0.role == .agent }
         XCTAssertEqual(answers.map(\.backend), ["claude", "codex", "claude"])
         XCTAssertNil(value(of: "--model", try self.arguments(ofTurn: "SAY troisième \(number)")))
+        XCTAssertEqual(engine.value as? String, "claude-test", "the answer said which model it was")
     }
 
     /// Three at once: to stop one leaves the others at work, and it goes on where it was.
@@ -48,6 +49,14 @@ final class OutcomeTests: TrialCase {
         startConversation()
         write("HOLD trois\(number)")
         XCTAssert(app.buttons["stop"].waitForExistence(timeout: 10))
+        try shoot("stop")
+        // Something can still be said to it.
+        let field = app.descendants(matching: .any)["field"].firstMatch
+        field.tap()
+        field.typeText("a")
+        XCTAssert(app.buttons["send"].waitForExistence(timeout: 5) && !app.buttons["stop"].exists)
+        field.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssert(app.buttons["stop"].waitForExistence(timeout: 5))
         app.buttons["stop"].tap()
         XCTAssert(button("Reprendre").waitForExistence(timeout: 10))
         try shoot("stopped")

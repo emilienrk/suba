@@ -27,7 +27,7 @@ final class ActivityTests: OutsideCase {
     private func start(_ text: String) throws {
         startConversation()
         write(text)
-        try need(app.descendants(matching: .any)["activity"].firstMatch, "the work of the agent")
+        try need(app.buttons["stop"], "the work of the agent")
         app.navigationBars.buttons.firstMatch.tap()
     }
 

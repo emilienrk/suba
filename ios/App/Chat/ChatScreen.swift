@@ -127,7 +127,7 @@ struct ChatView: View {
     private var subtitle: String {
         if model.isIncognito { return String(localized: "Effacée quand tu quittes") }
         guard let agent = model.agent else { return "" }
-        return "\(agent.name) · \(Backend.name(model.backend))"
+        return "\(agent.name) · \(model.modelName)"
     }
 }
 

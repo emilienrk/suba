@@ -192,14 +192,6 @@ final class Attachments {
         }
     }
 
-    /// By the button +: iOS asks the user first.
-    func paste(_ providers: [NSItemProvider]) {
-        for provider in providers {
-            guard let type = provider.registeredContentTypes.first(where: { $0.conforms(to: .image) || $0.conforms(to: .movie) }) else { continue }
-            add(File.Kind.image.name) { [self] progress in try await prepare(PickedFile.load(provider, type), progress) }
-        }
-    }
-
     /// By the menu of the field.
     func add(pasted files: [PickedFile]) {
         for file in files { add(File.Kind.image.name) { [self] progress in try await prepare(file, progress) } }

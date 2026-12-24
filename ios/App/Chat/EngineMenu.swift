@@ -2,20 +2,16 @@ import SubaCore
 import SubaUI
 import SwiftUI
 
-/// Above the field: « Opus · Moyen », who answers the next message, and with what.
+/// Above the field: « Sonnet 5.6 », who answers the next message.
 struct EngineMenu: View {
     let model: ChatModel
-
-    private var client: Client { model.client }
-    private var choice: Conversation.Choice { model.choice }
-    private var engine: Backend? { client.backends.first { $0.name == model.backend } }
 
     var body: some View {
         Menu {
             EnginePickers(model: model, isInMenu: true)
         } label: {
             HStack(spacing: 5) {
-                Text(title).lineLimit(1)
+                Text(model.modelName).lineLimit(1)
                 Image(systemName: "chevron.up.chevron.down").imageScale(.small).foregroundStyle(Palette.muted)
             }
             .font(.footnote.weight(.semibold))
@@ -28,19 +24,8 @@ struct EngineMenu: View {
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .capsule)
         .accessibilityLabel("Moteur, modèle et effort")
-        .accessibilityValue(title)
+        .accessibilityValue(model.modelName)
         .accessibilityIdentifier("engine")
-    }
-
-    private var title: String {
-        let effort = (choice.effort ?? model.agent?.effort).map(Backend.effortName)
-        return [modelName ?? engine?.label ?? Backend.name(model.backend), effort].compactMap(\.self).joined(separator: " · ")
-    }
-
-    /// Null for the one that the CLI takes by itself.
-    private var modelName: String? {
-        guard let id = choice.model ?? model.agentModel, id != "default" else { return nil }
-        return engine?.models.first { $0.id == id }?.label ?? id
     }
 }
 
