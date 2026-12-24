@@ -112,6 +112,26 @@ final class NotificationTests: NoticeCase {
         XCTAssertFalse(isOpen)
     }
 
+    /// It says that the agent asks, never what: only the app shows all of it, and only there can it be approved.
+    func testRefuseWhatAnAgentWouldDoToSuba() async throws {
+        func right(_ isOn: Bool) -> AgentChanges {
+            var changes = AgentChanges()
+            changes.suba = isOn
+            return changes
+        }
+        try await other.changeAgent("assistant", right(true))
+        leave(closed: true)
+        let conversation = try await say(#"TOOL agents {"action": "create", "name": "Zanzibar"}"#, in: "Un agent de plus")
+        try unfold("L’agent demande ton accord.")
+        XCTAssertFalse(springboard.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Zanzibar'")).firstMatch.exists)
+        try shoot("approval-notification")
+        try press("Non")
+        let answer = try await message(conversation, "the refusal") { $0.role == .agent && $0.text.hasPrefix("The user refused") }
+        XCTAssertEqual(answer.blocks.first?.answer, .refused)
+        XCTAssertFalse(isOpen)
+        try await other.changeAgent("assistant", right(false))
+    }
+
     // MARK: What is hidden, and what is on the screen
 
     /// What Apple received, one line each.
