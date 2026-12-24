@@ -37,6 +37,17 @@ import Testing
         #expect(try !hasRuns(["follows": true]) && !hasRuns([:]) && !hasRuns(["follows": false, "once": true]))
     }
 
+    /// Any message may say that the memory of the agent starts there. An older server says nothing.
+    @Test func whereAMemoryStarts() throws {
+        func fresh(_ role: String, _ more: JSONObject) throws -> Bool? {
+            let message: JSONObject = ["id": "m", "rev": 4, "conversation": "c", "position": 7, "role": role, "kind": "task", "status": "done",
+                                       "text": "Trois sujets", "created_at": 1_798_000_000.5, "files": [], "blocks": []]
+            return try Wire.decode(Message.self, from: Wrote.data(message.merging(more) { $1 })).fresh
+        }
+        #expect(try fresh("agent", ["fresh": true]) == true && fresh("user", ["fresh": true]) == true)
+        #expect(try fresh("agent", ["fresh": false]) == false && fresh("agent", [:]) == nil)
+    }
+
     @Test func blocks() throws {
         func block(_ type: String, _ data: String, state: String = "{}") throws -> Block {
             try decode("{\"id\": \"b\", \"type\": \"\(type)\", \"data\": \(data), \"state\": \(state), \"open\": true, \"text\": \"\"}")

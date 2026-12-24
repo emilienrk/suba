@@ -16,6 +16,8 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var kind = Kind.chat
     public var status: Status
     public var text: String
+    /// The memory of the agent starts here: it knows nothing of what is above. Null: the server is older than that.
+    public var fresh: Bool?
     public var createdAt = Date.distantPast
     public var files: [File] = []
     public var blocks: [Block] = []
