@@ -92,6 +92,15 @@ class TrialCase: XCTestCase {
         try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: folder).appending(path: "\(name).png"))
     }
 
+    /// A face that shows before iOS looks for it is not seen, and nothing tells when it does.
+    func showFace(toRead word: String) {
+        for _ in 0..<10 {
+            FaceID.match()
+            if text(word).waitForExistence(timeout: 1.5) { return }
+        }
+        XCTFail("« \(word) » is still locked")
+    }
+
     /// Face ID in the simulator: it has to be enrolled before the app asks for it.
     enum FaceID {
         static func enroll() { post("com.apple.BiometricKit.enrollmentChanged", 1) }

@@ -122,8 +122,7 @@ final class JourneyTests: TrialCase {
         row.tap()
         try await Task.sleep(for: .seconds(1.5))
         XCTAssertFalse(text(secret).exists)
-        FaceID.match()
-        waitFor(secret)
+        showFace(toRead: secret)
     }
 
     /// Locked from another device while it is read here: it hides at once, and asks for Face ID.
@@ -137,8 +136,7 @@ final class JourneyTests: TrialCase {
         let other = try await otherDevice()
         try await other.changeConversations([conversation(of: secret, other)], ConversationChanges(title: "Coffre", locked: true))
         XCTAssert(text(secret).waitForNonExistence(timeout: 10))
-        FaceID.match()
-        waitFor(secret)
+        showFace(toRead: secret)
     }
 
     /// An answer that came while it was looked at ends exactly like the same one opened later: no row too short, nothing cut.

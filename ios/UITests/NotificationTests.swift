@@ -137,8 +137,7 @@ final class NotificationTests: NoticeCase {
         banner.tap()
         try need(app.buttons["unlock"], "the lock")
         XCTAssertFalse(text(word).exists)
-        FaceID.match()
-        waitFor(word)
+        showFace(toRead: word)
     }
 
     func testTheConversationOnTheScreenSaysNothing() async throws {
