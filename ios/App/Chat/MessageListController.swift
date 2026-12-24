@@ -33,6 +33,7 @@ final class MessageListController: UIViewController {
     private lazy var link = CADisplayLink(target: self, selector: #selector(tick))
     private let haptic = UIImpactFeedbackGenerator(style: .soft)
     private var following = Following.newest
+    private var pace = Glide()
     private var rowsChanged = false
     /// The size of the text is another one. The cells know it one frame later, and only then can they be measured.
     private var textChanged = false
@@ -388,6 +389,7 @@ final class MessageListController: UIViewController {
         }
         // Under a finger, nothing changes. What came in the meantime waits for the list to stop.
         guard !isHeld else {
+            pace = Glide()
             _ = prepareNext()
             return
         }
@@ -440,18 +442,16 @@ final class MessageListController: UIViewController {
 
     /// Takes the list closer to its target. False once it is there.
     private func glide(_ seconds: Double) -> Bool {
-        guard let target else { return false }
-        let distance = target - list.contentOffset.y
-        guard abs(distance) > 0.3, !UIAccessibility.isReduceMotionEnabled else {
-            if distance != 0 { list.contentOffset.y = target }
+        let distance = target.map { $0 - list.contentOffset.y } ?? 0
+        guard let target, abs(distance) > 0.3, !UIAccessibility.isReduceMotionEnabled else {
+            if distance != 0 { list.contentOffset.y += distance }
+            pace = Glide()
             return false
         }
         // Far away, crossing every message would be slow to draw and dizzying: start from one screen away.
         let screen = list.bounds.height
         if abs(distance) > 2 * screen { list.contentOffset.y = target - (distance > 0 ? screen : -screen) }
-        // At least a pixel: the scroll view rounds, and less would never arrive.
-        let left = target - list.contentOffset.y, step = abs(left) * (1 - exp(-seconds / 0.085))
-        list.contentOffset.y += copysign(min(abs(left), max(step, 1 / traitCollection.displayScale)), left)
+        list.contentOffset.y += pace.advance(target - list.contentOffset.y, seconds, scale: traitCollection.displayScale)
         return true
     }
 
