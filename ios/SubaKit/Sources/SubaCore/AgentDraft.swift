@@ -31,6 +31,8 @@ public struct AgentDraft: Equatable, Sendable {
     public var secrets: Set<String> = []
     /// Null: all those of the server.
     public var mcpServers: Set<String>?
+    /// Null: all those of the server.
+    public var skills: Set<String>?
 
     /// A new one.
     public init(backend: String) {
@@ -52,6 +54,7 @@ public struct AgentDraft: Equatable, Sendable {
         rights = Set(Right.allCases.filter(agent.has))
         secrets = Set(agent.secrets)
         mcpServers = agent.mcpServers.map(Set.init)
+        skills = agent.skills.map(Set.init)
     }
 
     /// Null: the CLI's own choice.
@@ -70,8 +73,9 @@ public struct AgentDraft: Equatable, Sendable {
 
     public var isComplete: Bool { !name.trimmed.isEmpty }
 
-    /// What differs from `base`, or everything for a new agent.
-    public func changes(from base: AgentDraft?) -> AgentChanges {
+    /// What differs from `base`, or everything for a new agent. `listed`: the skills of the server, which refuses the name of
+    /// one that is gone.
+    public func changes(from base: AgentDraft?, listed: [Skill]? = nil) -> AgentChanges {
         var changes = AgentChanges()
         func differs(_ field: (AgentDraft) -> some Equatable) -> Bool { base.map { field($0) != field(self) } ?? true }
         if differs(\.name.trimmed) { changes.name = name.trimmed }
@@ -89,7 +93,19 @@ public struct AgentDraft: Equatable, Sendable {
         for right in Right.allCases where differs({ $0.rights.contains(right) }) { changes.set(right, rights.contains(right)) }
         if differs(\.secrets) { changes.secrets = secrets.sorted() }
         if differs(\.mcpServers) { changes.mcpServers = .some(mcpServers?.sorted()) }
+        // An old server refuses a field that it does not know.
+        if differs(\.skills), base != nil || skills != nil {
+            changes.skills = .some(skills?.filter { name in listed?.contains { $0.name == name } != false }.sorted())
+        }
         return changes
+    }
+}
+
+extension AgentChanges {
+    /// One tool more or less, in a list where null is all of `listed`. Names that are not there any more are left out.
+    public static func names(_ names: [String]?, _ name: String, isOn: Bool, listed: [String]) -> [String] {
+        let others = listed.filter { $0 != name && names?.contains($0) != false }
+        return isOn ? (others + [name]).sorted() : others
     }
 }
 

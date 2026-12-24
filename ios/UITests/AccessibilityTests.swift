@@ -94,6 +94,7 @@ final class AccessibilityTests: TrialCase {
     func testPermissions() throws { try audit(page: "settings/permissions", ready: "Rappels") }
     func testUsage() throws { try audit(page: "settings/usage", ready: "5 heures") }
     func testSecrets() throws { try audit(page: "settings/secrets", ready: "Secrets") }
+    func testTools() throws { try audit(page: "settings/tools", ready: "Skills") }
     func testMemory() throws { try audit(page: "settings/memory", ready: "Mémoire") }
     func testTidying() throws { try audit(page: "settings/tidying", ready: "Rangement") }
     func testDevices() throws { try audit(page: "settings/devices", ready: "Cet iPhone") }
@@ -121,7 +122,7 @@ final class AccessibilityTests: TrialCase {
     func testVeryLargeText() async throws {
         try XCTSkipIf(ProcessInfo.processInfo.environment["SUBA_SHOTS"] == nil, "SUBA_SHOTS is not set")
         try pairOnce()
-        for page in ["tasks", "files", "settings"] + ["application", "notifications", "permissions", "usage", "secrets", "memory", "tidying", "devices", "server"].map({ "settings/\($0)" }) {
+        for page in ["tasks", "files", "settings"] + ["application", "notifications", "permissions", "usage", "secrets", "tools", "memory", "tidying", "devices", "server"].map({ "settings/\($0)" }) {
             open(page, Self.largest)
             _ = app.activityIndicators.firstMatch.waitForNonExistence(timeout: 5)
             let name = "large-" + page.replacing("/", with: "-")

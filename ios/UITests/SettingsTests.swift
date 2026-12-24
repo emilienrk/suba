@@ -138,7 +138,7 @@ final class SettingsTests: TrialCase {
         addTeardownBlock { try? await other.deleteAgent(id) }
         open("")
         tap(button("Outils \(number)"))
-        flip("Tous ceux du serveur")
+        flip("all-servers")
         if let listed {
             for server in listed { reach(toggle(server.name), file: #filePath, line: #line) }
             if let first = listed.first { flip(first.name) } else { waitFor("Aucun sur ton serveur") }
@@ -152,6 +152,163 @@ final class SettingsTests: TrialCase {
             app.buttons["Enregistrer"].tap()
             XCTAssert(app.alerts.staticTexts.containing(NSPredicate(format: "label CONTAINS 'config.yaml'")).firstMatch.waitForExistence(timeout: 10))
             app.alerts.buttons.firstMatch.tap()
+        }
+    }
+
+    /// Made on the server, as an agent would. Gone at the end of the test, unless the test takes it away itself.
+    private func addSkill(_ name: String, _ description: String) throws -> URL {
+        let folder = server.folder.appending(path: "suba/workspace/skills/\(name)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        try Data("---\nname: \(name)\ndescription: \(description)\n---\n".utf8).write(to: folder.appending(path: "SKILL.md"))
+        return folder
+    }
+
+    /// All of them, or those that are ticked. One that is deleted later does not get in the way, and none works without the terminal.
+    func testTheSkillsOfAnAgent() async throws {
+        try launchPaired()
+        let other = try await otherDevice(), number = unique, (backup, notes, old) = ("backup-\(number)", "notes-\(number)", "old-\(number)")
+        guard try await other.skills() != nil else { return try await withoutSkills(other) }
+        _ = try addSkill(backup, "Vérifie la sauvegarde de la nuit et dit ce qui manque, dossier par dossier")
+        _ = try addSkill(notes, "Range une note")
+        let gone = try addSkill(old, "Ne sert plus")
+        var changes = AgentChanges()
+        (changes.name, changes.terminal) = ("Doué \(number)", true)
+        let id = try await other.addAgent(changes).id
+        addTeardownBlock { try? await other.deleteAgent(id) }
+        open("")
+        tap(button("Doué \(number)"))
+        flip("all-skills")
+        for name in [backup, notes, old] { reach(toggle(name), file: #filePath, line: #line) }
+        flip(backup)
+        try shoot("agent-skills")
+        app.buttons["Enregistrer"].tap()
+        try await eventually("the choice is not on the server") { try await other.agent(id).skills == [notes, old] }
+
+        try FileManager.default.removeItem(at: gone)
+        open("")
+        tap(button("Doué \(number)"))
+        flip(backup)
+        XCTAssertFalse(toggle(old).exists)
+        app.buttons["Enregistrer"].tap()
+        try await eventually("the deleted one was sent back") { try await other.agent(id).skills == [backup, notes] }
+
+        XCTAssert(app.buttons["Enregistrer"].waitForNonExistence(timeout: 5))
+        flip("terminal")
+        reach(toggle(backup), file: #filePath, line: #line)
+        XCTAssertFalse(toggle(backup).isEnabled)
+        XCTAssertFalse(toggle("all-skills").isEnabled)
+        XCTAssert(app.staticTexts["Il lui faut « Terminal et fichiers »."].exists)
+        try shoot("agent-skills-off")
+    }
+
+    /// A server that is older than the choice of skills: nothing speaks of them, and an agent is made and changed as before.
+    private func withoutSkills(_ other: API) async throws {
+        let name = "Ancien \(unique)"
+        open("")
+        tap(button("Nouvel agent"))
+        type(name, in: element("name"))
+        reach(toggle("all-servers"), file: #filePath, line: #line)
+        XCTAssertFalse(toggle("all-skills").exists)
+        app.buttons["Créer"].tap()
+        XCTAssert(button(name).waitForExistence(timeout: 10))
+        let id = try await agent(name, other).id
+        addTeardownBlock { try? await other.deleteAgent(id) }
+        tap(button(name))
+        flip("terminal")
+        app.buttons["Enregistrer"].tap()
+        try await eventually("the change is not on the server") { try await other.agent(id).terminal }
+        open("tools")
+        XCTAssert(text("Serveurs MCP").waitForExistence(timeout: 10))
+        XCTAssertFalse(text("Skills").exists)
+        try shoot("tools-old")
+    }
+
+    func testTheTools() async throws {
+        try launchPaired()
+        let other = try await otherDevice(), number = unique, name = "backup-\(number)"
+        let skills = try await other.skills(), servers = try await other.mcpServers()
+        try XCTSkipIf(skills == nil, "this server has no choice of skills")
+        open("tools")
+        if skills == [] { waitFor("Demande à un agent d’en créer un, ou dépose-le dans workspace/skills.") }
+        if servers == [] { waitFor("Ils se déclarent sur le serveur, dans config.yaml.") }
+        try shoot("tools-empty")
+        _ = try addSkill(name, "Vérifie la sauvegarde de la nuit et dit ce qui manque, dossier par dossier")
+        _ = try addSkill("notes-\(number)", "Range une note")
+        let known = try await other.skills()?.map(\.name) ?? []
+        var changes = AgentChanges()
+        (changes.name, changes.terminal) = ("Doué \(number)", true)
+        let able = try await other.addAgent(changes).id
+        (changes.name, changes.terminal) = ("Lecteur \(number)", false)
+        let reader = try await other.addAgent(changes).id
+        addTeardownBlock { for id in [able, reader] { try? await other.deleteAgent(id) } }
+        open("tools")
+        XCTAssert(button(name).waitForExistence(timeout: 10))
+        XCTAssert(button(name).label.contains("Doué \(number)") && !button(name).label.contains("Lecteur \(number)"), button(name).label)
+        try shoot("tools")
+
+        tap(button(name))
+        let switches = { (agent: String) in self.app.switches.matching(NSPredicate(format: "label CONTAINS %@", agent)).firstMatch }
+        reach(switches("Lecteur \(number)"), file: #filePath, line: #line)
+        XCTAssertFalse(switches("Lecteur \(number)").isEnabled)
+        XCTAssertEqual(switches("Lecteur \(number)").value as? String, "0")
+        flip("Doué \(number)")
+        try await eventually("it still has it") { try await other.agent(able).skills == known.filter { $0 != name }.sorted() }
+        try await eventually("the switch waits") { switches("Doué \(number)").isEnabled }
+        try shoot("tool")
+        flip("Doué \(number)")
+        try await eventually("it does not have them all again") { try await other.agent(able).skills == nil }
+
+        guard let server = servers?.first else { return }
+        open("tools")
+        tap(button(server.name))
+        try await eventually("the switch waits") { switches("Doué \(number)").isEnabled }
+        flip("Doué \(number)")
+        try await eventually("it still has the server") { try await other.agent(able).mcpServers?.contains(server.name) == false }
+        try shoot("tool-server")
+    }
+
+    /// To look at: the skills of an agent, the tools, and one of them.
+    func testPicturesOfTheTools() async throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["SUBA_SHOTS"] == nil, "SUBA_SHOTS is not set")
+        try launchPaired()
+        let other = try await otherDevice()
+        let looks = ["light": ["-theme", "light"], "dark": ["-theme", "dark"],
+                     "large": ["-theme", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]]
+        func go(_ page: String, _ look: String) {
+            app.terminate()
+            app.launchArguments = ["-open", "suba://settings/\(page)"] + looks[look]!
+            app.launch()
+        }
+        for look in looks.keys {
+            go("tools", look)
+            XCTAssert(app.navigationBars["Outils"].waitForExistence(timeout: 10))
+            try await Task.sleep(for: .seconds(1))
+            try shoot("empty-\(look)")
+        }
+        _ = try addSkill("sauvegarde", "Vérifie la sauvegarde de la nuit et dit ce qui manque, dossier par dossier")
+        _ = try addSkill("revue-de-presse", "Résume les nouvelles du matin")
+        var changes = AgentChanges()
+        (changes.name, changes.terminal, changes.skills) = ("Archiviste", true, ["sauvegarde"])
+        let able = try await other.addAgent(changes).id
+        (changes.name, changes.terminal, changes.skills) = ("Lecteur", false, .some(nil))
+        let reader = try await other.addAgent(changes).id
+        addTeardownBlock { for id in [able, reader] { try? await other.deleteAgent(id) } }
+        for look in looks.keys {
+            for (name, last) in [("Archiviste", "able"), ("Lecteur", "reader")] {
+                go("", look)
+                tap(button(name))
+                reach(toggle("all-skills"), file: #filePath, line: #line)
+                app.swipeUp(velocity: .slow)
+                try await Task.sleep(for: .seconds(1))
+                try shoot("agent-\(last)-\(look)")
+            }
+            go("tools", look)
+            XCTAssert(button("sauvegarde").waitForExistence(timeout: 10))
+            try shoot("tools-\(look)")
+            tap(button("sauvegarde"))
+            try await Task.sleep(for: .seconds(1))
+            try shoot("tool-\(look)")
         }
     }
 

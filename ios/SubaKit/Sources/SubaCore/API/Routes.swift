@@ -241,6 +241,17 @@ extension API {
         }
     }
 
+    /// Null: a server that is too old to have a choice of them.
+    public func skills() async throws -> [Skill]? {
+        struct Answer: Decodable { var skills: [Skill] }
+        do {
+            let answer: Answer = try await get("/skills")
+            return answer.skills
+        } catch let error as APIError where error.code == .notFound {
+            return nil
+        }
+    }
+
     public func secrets() async throws -> [SecretName] {
         struct Answer: Decodable { var secrets: [SecretName] }
         let answer: Answer = try await get("/secrets")

@@ -7,6 +7,7 @@ struct AgentPage: View {
     let id: String?
     @Environment(Client.self) private var client
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// As the server has it.
     @State private var base: AgentDraft?
     @State private var draft: AgentDraft?
@@ -15,6 +16,7 @@ struct AgentPage: View {
     @State private var voices = Remote<[ServerVoice]>()
     /// Null inside: the server is too old to list them.
     @State private var servers = Remote<[MCPServer]?>()
+    @State private var skills = Remote<[Skill]?>()
     @State private var errand = Errand()
     @State private var sheet: Sheet?
     @State private var isLeaving = false
@@ -58,10 +60,11 @@ struct AgentPage: View {
             }
         }
         .onAppear { if draft == nil { start() } }
-        .task(id: Version(rev: id.flatMap(client.agent)?.rev, isConnected: client.isConnected)) { await load() }
+        .task(id: version) { await load() }
         .task(id: client.isConnected) { await backends.load(client.api.backends) }
         .task(id: client.isConnected) { await secrets.load(client.api.secrets) }
         .task(id: client.isConnected) { await servers.load(client.api.mcpServers) }
+        .task(id: version) { await skills.load(client.api.skills) }  // the agent may have just made one
         .task(id: client.isConnected) {
             await voices.load(client.api.voices, saying: [
                 .unavailable: String(localized: "Ton serveur ne sait pas lire à voix haute."),
@@ -125,6 +128,7 @@ struct AgentPage: View {
             engine(draft)
             rights(draft)
             secretNames(draft)
+            if skills.value != .some(nil) { skillNames(draft) }
             mcpServers(draft)
             if let agent = id.flatMap(client.agent) {
                 Section {
@@ -235,32 +239,35 @@ struct AgentPage: View {
         }
     }
 
-    private func mcpServers(_ draft: Binding<AgentDraft>) -> some View {
-        let listed = servers.value ?? nil
+    private func skillNames(_ draft: Binding<AgentDraft>) -> some View {
+        let listed = skills.value ?? nil, canRead = draft.wrappedValue.rights.contains(.terminal)
         return Section {
-            Toggle("Tous ceux du serveur", isOn: Binding { draft.wrappedValue.mcpServers == nil } set: {
-                draft.wrappedValue.mcpServers = $0 ? nil : base?.mcpServers ?? Set(listed?.map(\.name) ?? [])
-            })
-            if let chosen = Binding(draft.mcpServers) {
-                // One that was chosen stays there, to be taken off, even when the server does not have it any more.
-                let names = chosen.wrappedValue.union(base?.mcpServers ?? []).union(listed?.map(\.name) ?? [])
-                ForEach(names.sorted(), id: \.self) { name in
-                    Toggle(isOn: chosen.contains(name)) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(name).font(.callout.monospaced())
-                            if let remark = remark(on: name, among: listed) { Text(remark).font(.subheadline).foregroundStyle(Palette.muted) }
-                        }
-                    }
-                }
-                if servers.value == .some(nil) {
-                    HStack {
-                        TextField("Ajouter par son nom", text: $server).textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .onSubmit { add(to: chosen) }
-                        Button("Ajouter", systemImage: "plus.circle.fill") { add(to: chosen) }
-                            .labelStyle(.iconOnly).disabled(server.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                } else if names.isEmpty {
-                    Text(listed == nil ? "Un instant…" : "Aucun sur ton serveur").foregroundStyle(Palette.muted)
+            // One that was deleted has no effect, and could not be sent back.
+            choice(
+                "all-skills", draft.skills, from: base?.skills, among: listed?.map(\.name), keepingOthers: listed == nil,
+                lines: typeSize.isAccessibilitySize ? 3 : 1
+            ) { name in listed?.first { $0.name == name }?.description }
+            .disabled(!canRead)
+        } header: {
+            Text("Skills")
+        } footer: {
+            if !canRead { Text("Il lui faut « Terminal et fichiers ».").foregroundStyle(Palette.muted) }
+        }
+    }
+
+    private func mcpServers(_ draft: Binding<AgentDraft>) -> some View {
+        let listed = servers.value ?? nil, isOld = servers.value == .some(nil)
+        return Section {
+            // One that was chosen stays there, to be taken off, even when the server does not have it any more.
+            choice("all-servers", draft.mcpServers, from: base?.mcpServers, among: listed?.map(\.name), keepingOthers: true, saysNone: !isOld) {
+                remark(on: $0, among: listed)
+            }
+            if isOld, let chosen = Binding(draft.mcpServers) {
+                HStack {
+                    TextField("Ajouter par son nom", text: $server).textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .onSubmit { add(to: chosen) }
+                    Button("Ajouter", systemImage: "plus.circle.fill") { add(to: chosen) }
+                        .labelStyle(.iconOnly).disabled(server.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
         } header: {
@@ -270,10 +277,35 @@ struct AgentPage: View {
         }
     }
 
+    /// Null: all of them, and those to come. Otherwise, one switch for each. `listed` is null as long as the server has not said them.
+    @ViewBuilder private func choice(
+        _ id: String, _ chosen: Binding<Set<String>?>, from former: Set<String>?, among listed: [String]?, keepingOthers: Bool,
+        lines: Int? = nil, saysNone: Bool = true, remark: @escaping (String) -> String?
+    ) -> some View {
+        Toggle("Tous", isOn: Binding { chosen.wrappedValue == nil } set: { chosen.wrappedValue = $0 ? nil : former ?? Set(listed ?? []) })
+            .accessibilityIdentifier(id)
+        if let ticked = Binding(chosen) {
+            let others = keepingOthers ? ticked.wrappedValue.union(former ?? []) : []
+            let names = others.union(listed ?? []).sorted()
+            ForEach(names, id: \.self) { name in
+                Toggle(isOn: ticked.contains(name)) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).font(.callout.monospaced())
+                        if let remark = remark(name), !remark.isEmpty {
+                            Text(remark).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(lines)
+                        }
+                    }
+                }
+                .accessibilityIdentifier(name)
+            }
+            if names.isEmpty, saysNone { Text(listed == nil ? "Un instant…" : "Aucun sur ton serveur").foregroundStyle(Palette.muted) }
+        }
+    }
+
     private func remark(on name: String, among listed: [MCPServer]?) -> String? {
         guard let listed else { return nil }
         guard let server = listed.first(where: { $0.name == name }) else { return String(localized: "Il n’est plus dans `config.yaml`.") }
-        guard let backends = server.backends, !backends.contains(draft?.backend ?? "") else { return nil }
+        guard !server.works(with: draft?.backend ?? "") else { return nil }
         return String(localized: "Pas avec \(backendName).")
     }
 
@@ -286,6 +318,7 @@ struct AgentPage: View {
     // MARK: The server
 
     private struct Version: Equatable { var rev: Int?; var isConnected: Bool }
+    private var version: Version { Version(rev: id.flatMap(client.agent)?.rev, isConnected: client.isConnected) }
 
     private func start() {
         if let id {
@@ -310,7 +343,7 @@ struct AgentPage: View {
 
     private func save() {
         guard let draft else { return }
-        let changes = draft.changes(from: id == nil ? nil : base)
+        let changes = draft.changes(from: id == nil ? nil : base, listed: skills.value ?? nil)
         errand.run([.invalid: refusal(draft), .notFound: String(localized: "Cet agent n’existe plus.")]) {
             if let id {
                 let saved = AgentDraft(try await client.api.changeAgent(id, changes))
@@ -322,13 +355,14 @@ struct AgentPage: View {
         }
     }
 
-    /// The server says it in English: what it can refuse here is a folder or a name of `config.yaml`.
+    /// The server says it in English: what it can refuse here is a folder, a skill or a name of `config.yaml`.
     private func refusal(_ draft: AgentDraft) -> String {
         var causes: [String] = []
         if draft.folder != base?.folder, !draft.folder.isEmpty { causes.append(String(localized: "le dossier « \(draft.folder) » existe sur le serveur")) }
         if let servers = draft.mcpServers, servers != base?.mcpServers, !servers.isEmpty {
             causes.append(String(localized: "les serveurs MCP choisis sont dans `config.yaml`"))
         }
+        if let skills = draft.skills, skills != base?.skills, !skills.isEmpty { causes.append(String(localized: "les skills choisis existent encore")) }
         guard !causes.isEmpty else { return String(localized: "Le serveur a refusé ces réglages.") }
         return String(localized: "Le serveur a refusé ces réglages. Vérifie que \(causes.formatted(.list(type: .and))).")
     }

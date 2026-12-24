@@ -127,13 +127,29 @@ public struct SecretName: Codable, Identifiable, Equatable, Sendable {
     public var id: String { name }
 }
 
+/// A procedure of `workspace/skills`, for all the agents.
+public struct Skill: Codable, Identifiable, Hashable, Sendable {
+    public var name: String
+    public var description: String
+
+    public var id: String { name }
+}
+
 /// An MCP server of `config.yaml`: neither its address nor what opens it.
-public struct MCPServer: Codable, Identifiable, Equatable, Sendable {
+public struct MCPServer: Codable, Identifiable, Hashable, Sendable {
     public var name: String
     /// The CLIs that get it. Null: all of them.
     public var backends: [String]?
 
     public var id: String { name }
+
+    public func works(with backend: String) -> Bool { backends?.contains(backend) != false }
+}
+
+extension Agent {
+    /// Without the terminal, it has none at all.
+    public func uses(_ skill: Skill) -> Bool { terminal && skills?.contains(skill.name) != false }
+    public func uses(_ server: MCPServer) -> Bool { server.works(with: backend) && mcpServers?.contains(server.name) != false }
 }
 
 public struct Usage: Codable, Equatable, Sendable {

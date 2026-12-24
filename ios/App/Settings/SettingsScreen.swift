@@ -7,11 +7,12 @@ enum SettingsPage: Hashable {
     case agent(String), newAgent
     case application, notifications, permissions, usage, secrets, memory, tidying, devices, server
     case secret(String)
+    case tools, tool(Tool)
 
     /// `suba://settings/<name>`.
     init?(link: String) {
         let pages: [String: SettingsPage] = [
-            "application": .application, "notifications": .notifications, "permissions": .permissions, "usage": .usage, "secrets": .secrets,
+            "application": .application, "notifications": .notifications, "permissions": .permissions, "usage": .usage, "secrets": .secrets, "tools": .tools,
             "memory": .memory, "tidying": .tidying, "devices": .devices, "server": .server,
         ]
         guard let page = pages[link] else { return nil }
@@ -69,6 +70,7 @@ struct SettingsScreen: View {
                 Section("Serveur") {
                     line("Quotas", "gauge.with.needle", .usage)
                     line("Secrets", "key", .secrets)
+                    line("Outils", "wrench.and.screwdriver", .tools)
                     line("Mémoire", "brain", .memory)
                     line("Rangement", "archivebox", .tidying)
                     line("Appareils", "iphone.gen3.radiowaves.left.and.right", .devices)
@@ -112,6 +114,8 @@ struct SettingsScreen: View {
         case .usage: UsagePage()
         case .secrets: SecretsPage()
         case .secret(let name): SecretPage(name: name)
+        case .tools: ToolsPage()
+        case .tool(let tool): ToolPage(tool: tool)
         case .memory: MemoryPage()
         case .tidying: TidyingPage()
         case .devices: DevicesPage()
