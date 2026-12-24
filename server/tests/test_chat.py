@@ -459,6 +459,13 @@ async def test_the_first_answer_names_the_conversation(suba: Harness, answer: st
     assert suba.app.rows["conversations"]["main"]["title"] == title
 
 
+async def test_a_title_that_nobody_asked_for_is_neither_shown_nor_kept(suba: Harness) -> None:
+    await suba.start()
+    await suba.exchange("SAY It is up.\\nTITLE: Server status")
+    assert await suba.exchange("SAY It is down.\\nTITLE: Bad news") == "It is down."
+    assert suba.app.rows["conversations"]["main"]["title"] == "Server status"
+
+
 async def test_a_failed_first_answer_leaves_the_title_to_the_next_one(suba: Harness) -> None:
     suba.mode("claude", "crash")
     await suba.start()

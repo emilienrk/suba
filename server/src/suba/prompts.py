@@ -92,7 +92,7 @@ into account, then carry on with the task unless it says otherwise.)
 
 NAME_CONVERSATION = """\
 (This conversation has no title yet. End your answer with a line `TITLE: <title>`, two to five words in the user's
-language. That line is not shown to them.)"""
+language. That line is for this answer only, and is not shown to them.)"""
 
 CARRY_ON = "Carry on."
 

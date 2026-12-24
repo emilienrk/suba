@@ -354,11 +354,10 @@ class ChatTurn:
     # ── its answer ──
 
     def _take_title(self, text: str) -> str:
-        """The answer, without the title that ends the first one."""
-        if not self._turn.ok or not self._unnamed:
-            return text
+        """The answer, without the title that may end it. Some models go on giving one after the first answer."""
         text, title = split_title(text)
-        self._store.name(self._conversation_id, title)
+        if self._turn.ok and self._unnamed:
+            self._store.name(self._conversation_id, title)
         return text
 
     # ── messages that join it ──
