@@ -169,7 +169,8 @@ class Service:
         """Go on with a turn that was stopped or cut, in a new one."""
         answer = self._message(answer_id)
         last = self._store.last_answer(answer.conversation_id)
-        if answer.status not in ("stopped", "interrupted") or last is None or last.id != answer_id:
+        if (answer.status not in ("stopped", "interrupted") or last is None or last.id != answer_id
+                or answer.position < self._store.memory_start(answer.conversation_id)):
             raise Refused("conflict", "only the last turn can be resumed, once it was stopped or cut")
         self._check_idle(answer.conversation_id)
         resumed = new_id()

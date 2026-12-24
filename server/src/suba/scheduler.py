@@ -9,11 +9,16 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from .cron import next_time
-from .store import Store, Task
+from .store import RUNS, Store, Task
 
 logger = logging.getLogger(__name__)
 
 _MAX_SLEEP_S = 30.0  # the clock may jump (suspend, NTP)
+
+
+def _check_runs(runs: str) -> None:
+    if runs not in RUNS:
+        raise ValueError(f"runs: expected one of {', '.join(RUNS)}")
 
 
 class Scheduler:
@@ -35,24 +40,26 @@ class Scheduler:
 
     def add(self, name: str, schedule: str, *, prompt: str = "", command: str = "", agent_id: str | None = None,
             conversation_id: str | None = None, ring: bool | None = None,
-            follows: bool = False) -> Task:
+            runs: str = "apart") -> Task:
         """Raises ValueError when something is missing or the schedule is wrong."""
         prompt, command = prompt.strip(), command.strip()
         if not name.strip() or bool(prompt) == bool(command):
             raise ValueError("a task needs a name, and either a prompt or a command")
+        _check_runs(runs)
         identifier = secrets.token_hex(4)
         self._store.add_task(identifier, name.strip(), schedule.strip(), next_time(schedule, self._tz, time.time()),
                              prompt=prompt, command=command, agent_id=agent_id, conversation_id=conversation_id,
-                             ring=ring, follows=follows)
+                             ring=ring, runs=runs)
         self._changed.set()
         return self.get(identifier)
 
     def update(self, task: Task, values: dict[str, Any]) -> Task:
-        """Change what is given: name, schedule, prompt or command, ring, follows, agent_id. Raises ValueError."""
+        """Change what is given: name, schedule, prompt or command, ring, runs, agent_id. Raises ValueError."""
         if task.builtin:
             raise ValueError(f"{task.name} is built in: change it in config.yaml")
         if not values or (values.get("prompt") and values.get("command")):
             raise ValueError("give what changes, and either a prompt or a command")
+        _check_runs(values.get("runs", task.runs))
         values = {key: value.strip() if isinstance(value, str) else value for key, value in values.items()}
         if values.get("prompt"):
             values["command"] = ""  # one replaces the other

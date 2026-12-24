@@ -255,6 +255,18 @@ UPDATE tasks SET rev = (SELECT rev FROM clock);
 UPDATE conversations SET rev = (SELECT rev FROM clock), task_id = (
     SELECT id FROM tasks WHERE conversation_id = conversations.id AND schedule NOT GLOB '[0-9][0-9][0-9][0-9]*')
 WHERE origin = 'task';
+""", """\
+-- apart: each run has its own conversation. together: they share one, and each starts without any memory of it.
+-- following: they share one, and each is given what was said there lately.
+ALTER TABLE tasks ADD COLUMN runs TEXT NOT NULL DEFAULT 'apart' CHECK (runs IN ('apart', 'together', 'following'));
+UPDATE tasks SET runs = 'following' WHERE follows;
+ALTER TABLE tasks DROP COLUMN follows;
+UPDATE clock SET rev = rev + 1;
+UPDATE tasks SET rev = (SELECT rev FROM clock);
+-- The agent knows nothing of what comes before this message.
+ALTER TABLE messages ADD COLUMN fresh INTEGER NOT NULL DEFAULT 0;
+-- The position of the last fresh message when it was opened, or 0. It is of use only while that one is still the last.
+ALTER TABLE sessions ADD COLUMN since INTEGER NOT NULL DEFAULT 0;
 """)
 
 

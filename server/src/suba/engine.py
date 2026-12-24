@@ -62,7 +62,7 @@ class Brief:
     """What a turn beside the chat has to do, and where its answer goes."""
     conversation_id: str
     prompt: str
-    opens: bool = False  # the conversation was made for this turn, and goes on in its session
+    opens: bool = False  # it knows nothing of what was said there, and the conversation goes on in its session
 
 
 class Gate:
@@ -261,15 +261,18 @@ class Engine:
             return turn
 
     async def background(self, agent: Agent, kind: str, brief: Callable[[], Brief],
-                         on_start: Callable[[Message], None] = lambda answer: None) -> Message:
+                         on_start: Callable[[Message], None] = lambda answer: None,
+                         behind: Callable[[], Worker | None] = lambda: None) -> Message:
         """A turn that no message asks for, in a session of its own: one at a time, next to the places.
 
-        `brief` is asked for when its time comes. Its CLI can be replaced once, by the fallback of the configuration."""
-        async with self._background_lock:
+        `brief` is asked for when its time comes, once nothing is left of what it has to be `behind`. Its CLI can be
+        replaced once, by the fallback of the configuration."""
+        async with self._background_place(behind):
             model = agent.models.get(agent.backend)
             with self.store.write():
                 asked = brief()
-                answer = self.store.begin(new_id(), asked.conversation_id, kind, agent.backend, model)
+                answer = self.store.begin(new_id(), asked.conversation_id, kind, agent.backend, model,
+                                          asked.opens)
                 on_start(answer)
             prompt = asked.prompt
             recorder = Recorder(self.store, self.events, answer.id, self.vault.mask)
@@ -322,10 +325,23 @@ class Engine:
         assert finished is not None
         return finished
 
+    @asynccontextmanager
+    async def _background_place(self, behind: Callable[[], Worker | None]) -> AsyncIterator[None]:
+        while True:
+            async with self._background_lock:
+                if (worker := behind()) is None:
+                    yield
+                    return
+            await worker.over.wait()  # the others go first meanwhile
+
     def _hand_over(self, running: Running, answer: Message, agent: Agent, files: dict[str, str]) -> bool:
         """Leave the session of this turn to its conversation. Not when the user has already written there: a session of
-        the chat then gets the answer in words. `files` is what the agent read at the start."""
+        the chat then gets the answer in words. Nor when nothing is left of it: the former session, if any, is still
+        the right one. `files` is what the agent read at the start."""
         turn, conversation_id = running.turn, answer.conversation_id
+        ended = self.store.message(answer.id)
+        if ended and ended.text.strip() == prompts.SILENT and ended.position == answer.position:  # or it sent something
+            return False
         name, measured = turn.backend.name, turn.run.context
         if not turn.session or self.store.busy(conversation_id) or self.store.session(conversation_id, agent.id, name):
             return False

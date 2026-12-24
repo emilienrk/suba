@@ -7,7 +7,7 @@ from typing import Any
 
 from . import context, prompts
 from .config import Config, Webhook
-from .conversation import new_id
+from .conversation import Worker, new_id
 from .engine import Brief, Engine
 from .process import capture_both
 from .store import Agent, Message, Store, Task
@@ -40,7 +40,7 @@ class TaskRuns:
         if task.builtin:
             self._note(task, started_at=time.time(), backend="", result="running", message=None)
             if problem := await self._nightly():
-                self._report(task, problem, "failed")
+                await self._report(task, problem, "failed")
             self._note(task, result="failed" if problem else "succeeded")
         elif task.command:
             await self._run_command(task)
@@ -57,18 +57,28 @@ class TaskRuns:
         return agent
 
     def _conversation(self, task: Task) -> tuple[str, bool]:
-        """Where a run answers, and whether it was made for it. A single run answers where it was asked for, and those
-        of a task that follows on share theirs. Any other run has its own."""
-        known = self._store.task(task.id) or task
-        if (known.once or known.follows) and known.conversation_id and self._store.conversation(known.conversation_id):
-            return known.conversation_id, False
+        """Where a run answers, and whether it knows nothing of what was said there. A single run answers where it was
+        asked for. The others have a conversation each, or share one that is only theirs."""
+        known, agent = self._store.task(task.id) or task, self._agent(task.agent_id)
+        present = self._store.conversation(known.conversation_id) if known.conversation_id else None
+        if present and (known.once or (known.runs != "apart" and present.task_id == known.id)):
+            opens = known.runs == "together" and not known.once
+            if opens and present.agent_id != agent.id:  # the user goes on with the one that ran
+                self._store.update_conversations([present.id], {"agent_id": agent.id, "backend": None, "model": None,
+                                                                "effort": None})
+            return present.id, opens
         identifier = new_id()
         with self._store.write():
-            agent = self._agent(task.agent_id)
             self._store.add_conversation(identifier, agent.id, task.name, titled=True, origin="task", task_id=task.id)
             if self._store.task(task.id):
                 self._store.update_task(task.id, {"conversation_id": identifier})
         return identifier, True
+
+    def _exchange(self, task: Task) -> Worker | None:
+        """What the user and the last run are saying to each other: a run without any memory of it waits for its end."""
+        known = self._store.task(task.id) or task
+        together = known.runs == "together" and not known.once
+        return self._engine.workers.get(known.conversation_id or "") if together else None
 
     async def _run_command(self, task: Task) -> None:
         """No agent: what the command prints is sent as it is, and nothing when it prints nothing."""
@@ -91,15 +101,18 @@ class TaskRuns:
             del self._engine.scripts[task.id]
         mask = self._engine.vault.mask
         if code != 0:
-            self._report(task, mask((errors or output)[-_ERROR_CHARS:] or f"exit code {code}"), "failed")
+            await self._report(task, mask((errors or output)[-_ERROR_CHARS:] or f"exit code {code}"), "failed")
         elif output not in ("", prompts.SILENT):
-            self._report(task, mask(output), "done")
+            await self._report(task, mask(output), "done")
         self._note(task, result="succeeded" if code == 0 else "failed")
 
-    def _report(self, task: Task, text: str, status: str) -> None:
+    async def _report(self, task: Task, text: str, status: str) -> None:
         """A message that no agent wrote."""
+        while worker := self._exchange(task):
+            await worker.over.wait()
         with self._store.write():
-            answer = self._store.begin(new_id(), self._conversation(task)[0], "task", "", None)
+            conversation_id, opens = self._conversation(task)
+            answer = self._store.begin(new_id(), conversation_id, "task", "", None, opens)
             if status == "done":
                 self._store.finish(answer, status, text)
             else:
@@ -109,16 +122,18 @@ class TaskRuns:
 
     async def _run_prompt(self, task: Task) -> None:
         def brief() -> Brief:
-            conversation_id, new = self._conversation(task)
+            conversation_id, opens = self._conversation(task)
             prompt = prompts.TASK.format(name=task.name, schedule=task.schedule, prompt=task.prompt)
-            if task.follows and (said := context.lately(self._store, conversation_id)):
+            follows = (self._store.task(task.id) or task).runs == "following"
+            if follows and (said := context.lately(self._store, conversation_id)):
                 prompt = f"{prompts.TASK_FOLLOWS.format(exchanges=said)}\n\n{prompt}"
-            return Brief(conversation_id, prompt, opens=new)
+            return Brief(conversation_id, prompt, opens)
 
         def started(answer: Message) -> None:
             self._note(task, started_at=time.time(), backend=answer.backend, result="running", message=answer.id)
 
-        answer = await self._engine.background(self._agent(task.agent_id), "task", brief, started)
+        answer = await self._engine.background(self._agent(task.agent_id), "task", brief, started,
+                                               lambda: self._exchange(task))
         self._note(task, backend=answer.backend, result={"done": "succeeded"}.get(answer.status, answer.status))
         if self._is_silent(answer):
             self._note(task, message=None)

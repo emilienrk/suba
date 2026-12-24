@@ -1,6 +1,6 @@
 """What the fake CLIs share: the mode set by the test, the log of calls, and real use of the generated files.
 
-The last line of the prompt drives the fake: `SAY x` answers x, `TOOL name {json}` calls the suba MCP server,
+The last lines of the prompt drive the fake, and the last one is its answer: `SAY x` answers x, `TOOL name {json}` calls the suba MCP server,
 `WRITE file text` writes a file, `HOLD name` works until the test releases that name, `HALF` answers with half an emoji.
 Anything else is echoed."""
 
@@ -72,10 +72,12 @@ def leave_child() -> None:
 
 
 def answer(prompt: str, server: dict) -> str:
-    """Do what the last line of the prompt says, and return the answer."""
+    """Do what the last lines of the prompt say, and return the answer to the last one."""
     if prompt.startswith("You are reviewing one conversation"):
         return (DIRECTORY / "review.json").read_text()
-    line = prompt.strip().splitlines()[-1] if prompt.strip() else ""
+    *before, line = prompt.strip().splitlines() or [""]
+    if before and before[-1].partition(" ")[0] in ("SAY", "TOOL", "WRITE", "HOLD"):
+        answer("\n".join(before), server)
     verb, _, rest = line.partition(" ")
     if verb == "SAY":
         return rest.replace("\\n", "\n")

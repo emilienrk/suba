@@ -35,6 +35,14 @@ def runs(suba: Harness) -> list[dict[str, Any]]:
     return sorted(found, key=lambda row: row["created_at"])
 
 
+async def meanwhile(suba: Harness, text: str, conversation: str) -> None:
+    """The user talks while a run is still at work in the same conversation."""
+    suba.app.say(text, conversation)
+    await suba.until(lambda: suba.app.messages(conversation)[-1]["kind"] == "chat"
+                     and suba.app.messages(conversation)[-1]["status"] == "done"
+                     and suba.app.messages(conversation)[-1]["role"] == "agent")
+
+
 def told(suba: Harness) -> dict[str, Any]:
     """The only conversation of a task."""
     found, = runs(suba)
@@ -99,8 +107,9 @@ async def test_the_tool_and_its_errors(suba: Harness) -> None:
             ({"action": "create", "name": "x", "prompt": "y", "schedule": "99 * * * *"}, "out of range"),
             ({"action": "create", "name": "x", "prompt": "y", "schedule": "2020-01-01 10:00"}, "in the past"),
             ({"action": "create", "name": "x", "prompt": "y", "schedule": "@daily", "agent": "bob"}, "known: assistant"),
-            ({"action": "update", "id": task.id, "follows": "yes"}, "follows: expected true or false"),
-            ({"action": "update", "id": task.id, "follows": True}, "Job: update done"),
+            ({"action": "update", "id": task.id, "runs": "yes"}, "runs: expected one of apart, together, following"),
+            ({"action": "create", "name": "x", "prompt": "y", "schedule": "@daily", "runs": "yes"}, "runs: expected one of"),
+            ({"action": "update", "id": task.id, "runs": "following"}, "Job: update done"),
             ({"action": "delete", "id": task.id}, "Job: delete done")):
         assert expected in await suba.exchange(tool("task", **arguments)), arguments
     assert [known.id for known in suba.store.tasks()] == ["updates"]
@@ -126,7 +135,7 @@ async def test_silence_leaves_nothing(suba: Harness) -> None:
     await client.call("PATCH", f"/tasks/{task.id}", {"prompt": "HOLD it\nSAY [SILENT]"})
     suba.suba.admin.run_task(task.id)
     second = await suba.until(lambda: next((run["id"] for run in runs(suba) if run["id"] != first), None))
-    await suba.exchange("hello", conversation=second)
+    await meanwhile(suba, "hello", second)
     suba.release("it")
     await suba.until(lambda: not suba.suba.admin._scheduler._running)
     await suba.until(lambda: [message["kind"] for message in suba.app.messages(second)] == ["chat", "chat"])
@@ -135,9 +144,9 @@ async def test_silence_leaves_nothing(suba: Harness) -> None:
 async def test_a_task_that_follows_on(suba: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(context, "FOLLOWED_CHARS", 120)
     await suba.start()
-    await suba.exchange(tool("task", action="create", name="Weight", schedule="@daily", prompt="SAY 80 kg", follows=True))
+    await suba.exchange(tool("task", action="create", name="Weight", schedule="@daily", prompt="SAY 80 kg", runs="following"))
     task = next(task for task in suba.store.tasks() if task.name == "Weight")
-    assert task.view()["follows"] is True and "Weight (@daily, follows)" in await suba.exchange(tool("task", action="list"))
+    assert task.view()["runs"] == "following" and "Weight (@daily, following)" in await suba.exchange(tool("task", action="list"))
     await ran(suba, task)
     assert "80 kg" not in suba.calls()[-1]["prompt"].replace("SAY 80 kg", "")
     conversation = told(suba)["id"]
@@ -159,16 +168,154 @@ async def test_a_task_that_follows_on(suba: Harness, monkeypatch: pytest.MonkeyP
     assert suba.calls()[-1]["prompt"].count("x […]\n\n(End of") == 1
     # The user changes their mind: what was said stays where it is.
     client = await suba.client()
-    assert (await client.call("PATCH", f"/tasks/{task.id}", {"follows": False}))["follows"] is False
+    assert (await client.call("PATCH", f"/tasks/{task.id}", {"runs": "apart"}))["runs"] == "apart"
     await ran(suba, long)
     former, latest = await suba.until(lambda: len(runs(suba)) == 2 and runs(suba))
     assert former["id"] == conversation and "context.)" not in suba.calls()[-1]["prompt"]
     # And back: it goes on in the latest one. Once that is deleted, it starts again from nothing.
-    await client.call("PATCH", f"/tasks/{task.id}", {"follows": True})
+    await client.call("PATCH", f"/tasks/{task.id}", {"runs": "following"})
     assert (await ran(suba, long))["conversation"] == latest["id"]
     await suba.service.delete(latest["id"])
     await suba.until(lambda: suba.app.rows["tasks"][task.id]["conversation"] is None)
     assert (await ran(suba, long))["conversation"] not in (None, former["id"])
+
+
+def fresh(suba: Harness, conversation: str) -> list[tuple[str, bool]]:
+    return [(message["text"], message["fresh"]) for message in suba.app.messages(conversation)]
+
+
+@pytest.mark.parametrize("agent", ["claude", "agy", "opencode", "codex"])
+async def test_runs_together_know_nothing_of_each_other(suba: Harness, agent: str) -> None:
+    await suba.start(agent)
+    client, task = await suba.client(), add(suba, "SAY first news", runs="together")
+    conversation = (await ran(suba, task))["conversation"]
+    await suba.exchange("SAY about the first", conversation=conversation)
+    former = suba.calls()[-1]["session"]
+    await client.call("PATCH", f"/tasks/{task.id}", {"prompt": "SAY second news"})
+    assert former and (await ran(suba, suba.store.task(task.id)))["conversation"] == conversation  # type: ignore[arg-type]
+    call = suba.calls()[-1]
+    assert call["session"] is None and "first" not in call["prompt"]
+    # The user goes on with the last one, in its session.
+    await suba.exchange("SAY about the second", conversation=conversation)
+    call = suba.calls()[-1]
+    assert call["session"] not in (None, former) and not any(word in call["prompt"] for word in ("first", "second news"))
+    assert fresh(suba, conversation) == [
+        ("first news", False), ("SAY about the first", False), ("about the first", False),
+        ("second news", True), ("SAY about the second", False), ("about the second", False)]
+    assert [known.cli_id for known in suba.store.sessions(conversation)] == [call["session"]]
+    assert former in [cli_id for _, cli_id, _ in suba.store.expired()] or agent == "opencode"
+    # A new conversation that starts from there knows no more. Going back to before the last run finds the one before.
+    messages = suba.app.messages(conversation)
+    await client.call("POST", f"/messages/{messages[3]['id']}/branch", {"conversation": "other"})
+    assert suba.store.conversation("other").seed == ""  # type: ignore[union-attr]
+    await client.call("DELETE", f"/messages/{messages[3]['id']}?through={messages[-1]['id']}")
+    await suba.exchange("SAY again", conversation=conversation)
+    prompt = suba.calls()[-1]["prompt"]
+    assert "first news" in prompt and "about the first" in prompt and "second" not in prompt
+
+
+async def test_runs_together_in_words(suba: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whatever has no session to go on with: only what is under the last wave is told."""
+    await suba.start()
+    client, task = await suba.client(), add(suba, command="echo old", runs="together")
+    conversation = (await ran(suba, task))["conversation"]
+    await client.call("PATCH", f"/tasks/{task.id}", {"command": "echo recent"})
+    await ran(suba, suba.store.task(task.id))  # type: ignore[arg-type]
+    monkeypatch.setattr(context, "CONTEXT_CHARS", 5)
+    await suba.exchange("SAY ok", conversation=conversation)
+    transcript, = suba.paths.home.rglob(f"*{conversation}*")
+    assert "recent" in transcript.read_text() and "old" not in transcript.read_text()
+    # Then they follow on: from the wave as well.
+    await client.call("PATCH", f"/tasks/{task.id}", {"prompt": "SAY next", "runs": "following"})
+    await ran(suba, suba.store.task(task.id))  # type: ignore[arg-type]
+    prompt = suba.calls()[-1]["prompt"]
+    assert "agent (task): recent" in prompt and "old" not in prompt
+    assert [wave for _, wave in fresh(suba, conversation)] == [False, True, False, False, False]
+    # Another agent takes the task: the user goes on with it.
+    await client.call("POST", "/agents", {"name": "Bob", "backend": "codex"})
+    await client.call("PATCH", f"/tasks/{task.id}", {"agent": "bob", "runs": "together"})
+    await ran(suba, suba.store.task(task.id))  # type: ignore[arg-type]
+    await suba.exchange("SAY hello", conversation=conversation)
+    assert (suba.calls()[-1]["agent"], bool(suba.calls()[-1]["session"])) == ("codex", True)
+
+
+async def test_a_silent_run_leaves_the_former_memory(suba: Harness) -> None:
+    await suba.start()
+    client, task = await suba.client(), add(suba, "SAY the news", runs="together")
+    conversation = (await ran(suba, task))["conversation"]
+    former, = suba.store.sessions(conversation)
+    ring = suba.app.rows["conversations"][conversation]["context"]
+    await client.call("PATCH", f"/tasks/{task.id}", {"prompt": "HOLD it\nSAY [SILENT]"})
+    suba.suba.admin.run_task(task.id)
+    await suba.until(lambda: fresh(suba, conversation)[1:] == [("", True)])
+    assert ring and suba.app.rows["conversations"][conversation]["context"] is None
+    suba.release("it")
+    await suba.until(lambda: not suba.suba.admin._scheduler._running)
+    await suba.exchange("SAY more", conversation=conversation)
+    assert suba.calls()[-1]["session"] == former.cli_id
+    assert not any(wave for _, wave in fresh(suba, conversation))
+    # The user wrote under the wave meanwhile: it stays above their message.
+    await client.call("PATCH", f"/tasks/{task.id}", {"prompt": "HOLD again\nSAY [SILENT]"})
+    suba.suba.admin.run_task(task.id)
+    await suba.until(lambda: fresh(suba, conversation)[-1] == ("", True))
+    await meanwhile(suba, "SAY hello", conversation)
+    call = suba.calls()[-1]
+    assert call["session"] is None and "news" not in call["prompt"]
+    suba.release("again")
+    await suba.until(lambda: not suba.suba.admin._scheduler._running)
+    await suba.until(lambda: fresh(suba, conversation)[-2:] == [("SAY hello", True), ("hello", False)])
+    present = suba.store.session(conversation, "assistant", "claude")
+    await suba.exchange("SAY bye", conversation=conversation)
+    assert present and suba.calls()[-1]["session"] == present.cli_id
+
+
+async def test_the_wave_is_above_all_that_a_run_says(suba: Harness) -> None:
+    await suba.start()
+    task = add(suba, f"{tool('send', text='one moment')}\nSAY the news", runs="together")
+    conversation = (await ran(suba, task))["conversation"]
+    assert (await ran(suba, task))["conversation"] == conversation
+    assert await suba.until(lambda: [wave for _, wave in fresh(suba, conversation)] == [False, False, True, False])
+    await suba.exchange("SAY more", conversation=conversation)
+    assert suba.calls()[-1]["session"] and "one moment" not in suba.calls()[-1]["prompt"]
+
+
+async def test_a_run_waits_for_the_exchange_with_the_last_one(suba: Harness) -> None:
+    await suba.start()
+    task, other = add(suba, "SAY the news", runs="together"), add(suba, "SAY elsewhere")
+    conversation = (await ran(suba, task))["conversation"]
+    suba.app.say("HOLD it\nSAY late", conversation)
+    await suba.works()
+    suba.suba.admin.run_task(task.id)
+    suba.suba.admin.run_task(other.id)
+    await suba.until(lambda: suba.store.task(other.id).last.get("result") == "succeeded")  # type: ignore[union-attr]
+    assert len(suba.app.messages(conversation)) == 3
+    suba.release("it")
+    await suba.until(lambda: not suba.suba.admin._scheduler._running)
+    assert fresh(suba, conversation)[2:] == [("late", False), ("the news", True)]
+
+
+async def test_what_the_user_does_above_the_wave(suba: Harness) -> None:
+    await suba.start()
+    client = await suba.client()
+    shown = f"{tool('show', type='checklist', title='Shopping', items=['Milk'])}\n{tool('show', type='buttons', options=['Tonight'])}"
+    task = add(suba, shown, runs="together")
+    conversation = (await ran(suba, task))["conversation"]
+    checklist, buttons = suba.app.messages(conversation)[0]["blocks"]
+    suba.app.say("HOLD it", conversation)
+    await suba.works()
+    await client.call("POST", f"/conversations/{conversation}/stop")
+    stopped = suba.app.messages(conversation)[-1]
+    await client.call("PATCH", f"/tasks/{task.id}", {"prompt": "SAY the news"})
+    await ran(suba, suba.store.task(task.id))  # type: ignore[arg-type]
+    await refused(client.call("POST", f"/messages/{stopped['id']}/resume"), "conflict", 409)
+    await client.call("POST", f"/blocks/{checklist['id']}", {"done": [0]})
+    await suba.exchange("SAY ok", conversation=conversation)
+    assert "Milk" not in suba.calls()[-1]["prompt"]
+    # An answer is a message: it comes with its question.
+    count = len(suba.app.messages(conversation))
+    await client.call("POST", f"/blocks/{buttons['id']}", {"option": 0})
+    await suba.until(lambda: len(suba.app.messages(conversation)) == count + 2 and suba.app.messages(conversation)[-1]["status"] == "done")
+    assert "Tonight" in suba.calls()[-1]["prompt"] and "Milk" not in suba.calls()[-1]["prompt"]
 
 
 async def test_the_user_answers_while_it_runs(suba: Harness) -> None:
@@ -176,7 +323,7 @@ async def test_the_user_answers_while_it_runs(suba: Harness) -> None:
     await suba.start()
     suba.suba.admin.run_task(add(suba, "HOLD it\nSAY the news").id)
     conversation = (await suba.until(lambda: runs(suba)))[0]["id"]
-    await suba.exchange("SAY early", conversation=conversation)
+    await meanwhile(suba, "SAY early", conversation)
     suba.release("it")
     await suba.until(lambda: not suba.suba.admin._scheduler._running)
     assert len(suba.store.sessions(conversation)) == 1 and len(suba.store.expired()) == 1

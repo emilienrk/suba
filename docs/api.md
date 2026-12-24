@@ -75,12 +75,18 @@ continues from), `pinned`, `locked`, `archived`, `created_at`,
 
 - `context` is `{tokens, limit, estimated}`: how full the session of the present CLI is. `limit` is null when the CLI does
   not say it, and `estimated` is true when the numbers are not exact.
-- It is null until the first turn with this CLI ends, and after a `/compact`, until the next turn.
+- It is null until the first turn with this CLI ends, and after a `/compact`, until the next turn. Also from a `fresh`
+  message until the end of its turn.
 - It comes with the `change` that ends each turn. Some CLIs give it later: a second `change` follows, within seconds.
 
 **Message**: `id`, `rev`, `conversation`, `position`, `role` (`user`, `agent`), `kind` (`chat`, `event`, `task`,
-`webhook`, `copy`), `status`, `text`, `created_at`, `files`, `blocks`. Positions only go up, and the running answer moves
-after the messages that join it.
+`webhook`, `copy`), `status`, `text`, `fresh`, `created_at`, `files`, `blocks`. Positions only go up, and the running
+answer moves after the messages that join it.
+
+- `fresh` true: the memory of the agent starts at this message, and it knows nothing of what is above. The app shows a
+  separator there. It is on the first message of a run of a task whose `runs` is `together`, from its start, unless it
+  is also the first one of the conversation. When that message goes away and others were written under it, the next one
+  becomes `fresh`, even one of the user.
 
 - Of the user: `shared`, `turn` (the answer), and a status among `waiting` (for its files), `queued`, `done`, `stopped`.
 - Of an agent: `backend`, `model`, `started_at`, `ended_at`, `actions`, `failure` (`quota`, `login`, `timeout`, `other`),
@@ -108,13 +114,16 @@ after the messages that join it.
 | `phone` | `action`, `title`, `notes`, `list`, `start`, `end`, `place` | `{"result": {…}}`, `{"refused": true}`, `{"error": "…"}` |
 
 **Task**: `id`, `rev`, `agent` (null: the default one), `conversation`, `name`, `schedule`, `prompt` or `command`,
-`next_run` (null: paused), `once`, `rings`, `builtin`, `follows`, `last: {started_at, backend, result, message}`.
+`next_run` (null: paused), `once`, `rings`, `builtin`, `runs`, `last: {started_at, backend, result, message}`.
 
-- `follows` false: each run has a conversation of its own, with the task's name as its title, and writing there goes on
-  from that run. `conversation` is the latest one, and the runs are the conversations whose `task` is this task. They
-  outlive it, and are archived like any other.
-- `follows` true: all the runs share `conversation`, and each one is given what was said there lately.
-- With `once`, the answer goes where it was asked for, in `conversation`, whatever `follows` says.
+- `runs` is `apart` (by default): each run has a conversation of its own, with the task's name as its title, and writing
+  there goes on from that run. `conversation` is the latest one, and the runs are the conversations whose `task` is this
+  task. They outlive it, and are archived like any other.
+- `together`: all the runs share `conversation`, and each one starts there with a `fresh` message. Writing there goes on
+  from the last run. A run waits for the end of the exchange with the one before.
+- `following`: all the runs share `conversation`, and each one is given what was said there lately, from the last `fresh`
+  message on.
+- With `once`, the answer goes where it was asked for, in `conversation`, whatever `runs` says.
 - A run with nothing to say leaves no message and no conversation: `last.message` is then null. It may also be the id of
   a message that was deleted since.
 
@@ -135,7 +144,7 @@ default.
 | `GET /search?q=` | `{"found"}`: titles, then messages. `agent`, and `before`, the `n` of the last one found. |
 | `GET /messages/{id}/steps` | |
 | `POST /messages/{id}/retry` | A failed turn. `{"backend"}` changes the CLI of the conversation. |
-| `POST /messages/{id}/resume` | The last turn, stopped or interrupted. Returns the new answer. |
+| `POST /messages/{id}/resume` | The last turn, stopped or interrupted, if nothing `fresh` came since. Returns the new answer. |
 | `DELETE /messages/{id}` | A message that no agent has had yet. |
 | `DELETE /messages/{id}?through={last}` | This message and what follows, up to the last one shown. `conflict`: more has come since. |
 | `POST /messages/{id}/branch` | `{"conversation"}`: a new conversation from this answer. |
@@ -174,7 +183,7 @@ conversation like the others. `DELETE /incognito/{id}` forgets it, as do 15 minu
 | `GET /mcp-servers` | `{"servers": [{name, backends}]}`: the names that an agent's `mcp_servers` accepts, and the CLIs that each one is given to, installed or not. |
 | `GET /skills` | `{"skills": [{name, description}]}`: the names that an agent's `skills` accepts. |
 | `GET /secrets`, `PUT`, `DELETE /secrets/{name}` | `{"value", "agents"}`. Values never come back. |
-| `PATCH`, `DELETE /tasks/{id}`, `POST /tasks/{id}/run` | `paused`, `ring`, `follows`, `name`, `schedule`, `prompt`, `command`, `agent`. |
+| `PATCH`, `DELETE /tasks/{id}`, `POST /tasks/{id}/run` | `paused`, `ring`, `runs`, `name`, `schedule`, `prompt`, `command`, `agent`. |
 | `GET /memory`, `PATCH /memory` | `{"file", "text"}`. `POST /memory/changes/{id}/undo`. |
 | `GET /usage` | The last statement of each quota. `refreshing`: a new one is on its way, ask again every few seconds until this is false. |
 | `GET /voices` | `{"voices": [{id, name, language}]}`, of Google and of Microsoft, as the server has them. An agent without a `voice` has the server's. |

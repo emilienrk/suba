@@ -58,8 +58,9 @@ def actions(steps: list[Step]) -> str:
 
 
 def missed(store: Store, messages: list[Message], transcript: Path, seed: str = "") -> str:
-    """The exchanges that a session does not have, or "". The oldest are cut when they are too long, and the whole
-    conversation is then written in `transcript`. `seed` is what was said before the conversation began."""
+    """The exchanges that a session does not have, or "". The oldest are cut when they are too long, and all that it
+    may know of the conversation is then written in `transcript`. `seed` is what was said before the conversation
+    began."""
     texts = [*([seed] if seed else []), *(_exchange(store, message) for message in messages)]
     kept, size = len(texts), 0
     while kept and size + len(texts[kept - 1]) <= CONTEXT_CHARS:
@@ -67,8 +68,8 @@ def missed(store: Store, messages: list[Message], transcript: Path, seed: str = 
         size += len(texts[kept]) + 2
     latest = "\n\n".join(texts[kept:])
     if kept:
-        said = whole(store, messages[0].conversation_id) if messages else ""
-        write_atomic(transcript, "\n\n".join(text for text in (seed, said) if text), 0o600)
+        everything = said(store, _remembered(store, messages[0].conversation_id)) if messages else ""
+        write_atomic(transcript, "\n\n".join(text for text in (seed, everything) if text), 0o600)
         latest = f"{prompts.EXCHANGES_CUT.format(path=transcript)}\n\n{latest}".strip()
     return prompts.MISSED_EXCHANGES.format(exchanges=latest) if latest else ""
 
@@ -77,14 +78,19 @@ def lately(store: Store, conversation_id: str) -> str:
     """What was last said in a conversation. The exchange that does not fit whole loses its end."""
     texts: list[str] = []
     room = FOLLOWED_CHARS
-    for message in reversed(store.messages(conversation_id)):
+    for message in reversed(_remembered(store, conversation_id)):
         if room <= 0:
             break
-        if message.finished is not None:
-            text = _exchange(store, message)
-            texts.append(text if len(text) <= room else f"{text[:room]} […]")
-            room -= len(text) + 2
+        text = _exchange(store, message)
+        texts.append(text if len(text) <= room else f"{text[:room]} […]")
+        room -= len(text) + 2
     return "\n\n".join(reversed(texts))
+
+
+def _remembered(store: Store, conversation_id: str) -> list[Message]:
+    start = store.memory_start(conversation_id)
+    return [message for message in store.messages(conversation_id)
+            if message.finished is not None and message.position >= start]
 
 
 def whole(store: Store, conversation_id: str) -> str:
