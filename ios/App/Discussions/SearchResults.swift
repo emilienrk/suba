@@ -38,8 +38,8 @@ struct SearchResults: View {
             guard (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
             let others = (try? await client.api.search(query)) ?? []
             guard !Task.isCancelled else { return }
-            let known = Set(found.map(\.id))
-            found += others.filter { !known.contains($0.id) }
+            let known = Set(found.map(\.original))
+            found += others.filter { !known.contains($0.original) }
             isOver = true
         }
     }

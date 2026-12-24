@@ -268,7 +268,7 @@ import Testing
         // Elsewhere: the first conversation does not change.
         let new = try await client.branch(from: shown[2], in: conversation)
         #expect(try client.store.draft(new) == "SAY bravo")
-        try await until("the new conversation") { try client.store.thread(new).messages.count == 1 }
+        try await until("the new conversation") { try client.store.thread(new).messages.count == 2 }
         #expect(try client.store.draft(new) == "SAY bravo" && client.store.conversation(new)?.parent == shown[1].id && messages().count == 6)
         let empty = try await client.branch(from: shown[0], in: conversation)
         #expect(try client.store.draft(empty) == "SAY alpha" && client.store.conversation(empty) == nil)

@@ -35,7 +35,7 @@ struct OutcomeView: View {
                 .tint(Palette.muted)
                 .foregroundStyle(Palette.muted)
             }
-            buttons.padding(.vertical, -6)
+            if row.message.kind != .copy { buttons.padding(.vertical, -6) }  // only the original can run again
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)

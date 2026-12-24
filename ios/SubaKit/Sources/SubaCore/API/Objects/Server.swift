@@ -272,6 +272,10 @@ public struct Found: Codable, Identifiable, Equatable, Sendable {
     public var extract: String
     /// To ask for the next results.
     public var n: Int
+    /// Of a message that was copied with its conversation: the original.
+    public var source: String?
 
     public var id: String { message ?? conversation }
+    /// The same for a message and its copies.
+    public var original: String { source ?? id }
 }

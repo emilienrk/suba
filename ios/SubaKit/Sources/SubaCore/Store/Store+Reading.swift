@@ -266,21 +266,22 @@ extension Store {
         let query = words.map { "\"\($0)\"*" }.joined(separator: " ")
         return try database.read { db in
             let titles = conversation != nil ? [] : try Row.fetchAll(db, sql: """
-                SELECT c.id, c.title, c.active_at AS at, c.locked, NULL AS message, '' AS extract, 0 AS n
+                SELECT c.id, c.title, c.active_at AS at, c.locked, NULL AS message, '' AS extract, 0 AS n, NULL AS source
                 FROM titles_fts JOIN conversations c ON c.n = titles_fts.rowid
                 WHERE titles_fts MATCH ?1 AND (?2 IS NULL OR c.agent_id = ?2) ORDER BY c.active_at DESC LIMIT ?3
                 """, arguments: [query, agent, limit])
             let messages = try Row.fetchAll(db, sql: """
-                SELECT c.id, c.title, m.json ->> '$.created_at' AS at, c.locked, m.id AS message, m.n,
+                SELECT c.id, c.title, m.json ->> '$.created_at' AS at, c.locked, m.id AS message, m.n, m.json ->> '$.source' AS source,
                     iif(c.locked AND ?4 IS NULL, '', snippet(messages_fts, 0, '', '', '…', 24)) AS extract
                 FROM messages_fts JOIN messages m ON m.n = messages_fts.rowid JOIN conversations c ON c.id = m.conversation_id
                 WHERE messages_fts MATCH ?1 AND (?2 IS NULL OR c.agent_id = ?2) AND (?4 IS NULL OR c.id = ?4)
-                ORDER BY at DESC LIMIT ?3
+                ORDER BY at DESC, c.locked, source IS NOT NULL LIMIT ?3
                 """, arguments: [query, agent, limit - titles.count, conversation])
+            var known: Set<String> = []  // of a message and its copies, one is enough
             return (titles + messages).map { row in
                 Found(conversation: row["id"], title: (row["title"] as String).inUserWords, at: Date(timeIntervalSince1970: row["at"] ?? 0), locked: row["locked"],
-                      message: row["message"], extract: row["extract"], n: row["n"])
-            }
+                      message: row["message"], extract: row["extract"], n: row["n"], source: row["source"])
+            }.filter { known.insert($0.original).inserted }
         }
     }
 }

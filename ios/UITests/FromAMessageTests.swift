@@ -160,8 +160,9 @@ final class FromAMessageTests: TrialCase {
         let conversation = try await conversation(["alpha", "bravo"].map { "SAY \($0)-\(number)" })
         try open(conversation)
         press(bubble("SAY bravo-\(number)"), "Continuer dans une nouvelle discussion")
-        XCTAssert(bubble("SAY alpha-\(number)").waitForNonExistence(timeout: 10))
+        XCTAssert(bubble("SAY bravo-\(number)").waitForNonExistence(timeout: 10))
         XCTAssert(bubble("alpha-\(number)").waitForExistence(timeout: 10))
+        XCTAssert(bubble("SAY alpha-\(number)").exists, "what was said before is there too")
         XCTAssertEqual(field.value as? String, "SAY bravo-\(number)")
         try shoot("elsewhere")
         app.buttons["send"].tap()
@@ -175,6 +176,54 @@ final class FromAMessageTests: TrialCase {
         XCTAssert(bubble("SAY alpha-\(number)").waitForNonExistence(timeout: 10))
         XCTAssertEqual(field.value as? String, "SAY alpha-\(number)")
         XCTAssertFalse(bubble("alpha-\(number)").exists)
+    }
+
+    /// The whole of it is there, up to its first message, and a form that waits is filled in for the new one only.
+    func testGoOnElsewhereWithEverything() async throws {
+        let photo = server.folder.appending(path: "Jardin \(number).png")
+        try UIGraphicsImageRenderer(size: CGSize(width: 600, height: 400)).pngData { context in
+            for (index, color) in [UIColor.systemTeal, .systemGreen, .systemOrange].enumerated() {
+                color.setFill()
+                context.fill(CGRect(x: 0, y: index * 140, width: 600, height: 140))
+            }
+        }.write(to: photo)
+        let form = #"{"type": "form", "title": "Réserver", "submit": "Réserver", "fields": [{"id": "name", "label": "Nom", "required": true}]}"#
+        let conversation = try await conversation(
+            ["SAY Voici le jardin.\\nMEDIA:\(photo.path(percentEncoded: false))"] + (1...22).map { "SAY Étape \($0) du jardin" }
+                + ["TOOL show \(form)\nSAY Il me manque un nom."])
+        try open(conversation)
+        let list = app.scrollViews["messages"].firstMatch
+        field.tap()
+        field.typeText("ailleurs")  // to tell it from the new one
+        list.swipeDown(velocity: .slow)
+        press(bubble("Il me manque un nom."), "Continuer dans une nouvelle discussion")
+        await fulfillment(of: [expectation(for: NSPredicate(format: "value != 'ailleurs'"), evaluatedWith: field)], timeout: 10)
+        let name = app.textFields["Nom, obligatoire"].firstMatch
+        XCTAssert(name.waitForExistence(timeout: 10) && name.isHittable, "it opens at its end")
+        try shoot("copy-end")
+
+        let first = bubble("Voici le jardin.")
+        for _ in 0..<40 where !(first.exists && first.isHittable) { list.swipeDown(velocity: .fast) }
+        XCTAssert(first.isHittable, "its beginning")
+        try shoot("copy-beginning")
+
+        for _ in 0..<40 where !(name.exists && name.isHittable) { list.swipeUp(velocity: .fast) }
+        name.tap()
+        name.typeText("Camille \(number)")
+        list.swipeDown()  // the keyboard hides the button
+        let submit = app.buttons["Réserver"].firstMatch
+        for _ in 0..<4 where !(submit.exists && submit.isHittable) { list.swipeUp(velocity: .slow) }
+        submit.tap()
+        XCTAssert(name.waitForNonExistence(timeout: 10))
+        try await eventually("the agent of the new one answers") {
+            guard let copy = try await other.search("Camille \(number)").first?.conversation, copy != conversation else { return false }
+            let messages = try await other.messages(copy, around: 50)
+            return messages.count > 2 && messages.last?.status == .done && messages.last?.role == .agent
+                && messages.first { $0.position == 48 }?.blocks.first?.open == false
+        }
+        let last = try await other.messages(conversation, around: 48).last
+        XCTAssert(last?.position == 48 && last?.blocks.first?.open == true, "the first one still waits")
+        try shoot("copy-form")
     }
 
     // MARK: The screen

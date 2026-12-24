@@ -184,7 +184,8 @@ import Testing
             return ["status": "done", "blocks": [["id": "\(type)-\(open)", "type": type, "data": request, "state": [:], "open": open, "text": ""]]]
         }
         try await store.add([Wrote.message("a1", 2, asking("phone", open: false)), Wrote.message("a2", 4, asking("phone")),
-                             Wrote.message("a3", 6, asking("another"))])
+                             Wrote.message("a3", 6, asking("another")),
+                             Wrote.message("a4", 8, asking("phone").merging(["source": "a2"]) { $1 })])
         var requests = store.phoneRequests().makeAsyncIterator()
         let asked = try #require(try await requests.next())
         #expect(asked.map(\.id) == ["phone-true"] && asked[0].message == "a2" && asked[0].conversation == "c" && asked[0].request.isReading)

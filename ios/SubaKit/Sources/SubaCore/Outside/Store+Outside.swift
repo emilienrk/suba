@@ -95,7 +95,8 @@ extension Store {
         }
     }
 
-    /// What the agents ask of this iPhone and that nobody has answered, the oldest first. At once, then at each change.
+    /// What the agents ask of this iPhone and that nobody has answered, the oldest first. At once, then at each change. Not
+    /// what was copied with a conversation: nothing may begin there by itself.
     public func phoneRequests() -> some AsyncSequence<[AskedOfPhone], any Error> & Sendable {
         ValueObservation.tracking(Self.phoneRequests).removeDuplicates().values(in: database)
     }
@@ -103,7 +104,8 @@ extension Store {
     @Sendable private static func phoneRequests(_ db: Database) throws -> [AskedOfPhone] {
         let answered = try Set(String.fetchAll(db, sql: "SELECT id FROM outbox WHERE kind = 'block'"))
         return try Row.fetchAll(db, sql: """
-            SELECT conversation_id, json FROM messages WHERE instr(json ->> '$.blocks', '"open":true') > 0 ORDER BY n
+            SELECT conversation_id, json FROM messages WHERE instr(json ->> '$.blocks', '"open":true') > 0
+            AND json ->> '$.source' IS NULL ORDER BY n
             """).flatMap { row -> [AskedOfPhone] in
             guard let message: Message = try? Wire.decode(from: Data((row["json"] as String).utf8)) else { return [] }
             return message.blocks.compactMap { block in

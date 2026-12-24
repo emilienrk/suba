@@ -307,6 +307,9 @@ extension Store {
         #expect(inside.map(\.id) == ["s"] && inside.first?.extract == "un velo secret")
         try await store.apply(["messages": [Wrote.message("a", 1, rev: 2, ["text": "Autre chose"])]], 2)
         #expect(try store.search("longtail").isEmpty)
+        // Of a message and its copies, one is enough, and the original goes first. In a conversation, it is its own.
+        try await store.add([Wrote.message("b2", 2, in: "l", ["text": "Oui.", "source": "b"])], to: "l")
+        #expect(try store.search("oui").map(\.id) == ["b"] && store.search("oui", in: "l").map(\.id) == ["b2"])
     }
 }
 
