@@ -197,4 +197,31 @@ final class NotificationTests: NoticeCase {
         XCTAssertEqual(sent.count, 1)
         XCTAssertFalse(isOpen)
     }
+
+    /// Over the runs of its task, which are there again when going back.
+    func testTheAnswerOfATask() async throws {
+        app.navigationBars.buttons.firstMatch.tap()
+        let word = "mandarine\(unique)", name = "Résumé \(unique)"
+        _ = try await other.sendIncognito(OutgoingMessage(
+            text: #"TOOL task {"action": "create", "name": "\#(name)", "schedule": "0 8 * * 1-5", "prompt": "SAY \#(word)", "ring": true}"#), to: newID())
+        app.tabBars.buttons["Tâches"].tap()
+        let card = app.buttons.matching(NSPredicate(format: "identifier == 'task' AND label CONTAINS %@", name)).firstMatch
+        try need(card, "the task").press(forDuration: 0.8)
+        try need(app.buttons["Lancer maintenant"].firstMatch, "the menu").tap()
+        try need(banner(word), "the notification", 15)
+        card.tap()
+        let run = app.buttons["run"].firstMatch
+        try need(run, "the runs")
+        banner(word).tap()
+        try need(field, "the conversation")
+        waitFor(word)
+        app.navigationBars.buttons.firstMatch.tap()
+        try need(run, "the runs, again")
+        app.navigationBars.buttons.firstMatch.tap()
+        try need(card, "the tasks").press(forDuration: 0.8)
+        try need(app.buttons["Supprimer"].firstMatch, "the menu").tap()
+        try need(app.staticTexts["Ses discussions restent."], "the question")
+        app.buttons["Supprimer"].firstMatch.tap()
+        XCTAssert(card.waitForNonExistence(timeout: 10))
+    }
 }

@@ -98,7 +98,7 @@ struct ChatView: View {
                 if next.id == model.id { router.coming = model.attachments.kept() }
                 router.discussions = [next]
             }
-            .onChange(of: model.isOver) { if model.isOver, router.discussions.last?.id == model.id { router.discussions = [] } }
+            .onChange(of: model.isOver) { if model.isOver { router.leave(model.id) } }
             // Here and not in the row, which may leave the screen while the page of the CLI is open.
             .sheet(item: $model.reconnecting) { row in
                 LoginSheet(backend: row.message.backend ?? model.backend) {

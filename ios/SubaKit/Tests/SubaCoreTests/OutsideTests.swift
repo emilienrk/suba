@@ -154,6 +154,15 @@ import Testing
         #expect(try await automatic.next() == 1)
     }
 
+    /// Like the server: three mornings that nobody read are one thing to read.
+    @Test func aTaskCountsForOneInTheBadge() async throws {
+        let store = try await store([
+            Wrote.conversation("mine", ["unread": 1]), Wrote.conversation("mon", ["task": "t", "unread": 1]),
+            Wrote.conversation("tue", ["task": "t", "unread": 2]), Wrote.conversation("other", ["task": "u", "unread": 1]),
+        ])
+        #expect(try store.unread() == 3)
+    }
+
     @Test func whatANotificationStillHasToSay() async throws {
         let store = try await store([Wrote.conversation("c")])
         func question(_ open: Bool) -> JSONObject {

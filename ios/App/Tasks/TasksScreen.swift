@@ -5,9 +5,12 @@ import SwiftUI
 /// The scheduled tasks. They are made in a conversation, and changed here.
 struct TasksScreen: View {
     @Environment(Client.self) private var client
+    @Environment(Router.self) private var router
+    @State private var unread: Set<String> = []
 
     var body: some View {
-        NavigationStack {
+        @Bindable var router = router
+        NavigationStack(path: $router.tasks) {
             Group {
                 if client.tasks.isEmpty {
                     ContentUnavailableView("Aucune tâche", systemImage: "clock", description: Text(Self.advice))
@@ -16,7 +19,9 @@ struct TasksScreen: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 10) {
                             // Those of the server come last.
-                            ForEach(client.tasks.filter { !$0.builtin } + client.tasks.filter(\.builtin)) { TaskCard(task: $0) }
+                            ForEach(client.tasks.filter { !$0.builtin } + client.tasks.filter(\.builtin)) {
+                                TaskCard(task: $0, isUnread: unread.contains($0.id))
+                            }
                             Text(Self.advice).font(.subheadline).foregroundStyle(Palette.muted).padding(.horizontal, 4).padding(.top, 8)
                         }
                         .padding(16)
@@ -28,7 +33,9 @@ struct TasksScreen: View {
             .offlineBanner(client)
             .navigationTitle("Tâches")
             .toolbarTitleDisplayMode(.inlineLarge)
+            .navigationDestination(for: Router.Chat.self) { $0.screen }
         }
+        .task { do { for try await found in client.store.unreadTasks() { unread = found } } catch {} }
     }
 
     private static let advice: LocalizedStringKey = "Pour en créer une, demande-la dans une discussion : « tous les lundis à 9 h, liste mes rendez-vous »."
@@ -36,8 +43,8 @@ struct TasksScreen: View {
 
 private struct TaskCard: View {
     let task: ScheduledTask
+    let isUnread: Bool
     @Environment(Client.self) private var client
-    @Environment(Router.self) private var router
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var errand = Errand()
     @State private var isScheduling = false
@@ -50,10 +57,16 @@ private struct TaskCard: View {
     var body: some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
-            Button(action: open) { words.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
-                .buttonStyle(.plain)
-                .accessibilityHint("Ouvre sa discussion")
-                .accessibilityIdentifier("task")
+            Group {
+                if let conversation = task.conversation {
+                    NavigationLink(value: task.hasRuns ? Router.Chat.runs(of: task.id) : Router.Chat(id: conversation)) { words }
+                        .accessibilityHint(task.hasRuns ? "Ouvre ses discussions" : "Ouvre sa discussion")
+                } else {
+                    Button { isNew = true } label: { words }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("task")
             ServerToggle(isOn: task.nextRun != nil) { isOn in
                 var changes = TaskChanges()
                 changes.paused = !isOn
@@ -70,7 +83,7 @@ private struct TaskCard: View {
         .confirmationDialog("Supprimer « \(task.title) » ?", isPresented: $isDeleting, titleVisibility: .visible) {
             Button("Supprimer", role: .destructive) { errand.run { try await client.api.deleteTask(task.id) } }
         } message: {
-            Text("Sa discussion reste.")
+            Text(task.hasRuns ? "Ses discussions restent." : "Sa discussion reste.")
         }
         .confirmationDialog("Pas encore de discussion", isPresented: $isNew, titleVisibility: .visible) {
             Button("Lancer maintenant", action: run)
@@ -82,13 +95,18 @@ private struct TaskCard: View {
 
     private var words: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(task.title).font(.headline)
+            HStack(spacing: 8) {
+                Text(task.title).font(.headline)
+                if isUnread { UnreadDot() }
+            }
             Text("\(task.schedule(for: .now)) · \(who)").font(.subheadline).foregroundStyle(Palette.muted)
             if let last { Text(last).font(.footnote).foregroundStyle(isRunning ? Palette.live : task.last.result.isBad ? Palette.danger : Palette.muted) }
             Text(next).font(.footnote).foregroundStyle(Palette.muted)
         }
         .foregroundStyle(Palette.text)
         .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
     }
 
     private var who: String {
@@ -123,23 +141,22 @@ private struct TaskCard: View {
             Button(task.rings ? "Ne plus sonner" : "Sonner", systemImage: task.rings ? "bell.slash" : "bell") { change { $0.ring = !task.rings } }
                 .disabled(client.isOffline)
             Menu("Changer d’agent", systemImage: "person.crop.circle") {
-                choice(nil, String(localized: "Par défaut"))
-                ForEach(client.agents) { choice($0.id, $0.name) }
+                choice(String(localized: "Par défaut"), isOn: task.agent == nil) { $0.agent = .some(nil) }
+                ForEach(client.agents) { agent in choice(agent.name, isOn: task.agent == agent.id) { $0.agent = agent.id } }
+            }
+            if let follows = task.follows, !task.once {
+                choice(String(localized: "Une seule discussion"), isOn: follows) { $0.follows = !follows }.disabled(client.isOffline)
             }
             Divider()
             Button("Supprimer", systemImage: "trash", role: .destructive) { isDeleting = true }.disabled(client.isOffline)
         }
     }
 
-    private func choice(_ agent: String?, _ name: String) -> some View {
-        // Not a `Picker` nor a `Toggle`: iOS 27.3 disables them in the submenu of a long press.
-        Button { change { $0.agent = .some(agent) } } label: {
-            if task.agent == agent { Label(name, systemImage: "checkmark") } else { Text(name) }
+    private func choice(_ name: String, isOn: Bool, _ edit: @escaping (inout TaskChanges) -> Void) -> some View {
+        // Not a `Picker` nor a `Toggle`: iOS 27.3 disables them in the menu of a long press.
+        Button { change(edit) } label: {
+            if isOn { Label(name, systemImage: "checkmark") } else { Text(name) }
         }
-    }
-
-    private func open() {
-        if let conversation = task.conversation { router.open(conversation: conversation) } else { isNew = true }
     }
 
     private func run() {
@@ -155,7 +172,7 @@ private struct TaskCard: View {
 
 extension ScheduledTask {
     /// The server's own have an English name.
-    fileprivate var title: String { builtin && id == "updates" ? String(localized: "Mises à jour des moteurs") : name }
+    var title: String { builtin && id == "updates" ? String(localized: "Mises à jour des moteurs") : name }
 
     /// A date without a time zone is the server's: `nextRun` is the exact moment.
     fileprivate func schedule(for now: Date) -> String {

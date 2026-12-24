@@ -61,7 +61,7 @@ final class AppModel {
         guard let client else { return }
         self.client = nil
         self.goodbye = goodbye
-        (router.tab, router.discussions, router.settings, router.coming) = (.discussions, [], [], nil)
+        (router.tab, router.discussions, router.tasks, router.settings, router.coming) = (.discussions, [], [], [], nil)
         await SpokenMessage.shared.cancel()
         await Voice.shared.forget()
         Preferences.forgetFiles()

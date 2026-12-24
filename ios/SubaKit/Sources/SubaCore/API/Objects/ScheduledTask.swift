@@ -15,7 +15,7 @@ public struct ScheduledTask: Codable, Identifiable, Equatable, Sendable {
     public var rev: Int
     /// Null: the default one.
     public var agent: String?
-    /// Where its answers go.
+    /// Where its answers go. The latest one, when it `hasRuns`.
     public var conversation: String?
     public var name: String
     /// Five fields of cron, or a date.
@@ -28,8 +28,13 @@ public struct ScheduledTask: Codable, Identifiable, Equatable, Sendable {
     public var once: Bool
     public var rings: Bool
     public var builtin: Bool
+    /// All its runs share one conversation. Null: the server is older than this choice, and they do.
+    public var follows: Bool?
     /// Empty before the first run.
     public var last: Run
+
+    /// Each run has a conversation of its own: those whose `task` is this one.
+    public var hasRuns: Bool { follows == false && !once }
 }
 
 /// What `PATCH /tasks/{id}` takes. Only the fields that are set are sent.
@@ -41,6 +46,7 @@ public struct TaskChanges: Encodable, Equatable, Sendable {
     /// `.some(nil)` for the default one.
     public var agent: String??
     public var ring: Bool?
+    public var follows: Bool?
     public var paused: Bool?
 
     public init() {}

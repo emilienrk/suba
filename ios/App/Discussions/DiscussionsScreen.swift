@@ -42,7 +42,7 @@ struct DiscussionsScreen: View {
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Rechercher partout")
             .renaming($renamed)
             .deleting($deleted) { selected = nil }
-            .navigationDestination(for: Router.Chat.self) { ChatScreen(destination: $0).id([$0.id, $0.isIncognito ? "incognito" : ""]) }
+            .navigationDestination(for: Router.Chat.self) { $0.screen }
         }
         .sheet(isPresented: $isChoosing) { AgentSheet { router.newConversation(with: $0) } }
         .asksForLostVoice()
@@ -55,7 +55,7 @@ struct DiscussionsScreen: View {
                 .listRowInsets(EdgeInsets(top: 2, leading: 0, bottom: 6, trailing: 0))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
-            ForEach(rows ?? []) { line($0) }
+            ForEach(rows ?? []) { row in if let task = client.task(behind: row) { TaskLine(row: row, task: task) } else { line(row) } }
             if rows?.isEmpty == true { empty.listRowSeparator(.hidden).listRowBackground(Color.clear).selectionDisabled() }
         }
         .listStyle(.plain)

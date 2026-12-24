@@ -26,6 +26,17 @@ import Testing
         #expect(Conversation.Context(tokens: 9000, limit: 8000).share == 1 && Conversation.Context(tokens: 1, limit: 0).share == nil)
     }
 
+    /// A task of an older server, whose runs all share one conversation, does not say it.
+    @Test func whereTheRunsOfATaskAre() throws {
+        func hasRuns(_ more: JSONObject) throws -> Bool {
+            let task: JSONObject = ["id": "t", "rev": 1, "conversation": "c", "name": "Résumé", "schedule": "0 8 * * *", "prompt": "", "command": "",
+                                    "once": false, "rings": true, "builtin": false, "last": [:]]
+            return try Wire.decode(ScheduledTask.self, from: Wrote.data(task.merging(more) { $1 })).hasRuns
+        }
+        #expect(try hasRuns(["follows": false]))
+        #expect(try !hasRuns(["follows": true]) && !hasRuns([:]) && !hasRuns(["follows": false, "once": true]))
+    }
+
     @Test func blocks() throws {
         func block(_ type: String, _ data: String, state: String = "{}") throws -> Block {
             try decode("{\"id\": \"b\", \"type\": \"\(type)\", \"data\": \(data), \"state\": \(state), \"open\": true, \"text\": \"\"}")

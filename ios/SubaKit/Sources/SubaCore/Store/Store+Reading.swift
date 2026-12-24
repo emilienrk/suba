@@ -8,6 +8,8 @@ public struct ConversationRow: Identifiable, Equatable, Sendable {
     public var isAtWork: Bool
     /// The server refused something that was written in it.
     public var isRefused: Bool
+    /// The other runs of the same task, that this line stands for: what is unread in them is counted in `conversation`.
+    public var others: [String] = []
 
     public var id: String { conversation.id }
 }
@@ -18,6 +20,8 @@ public enum ConversationFilter: Hashable, Sendable {
     case personal, automatic
     case agent(String)
     case archived
+    /// All those of a task, archived or not.
+    case runs(of: String)
 
     fileprivate var isAutomatic: Bool? {
         switch self {
@@ -118,7 +122,8 @@ extension Store {
         }
     }
 
-    /// The pinned ones first, then the latest.
+    /// The pinned ones first, then the latest, with one line for all the runs of a task. Except in `runs`: the latest run first,
+    /// then those that are archived.
     public func conversations(_ filter: ConversationFilter) throws -> [ConversationRow] {
         try database.read { try Self.conversations($0, filter) }
     }
@@ -129,16 +134,48 @@ extension Store {
 
     private static func conversations(_ db: Database, _ filter: ConversationFilter) throws -> [ConversationRow] {
         let agent = if case .agent(let id) = filter { id } else { String?.none }
-        return try Row.fetchAll(db, sql: """
+        let task = if case .runs(let id) = filter { id } else { String?.none }
+        let rows = try Row.fetchAll(db, sql: """
             SELECT coalesce(edited, json) AS json,
                 EXISTS (SELECT 1 FROM messages WHERE conversation_id = c.id AND json ->> '$.status' = 'running') AS works,
                 EXISTS (SELECT 1 FROM outbox WHERE conversation_id = c.id AND error IS NOT NULL) AS refused
-            FROM conversations c WHERE archived = ? AND (?2 IS NULL OR agent_id = ?2) AND (?3 IS NULL OR (origin != 'app') = ?3)
-            ORDER BY pinned DESC, active_at DESC
-            """, arguments: [filter == .archived, agent, filter.isAutomatic]).compactMap { row in
+            FROM conversations c WHERE (?4 IS NULL AND archived = ?1 OR task = ?4) AND (?2 IS NULL OR agent_id = ?2)
+                AND (?3 IS NULL OR (origin != 'app') = ?3)
+            ORDER BY \(task == nil ? "pinned DESC, active_at DESC" : "archived, json ->> '$.created_at' DESC")
+            """, arguments: [filter == .archived, agent, filter.isAutomatic, task]).compactMap { row -> ConversationRow? in
             guard let conversation: Conversation = try? Wire.decode(from: Data((row["json"] as String).utf8)) else { return nil }
             return ConversationRow(conversation: conversation, isAtWork: row["works"], isRefused: row["refused"])
         }
+        return filter == .archived || task != nil ? rows : oneByTask(rows)
+    }
+
+    /// The latest run stands for the others, even when one of them is pinned.
+    private static func oneByTask(_ rows: [ConversationRow]) -> [ConversationRow] {
+        guard rows.contains(where: { $0.conversation.task != nil }) else { return rows }
+        var lines: [ConversationRow] = [], places: [String: Int] = [:]
+        for row in rows.sorted(by: { $0.conversation.activeAt > $1.conversation.activeAt }) {
+            if let task = row.conversation.task, let place = places[task] {
+                lines[place].others.append(row.id)
+                lines[place].conversation.unread += row.conversation.unread
+                lines[place].conversation.pinned = lines[place].conversation.pinned || row.conversation.pinned
+            } else {
+                if let task = row.conversation.task { places[task] = lines.count }
+                lines.append(row)
+            }
+        }
+        return lines.filter(\.conversation.pinned) + lines.filter { !$0.conversation.pinned }
+    }
+
+    /// The tasks with a result that was not read, where touching them leads.
+    public func unreadTasks() -> some AsyncSequence<Set<String>, any Error> & Sendable {
+        ValueObservation.tracking { try Self.unreadTasks($0) }.removeDuplicates().values(in: database)
+    }
+
+    static func unreadTasks(_ db: Database) throws -> Set<String> {
+        try String.fetchSet(db, sql: """
+            SELECT t.id FROM tasks t JOIN conversations c ON c.id = t.json ->> '$.conversation' OR (c.task = t.id AND NOT t.json ->> '$.follows')
+            WHERE NOT c.archived AND coalesce(c.edited, c.json) ->> '$.unread' > 0
+            """)
     }
 
     // MARK: Messages

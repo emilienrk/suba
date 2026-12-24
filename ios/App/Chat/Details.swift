@@ -120,7 +120,7 @@ struct DetailsSheet: View {
 
     private func leave() {
         dismiss()
-        if router.discussions.last?.id == model.id { router.discussions = [] }
+        router.leave(model.id)
     }
 }
 
