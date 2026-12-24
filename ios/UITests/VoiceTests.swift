@@ -159,6 +159,48 @@ final class VoiceTests: OutsideCase {
         app.buttons["listen"].tap()
         XCTAssertEqual(app.buttons["listen"].label, "Écouter")
     }
+
+    /// It follows the voice around the button, or only gets brighter with « Réduire les animations ».
+    func testTheHalo() async throws {
+        defer { Self.reduceMotion(false) }
+        for isReduced in [false, true] {
+            Self.reduceMotion(isReduced)
+            reopen(["-hear", "SAY bonjour à toi", "-loud", "0.9"])
+            startConversation()
+            let button = microphone.frame, near = CGPoint(x: button.midX, y: button.minY - 6), far = CGPoint(x: button.midX, y: button.minY - 15)
+            let before = XCUIScreen.main.screenshot().image
+            microphone.tap()
+            await fulfillment(of: [expectation(for: NSPredicate(format: "value CONTAINS 'bonjour à toi'"), evaluatedWith: field)], timeout: 10)
+            XCTAssertEqual(microphone.frame.midY, button.midY, accuracy: 1)
+            let after = XCUIScreen.main.screenshot().image
+            XCTAssertGreaterThan(Self.distance(before, after, at: near), 60, "no halo, reduced: \(isReduced)")
+            if isReduced { XCTAssertLessThan(Self.distance(before, after, at: far), 20, "it moves all the same") }
+            else { XCTAssertGreaterThan(Self.distance(before, after, at: far), 60, "it does not grow") }
+            try shoot(isReduced ? "voice-halo-reduced" : "voice-halo")
+            microphone.tap()
+        }
+    }
+
+    /// The switch of iOS, for the whole simulator.
+    private static func reduceMotion(_ isOn: Bool) {
+        guard let library = dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW), let set = dlsym(library, "_AXSSetReduceMotionEnabled") else {
+            return XCTFail("no such switch")
+        }
+        unsafeBitCast(set, to: (@convention(c) (Bool) -> Void).self)(isOn)
+    }
+
+    /// Between two colors, from 0 to 765.
+    private static func distance(_ one: UIImage, _ other: UIImage, at point: CGPoint) -> Int {
+        func color(_ image: UIImage) -> [Int] {
+            var bytes = [UInt8](repeating: 0, count: 4)
+            let context = CGContext(data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            let size = image.size
+            context.draw(image.cgImage!, in: CGRect(x: -point.x, y: point.y + 1 - size.height, width: size.width, height: size.height))
+            return bytes.prefix(3).map(Int.init)
+        }
+        return zip(color(one), color(other)).map { abs($0 - $1) }.reduce(0, +)
+    }
 }
 
 extension XCUIElement {

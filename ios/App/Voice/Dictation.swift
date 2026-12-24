@@ -53,7 +53,9 @@ final class Dictation {
             if let words = TrialVoice.words {
                 let trial = TrialVoice(words)
                 self.trial = trial
-                return listen(to: trial.text)
+                listen(to: trial.text)
+                height = UserDefaults.standard.double(forKey: "loud")  // `-loud 0.8`: how loud these words are
+                return
             }
             let transcriber = try await Transcriber(language: language, words: words)
             _ = try await Voice.allowMicrophone()
