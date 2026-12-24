@@ -260,7 +260,9 @@ final class ChatModel {
         rows = next.reversed()
         changed.formUnion(groupPictures())
         (isEmpty, working) = (rows.isEmpty, rows.first { $0.message.isUnderWay })
-        lastAnswer = rows.first { $0.message.role == .agent && $0.message.kind == .chat }?.id
+        // Nothing from above a wave can be resumed.
+        let last = rows.first { $0.message.isAnswer || $0.message.fresh == true }
+        lastAnswer = last?.message.isAnswer == true ? last?.id : nil
         if let justSent, byID[justSent] != nil {
             self.justSent = nil
             onChange?(.sent)
@@ -279,7 +281,11 @@ final class ChatModel {
         func show(_ pictures: [File], in message: Message) {
             if byID[message.id]?.show(pictures) == true { changed.append(RowID(message: message.id, part: .album)) }
         }
-        for group in Album.groups(rows.reversed().map(\.message)) {
+        // A wave parts the pictures sent just before it from those sent just after.
+        let groups = Album.groups(rows.reversed().map(\.message)).flatMap { group in
+            group.reduce(into: [[Message]]()) { if $0.isEmpty || $1.fresh == true { $0.append([$1]) } else { $0[$0.count - 1].append($1) } }
+        }
+        for group in groups {
             show(group.flatMap(\.looseFiles).filter { $0.kind == .image }, in: group[0])
             for message in group.dropFirst() { show([], in: message) }
         }
@@ -437,7 +443,7 @@ final class ChatModel {
 
     /// The server does not continue an incognito one elsewhere.
     var lastDone: MessageRow? {
-        isIncognito ? nil : rows.first { $0.message.role == .agent && $0.message.kind == .chat && !$0.message.isUnderWay }
+        isIncognito ? nil : rows.first { $0.message.isAnswer && !$0.message.isUnderWay }
     }
 
     /// `/btw`: a question aside. It goes on from the last answer, in a conversation of its own.
@@ -663,6 +669,13 @@ final class ChatModel {
     }
 
     func row(_ id: String) -> MessageRow? { byID[id] }
+
+    /// Those of the list, newest first. No wave at the very top: what is above it is not there yet.
+    var ids: [RowID] {
+        var ids = rows.flatMap(\.ids)
+        if ids.last?.part == .wave { ids.removeLast() }
+        return ids
+    }
 
     /// The message whose rows show this one: its pictures may be with those of a message before it.
     func holder(of message: String) -> String {

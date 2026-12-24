@@ -186,6 +186,11 @@ final class TasksTests: TrialCase {
         XCTAssert(field.waitForExistence(timeout: 10))
         let answers = app.staticTexts.matching(NSPredicate(format: "label == 'Trois sujets'"))
         try await eventually("they are not in one conversation") { answers.count == 2 }
+        let wave = app.descendants(matching: .any).matching(identifier: "wave")
+        XCTAssertEqual(wave.count, 1)
+        XCTAssert(wave.element.label.hasPrefix("Nouveau départ, aujourd’hui à "), wave.element.label)
+        let places = [answers.element(boundBy: 0), wave.element, answers.element(boundBy: 1)].map(\.frame)
+        XCTAssert(places[0].maxY < places[1].minY && places[1].maxY < places[2].minY, "\(places)")
         try shoot("tasks-together")
         back()
         menu(name, "Discussions", "Qui se suivent")

@@ -16,6 +16,8 @@ struct RowID: Hashable {
         case text(Int)
         case outcome, actions
         // Of both
+        /// Above it, when its agent knew nothing of what comes before.
+        case wave
         /// The pictures, with those of the messages sent right after it.
         case album
         case file(String)
@@ -122,8 +124,12 @@ final class MessageRow: Identifiable {
             if !message.text.isEmpty || (parts.isEmpty && message.files.isEmpty) { parts.append(.bubble) }
             if case .refused = delivery { parts.append(.refusal) }
         }
+        if message.fresh == true { parts.insert(.wave, at: 0) }
         return parts.reversed().map { RowID(message: id, part: $0) }
     }
+
+    /// Where the message itself begins, under its wave.
+    var beginning: RowID.Part? { ids.last { $0.part != .wave }?.part }
 
     private var files: [RowID.Part] {
         (album.isEmpty ? [] : [.album]) + message.looseFiles.filter { $0.kind != .image }.map { .file($0.id) }
@@ -177,6 +183,9 @@ extension Message {
     /// An answer that is not over, even if its work has not begun.
     var isUnderWay: Bool { role == .agent && (status == .running || status == .queued) }
 
+    /// Not a line in small letters, such as an event.
+    var isAnswer: Bool { role == .agent && kind == .chat }
+
     /// Those that none of its blocks shows.
     var looseFiles: [File] {
         guard !files.isEmpty, !blocks.isEmpty else { return files }
@@ -208,7 +217,7 @@ struct MessageRowView: View {
             .padding(.top, isFirst ? 16 : 0)
     }
 
-    private var isFirst: Bool { row.ids.last?.part == part }
+    private var isFirst: Bool { row.beginning == part }
 
     @ViewBuilder private var content: some View {
         switch part {
@@ -226,6 +235,7 @@ struct MessageRowView: View {
 
     @ViewBuilder private var partView: some View {
         switch part {
+        case .wave: FreshStart(date: row.message.createdAt)
         case .shared: SharedTextView(text: row.message.shared ?? "")
         case .event: EventLine(text: row.message.words)
         case .refusal: RefusalView(row: row, model: model)
