@@ -292,8 +292,11 @@ extension API {
         try await get("/memory")
     }
 
-    public func changeMemory(file: String, text: String) async throws -> Memory {
-        try Wire.decode(from: await call(.patch, "/memory", body: ["file": file, "text": text]))
+    /// The general one, or that of an agent.
+    public func changeMemory(of agent: String? = nil, file: String, text: String) async throws -> Memory {
+        var body = ["file": file, "text": text]
+        body["agent"] = agent
+        return try Wire.decode(from: await call(.patch, "/memory", body: body))
     }
 
     public func undoMemory(_ change: String) async throws -> Memory {

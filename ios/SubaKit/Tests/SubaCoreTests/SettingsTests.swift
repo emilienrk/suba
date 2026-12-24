@@ -32,13 +32,49 @@ import Testing
     }
 
     @Test func aNewAgentHasNoTerminal() throws {
-        var draft = AgentDraft(backend: "claude")
+        var draft = AgentDraft(backend: "claude", splitsMemory: true)
         #expect(!draft.isComplete)
         draft.name = "Coach"
         #expect(draft.isComplete)
         let changes = draft.changes(from: nil)
         #expect(changes.terminal == false && changes.web == true && changes.memory == true && changes.phone == false && changes.autonomous == false)
         #expect(changes.name == "Coach" && changes.backend == "claude" && changes.instructions == nil && changes.mcpServers == .some(nil))
+    }
+
+    @Test func whereAnAgentWrites() throws {
+        let base = try AgentDraft(agent(#", "memory_write": true, "own_memory": false"#))
+        var draft = base
+        #expect(draft.visibleRights == [.terminal, .web, .memory, .memoryWrite, .phone, .autonomous])
+        draft.rights.remove(.memoryWrite)
+        #expect(draft.visibleRights == [.terminal, .web, .memory, .memoryWrite, .ownMemory, .phone, .autonomous])
+        #expect(try json(draft.changes(from: base)) == #"{"memory_write":false}"#)
+        #expect(try json(base.changes(from: draft)) == #"{"memory_write":true}"#)
+        draft = base
+        draft.rights.remove(.memory)
+        #expect(draft.visibleRights == [.terminal, .web, .memory, .ownMemory, .phone, .autonomous])
+        #expect(try json(draft.changes(from: base)) == #"{"memory":false,"memory_write":false}"#)
+        draft.rights.insert(.ownMemory)
+        #expect(try json(draft.changes(from: base)) == #"{"memory":false,"memory_write":false,"own_memory":true}"#)
+
+        // The server turns both on for `memory` alone.
+        let closed = AgentDraft(try Wire.decode(from: Data(String(decoding: Wire.encode(agent(#", "memory_write": false, "own_memory": true"#)), as: UTF8.self)
+            .replacing(#""memory":true"#, with: #""memory":false"#).utf8)))
+        draft = closed
+        draft.rights.insert(.memory)
+        #expect(try json(draft.changes(from: closed)) == #"{"memory":true,"memory_write":false}"#)
+    }
+
+    /// It has one switch, and refuses the fields that it does not know.
+    @Test func theMemoryOfAnOlderServer() throws {
+        let base = try AgentDraft(agent())
+        var draft = base
+        draft.rights.remove(.memory)
+        #expect(draft.visibleRights == [.terminal, .web, .memory, .phone, .autonomous])
+        #expect(try json(draft.changes(from: base)) == #"{"memory":false}"#)
+        let new = AgentDraft(backend: "claude", splitsMemory: false).changes(from: nil)
+        #expect(new.memory == true && new.memoryWrite == nil && new.ownMemory == nil)
+        let changes = AgentDraft(backend: "claude", splitsMemory: true).changes(from: nil)
+        #expect(changes.memoryWrite == true && changes.ownMemory == false)
     }
 
     @Test func theInstructionsThatHaveNotComeAreNotErased() throws {
@@ -66,8 +102,8 @@ import Testing
         #expect(try json(draft.changes(from: base, listed: listed)) == #"{"skills":["backup","notes"]}"#)
         draft.skills = nil
         #expect(try json(draft.changes(from: base, listed: listed)) == #"{"skills":null}"#)
-        #expect(AgentDraft(backend: "claude").changes(from: nil).skills == nil, "an old server refuses the field")
-        draft = AgentDraft(backend: "claude")
+        #expect(AgentDraft(backend: "claude", splitsMemory: true).changes(from: nil).skills == nil, "an old server refuses the field")
+        draft = AgentDraft(backend: "claude", splitsMemory: true)
         draft.skills = []
         #expect(draft.changes(from: nil, listed: listed).skills == .some([]))
     }

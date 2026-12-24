@@ -1,14 +1,18 @@
 import Foundation
 
-/// The five rights of an agent, in the order of the screen.
-public enum Right: String, CaseIterable, Sendable { case terminal, web, memory, phone, autonomous }
+/// The rights of an agent, in the order of the screen.
+public enum Right: String, CaseIterable, Sendable {
+    case terminal, web, memory
+    case memoryWrite = "memory_write", ownMemory = "own_memory"
+    case phone, autonomous
+}
 
 extension Backend {
-    /// The last three are Suba's own: they do not depend on the CLI.
+    /// All but the first two are Suba's own: they do not depend on the CLI.
     public func canWithhold(_ right: Right) -> Bool {
         switch right {
         case .terminal, .web: withholds.contains(right.rawValue)
-        case .memory, .phone, .autonomous: true
+        case .memory, .memoryWrite, .ownMemory, .phone, .autonomous: true
         }
     }
 }
@@ -27,7 +31,9 @@ public struct AgentDraft: Equatable, Sendable {
     public var effort: String?
     public var folder = ""
     public var voice: String?
-    public var rights: Set<Right> = [.web, .memory]
+    public var rights: Set<Right> = [.web, .memory, .memoryWrite]
+    /// An older server has one right for the memory: to read it and to write in it.
+    public let splitsMemory: Bool
     public var secrets: Set<String> = []
     /// Null: all those of the server.
     public var mcpServers: Set<String>?
@@ -35,8 +41,9 @@ public struct AgentDraft: Equatable, Sendable {
     public var skills: Set<String>?
 
     /// A new one.
-    public init(backend: String) {
+    public init(backend: String, splitsMemory: Bool) {
         self.backend = backend
+        self.splitsMemory = splitsMemory
         instructions = ""
     }
 
@@ -52,6 +59,7 @@ public struct AgentDraft: Equatable, Sendable {
         folder = agent.folder ?? ""
         voice = agent.voice
         rights = Set(Right.allCases.filter(agent.has))
+        splitsMemory = agent.memoryWrite != nil
         secrets = Set(agent.secrets)
         mcpServers = agent.mcpServers.map(Set.init)
         skills = agent.skills.map(Set.init)
@@ -70,6 +78,19 @@ public struct AgentDraft: Equatable, Sendable {
         self.backend = backend
         model = nil
     }
+
+    /// It writes in one memory at most, and only in what it reads. A choice that is out of sight is kept, to come back with it.
+    public var visibleRights: [Right] {
+        Right.allCases.filter { right in
+            switch right {
+            case .memoryWrite: splitsMemory && rights.contains(.memory)
+            case .ownMemory: splitsMemory && !writesMemory
+            default: true
+            }
+        }
+    }
+
+    private var writesMemory: Bool { rights.isSuperset(of: [.memory, .memoryWrite]) }
 
     public var isComplete: Bool { !name.trimmed.isEmpty }
 
@@ -91,6 +112,9 @@ public struct AgentDraft: Equatable, Sendable {
         if differs(\.folder.trimmed) { changes.folder = .some(folder.trimmed.isEmpty ? nil : folder.trimmed) }
         if differs(\.voice) { changes.voice = .some(voice) }
         for right in Right.allCases where differs({ $0.rights.contains(right) }) { changes.set(right, rights.contains(right)) }
+        // `memory` alone sets both. An old server refuses these fields.
+        changes.memoryWrite = splitsMemory && (differs(\.writesMemory) || changes.memory != nil) ? writesMemory : nil
+        if !splitsMemory { changes.ownMemory = nil }
         if differs(\.secrets) { changes.secrets = secrets.sorted() }
         if differs(\.mcpServers) { changes.mcpServers = .some(mcpServers?.sorted()) }
         // An old server refuses a field that it does not know.
@@ -115,6 +139,8 @@ extension Agent {
         case .terminal: terminal
         case .web: web
         case .memory: memory
+        case .memoryWrite: memoryWrite ?? memory
+        case .ownMemory: ownMemory ?? false
         case .phone: phone
         case .autonomous: autonomous
         }
@@ -127,6 +153,8 @@ extension AgentChanges {
         case .terminal: terminal = value
         case .web: web = value
         case .memory: memory = value
+        case .memoryWrite: memoryWrite = value
+        case .ownMemory: ownMemory = value
         case .phone: phone = value
         case .autonomous: autonomous = value
         }
