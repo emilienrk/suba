@@ -42,10 +42,10 @@ private struct RunRow: View {
         VStack(alignment: .leading, spacing: 2) {
             layout {
                 Text(conversation.createdAt.day).font(.headline).frame(maxWidth: .infinity, alignment: .leading)
-                Text(conversation.createdAt, format: .dateTime.hour().minute()).font(.subheadline).foregroundStyle(Palette.muted)
+                Text(conversation.createdAt.formatted(date: .omitted, time: .shortened)).font(.subheadline).foregroundStyle(Palette.muted)
             }
             HStack(spacing: 8) {
-                preview.font(.subheadline).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                preview.font(.subheadline).lineLimit(typeSize.isAccessibilitySize ? 3 : 1).frame(maxWidth: .infinity, alignment: .leading)
                 if conversation.unread > 0 { UnreadDot() }
             }
         }

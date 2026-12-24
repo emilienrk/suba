@@ -119,6 +119,28 @@ final class TasksTests: TrialCase {
         back()
         try await eventually("the wrong run was read") { runs.count == 2 && !runs.firstMatch.label.contains("Non lu") && runs.element(boundBy: 1).label.contains("Non lu") }
 
+        // A new conversation is not a run: it shows in « Discussions ». The run is then written in there, and its words follow it.
+        runs.firstMatch.tap()
+        XCTAssert(field.waitForExistence(timeout: 5))
+        write("/new")
+        XCTAssert(app.navigationBars["Nouvelle discussion"].waitForExistence(timeout: 5))
+        back()
+        let chip = app.buttons["Automatiques"].firstMatch
+        for _ in 0..<4 where !chip.isHittable { app.scrollViews.firstMatch.swipeLeft() }
+        chip.tap()
+        XCTAssert(discussion(name).waitForExistence(timeout: 5))
+        discussion(name).tap()
+        if runs.firstMatch.waitForExistence(timeout: 2) { runs.firstMatch.tap() }
+        XCTAssert(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("brouillon")
+        back()
+        app.tabBars.buttons["Tâches"].tap()
+        try await eventually("the run is open twice") { runs.count == 2 }
+        runs.firstMatch.tap()
+        try await eventually("its draft was lost") { field.exists && field.value as? String == "brouillon" }
+        back()
+
         // Archived, it goes under the other one, and stays.
         runs.firstMatch.swipeLeft()
         app.buttons["Archiver"].firstMatch.tap()
