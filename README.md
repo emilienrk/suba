@@ -1,6 +1,9 @@
 # Suba
 
-One iPhone app for the agents that you already pay for: Claude Code, Codex, Antigravity and opencode, on your own server.
+**One iPhone app for the agents that you already pay for: Claude Code, Codex, Antigravity and opencode, on your own server.**
+
+Suba is a small server and an app. The server runs the official CLIs on your machine, with the accounts that you already have, and
+keeps your conversations. The app talks to that server only. No API key is needed.
 
 <p>
   <img src="docs/images/conversations.jpg" width="24%" alt="The list of conversations, with an agent at work in one of them">
@@ -9,143 +12,105 @@ One iPhone app for the agents that you already pay for: Claude Code, Codex, Anti
   <img src="docs/images/tasks.jpg" width="24%" alt="The scheduled tasks, in the dark theme">
 </p>
 
-- `server/`: the server, in Python. It keeps the conversations, runs the CLIs and talks to the app.
-- `ios/`: the app, in Swift. It speaks French.
-- [`docs/api.md`](docs/api.md): the contract between the two.
+| | |
+|---|---|
+| **One app, four CLIs** | Change the model or the CLI in the middle of a conversation: the next one gets what was said. |
+| **Agents of your own** | Each one has its instructions, folder, rights, secrets, skills and MCP servers. |
+| **More than text** | Files, photos, voice notes, checklists, forms, charts and web pages. |
+| **Go back, or branch off** | Return to any message, or continue from it in a new conversation. |
+| **Scheduled tasks** | "Every Monday at 9, list my meetings." Ask for it in a conversation. |
+| **Memory that you control** | Shared by the agents, or private to one. You see each change, and can undo it. |
+| **Out of the app** | Notifications that you answer in place, Live Activities, widgets, the Action button, the share sheet. |
 
-Both are under the MIT license.
+## Requirements
 
-## The app
+- **For the server**: a Linux machine that stays on, with systemd, git and curl, and a normal user account, not root.
+- An https address that leads to it, for example with [a proxy or a tunnel](docs/guide.md#proxy-and-cloudflare-access).
+- A subscription to at least one agent: [Claude Code](https://code.claude.com/docs), [Codex](https://github.com/openai/codex),
+  [Antigravity](https://antigravity.google) or [opencode](https://opencode.ai) version 2.
+- **For the app**: an iPhone with iOS 27, and a Mac with Xcode 27 to build it. It is not on the App Store.
 
-- **Discussions**: every conversation, with search, pins, archives, and a lock that Face ID opens. A message written without
-  a network leaves when it comes back. An incognito conversation leaves nothing on the iPhone.
-- **A conversation**: the answer as it is written, and the work behind it. An agent can also show a checklist, a form, a
-  chart or a few buttons. If you let it use the iPhone, it reads your calendar and your reminders, and asks you before it adds
-  anything to them or gets your position. The ring around the agent shows how full its context is: touch it for the engine,
-  the quotas and the rest.
-- **The voice**: dictate, on the iPhone itself, send a voice note, or have an answer read aloud.
-- **Tâches**: what the agents do at a given time, and how the last run went. The runs each have a conversation, or share one.
-- **Fichiers**: what you sent and what the agents made, photos, documents and web pages, in folders if you like.
-- **Réglages**: the agents and what each one may do, their skills and MCP servers, the quotas of the subscriptions, the
-  secrets, the memory, the paired devices, and the updates of the server.
-- **Out of the app**: notifications that you answer in place, Live Activities, widgets, the Action button, and the share sheet.
-
-## Try it
-
-This needs no account and no server of your own: fake agents answer from Docker, and the app runs in the simulator. On a Mac
-with Xcode 27, from the root of the repository:
-
-```sh
-xcrun simctl boot "iPhone 17" && open -a DeviceHub   # the app that shows the simulators since Xcode 27
-xcodebuild -project ios/Suba.xcodeproj -scheme Suba -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath ios/DerivedData build
-xcrun simctl install booted ios/DerivedData/Build/Products/Release-iphonesimulator/Suba.app
-
-docker run --rm -it --init --network host -v "$PWD/server:/server:ro" -w /server -e UV_PROJECT_ENVIRONMENT=/tmp/venv \
-  ghcr.io/astral-sh/uv:python3.14-trixie-slim uv run --frozen python -m tests.trial
-```
-
-`--network host` lets the simulator reach the server: OrbStack does it as it is, Docker Desktop has a setting for it. The server
-prints a `suba://pair#…` link, which works once, for five minutes. Give it to the app from another terminal, and accept:
-
-```sh
-xcrun simctl openurl booted 'suba://pair#…'
-```
-
-Then write `SAY hello` to an agent: it answers `hello`. Everything is erased when the server stops.
+The app is in French only.
 
 ## Install the server
-
-On a Linux machine with systemd, as a normal user:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/emilienrk/suba/main/install.sh | bash
 ```
 
-Add `SUBA_EXTRAS="tts stt"` before `bash` to have answers read aloud, and voice notes written down on the server. Then:
+It installs Python and the server in `~/.suba`, then offers the agents that are missing. For
+[the voice](docs/guide.md#voice), put `SUBA_EXTRAS="tts stt"` before `bash`. Then:
 
-1. Set `api.url` in `~/.suba/config.yaml`, the https address that the iPhone reaches.
-   [`config.example.yaml`](server/config.example.yaml) lists every setting.
-2. `suba service` starts the server, now and at every boot.
-3. `suba doctor` checks everything, the public address included.
-4. `suba pair` shows a QR code: scan it with the app.
+1. Write the https address in `~/.suba/config.yaml`:
 
-### Behind a proxy
+   ```yaml
+   api:
+     url: https://suba.example.com
+   ```
 
-The app keeps one stream of events open, which nothing may hold back. With Caddy:
+2. Send that address to port 8766 of the machine. The proxy must not hold back the stream of events: with Caddy, that is
+   `flush_interval -1`. The guide has [the whole block](docs/guide.md#proxy-and-cloudflare-access).
+3. `suba service` starts the server, now and at every boot.
+4. `suba doctor` checks everything, the public address included.
 
-```
-suba.example.com {
-    reverse_proxy 127.0.0.1:8766 {
-        flush_interval -1
-    }
-}
-```
-
-Do not add `encode` to that site: it delays the stream. The server sends compressed answers itself. When the proxy is on
-another machine, set `api.host` to the address that it uses. With Cloudflare Access, put the two headers of a service
-token in `api.headers`: the QR code gives them to the app.
-
-### Notifications
-
-Create a key for Apple's notifications in your developer account, copy it to the server, and fill in `push`:
-
-```yaml
-push: {key: ~/.suba/apns.p8, key_id: ABC1234567, team_id: DEF1234567, topic: your.app.bundle.id}
-```
-
-### Google's voices
-
-The `tts` extra reads the answers aloud with Microsoft's voices. Google's Chirp 3 HD voices need a key, and no extra:
-
-1. In a project of [Google Cloud](https://console.cloud.google.com) that has billing, enable the Cloud Text-to-Speech API.
-2. In *APIs & Services › Credentials*, create an API key. Restrict it to the Cloud Text-to-Speech API, and to the public
-   address of your server if that never changes. Or in one line:
-   `gcloud services api-keys create --display-name=suba --api-target=service=texttospeech.googleapis.com --allowed-ips=203.0.113.7`
-3. Add `GOOGLE_TTS_API_KEY=…` to `~/.suba/.env`: no need to restart. `suba doctor` tries it.
-
-Google gives a million characters a month, then bills. suba counts those that it sends and stops at 900,000: the `tts` extra
-then takes over, as it does whenever Google fails. The million is for the whole billing account, and suba only knows its own
-part: `google_voice.monthly_characters` lowers the limit. To hear a few voices first, from `server/`:
-`uv run python -m tests.voices`.
-
-## Good to know
-
-- Everything is in `~/.suba`. To back it up while the server runs: `sqlite3 ~/.suba/data.db ".backup copy.db"`, or the
-  export of the app.
-- Secrets stay in `~/.suba/.env`. The app writes them, and nobody reads them back. They are masked in what the agents
-  write, but an agent with a terminal runs as you: it could read that file.
-- An agent without its terminal can only read the files that you attach. Turning the web off does not stop an agent that
-  has a terminal, and Antigravity keeps its web search.
-- The general memory closed to an agent is not copied to it. With a terminal it could still open the file: it is only told not to.
-  The same goes for the memory that another agent has of its own.
-- An answer that you have read aloud goes to Google or to Microsoft. Nothing of an incognito conversation does.
-- The CLIs keep their own copy of each conversation. Deleting one here erases it there too.
-
-## Work on it
+## Install the app
 
 ```sh
-cd server
-uv run pytest && uv run mypy && uv run ruff check .
-uv run python -m tests.trial                  # a server with fake agents, and a pairing code
-uv run python -m tests.client 'suba://pair#…'  # a client in the terminal
-uv run python -m tests.real claude            # the rights and the erasing, with a real CLI: uses its quota
-```
-
-### Build the app
-
-It needs Xcode 27, and an iPhone with iOS 27 or a simulator, which takes no signing. For an iPhone, say who signs the app:
-
-```sh
+git clone https://github.com/emilienrk/suba && cd suba
 cp ios/Config/Local.example.xcconfig ios/Config/Local.xcconfig   # then write your team and a bundle identifier of your own
 open ios/Suba.xcodeproj                                          # choose your iPhone, and run
 ```
 
-Git ignores `Local.xcconfig`. The notifications need that same bundle identifier in `push.topic`, on the server.
+## Connect them
+
+1. `suba pair`, on the server, shows a QR code. It works once, for five minutes.
+2. Scan it with the app.
+3. If no agent is signed in, the app says so: touch **Connecter**, then **Reconnecter** under your subscription.
+
+Notifications need [a key from Apple](docs/guide.md#notifications). The rest works without it.
+
+## Try it without an account or a server
+
+Fake agents answer, and the app runs in the simulator. You need a Mac with Xcode 27 and [uv](https://docs.astral.sh/uv/). From the
+root of the repository:
 
 ```sh
-cd ios/SubaKit && swift test   # everything without a screen, on the Mac, some of it against the real server
+xcrun simctl boot "iPhone 17" && open -a DeviceHub   # the app that shows the simulators since Xcode 27
+xcodebuild -project ios/Suba.xcodeproj -scheme Suba -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath ios/DerivedData build
+xcrun simctl install booted ios/DerivedData/Build/Products/Release-iphonesimulator/Suba.app
+cd server && uv run python -m tests.trial
 ```
 
-`UITests` goes through the app against a trial server: give it `TEST_RUNNER_SUBA_TRIAL_PORT`, and in
-`TEST_RUNNER_SUBA_TRIAL_FOLDER` the `/private/tmp/suba-…` that `tests.trial` shows. `FluidityTests` measures how smooth the list
-is: those numbers only mean something on an iPhone.
+The server prints a `suba://pair#…` link. Give it to the app from another terminal, and accept:
+
+```sh
+xcrun simctl openurl booted 'suba://pair#…'
+```
+
+Then write `SAY hello` to an agent: it answers `hello`. Everything is erased when the server stops. There is also
+[a way with Docker](docs/guide.md#the-trial-server), without uv.
+
+## Going further
+
+The [guide](docs/guide.md) explains the app screen by screen, the memory, the tasks, the voice, backups and updates.
+[`config.example.yaml`](server/config.example.yaml) lists every setting, and [`docs/api.md`](docs/api.md) is the contract between the
+app and the server.
+
+## Security
+
+**An agent that has its terminal runs without confirmation, with all the rights of your user account. Whoever holds a paired iPhone
+can use it.** Use a dedicated account if you can. A new device can only be added from the server, and you can remove one at any time.
+Read [what the rights do not stop](docs/guide.md#security-and-the-limits-of-the-rights).
+
+## Development
+
+`server/` is in Python, `ios/` in Swift.
+
+```sh
+cd server && uv run pytest && uv run mypy && uv run ruff check .
+cd ios/SubaKit && swift test   # from the root again: everything without a screen, on the Mac
+```
+
+The guide has [the other tests](docs/guide.md#build-and-test).
+
+MIT license, for [the server](server/LICENSE) and for [the app](ios/LICENSE).

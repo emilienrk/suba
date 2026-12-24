@@ -1,0 +1,361 @@
+# Guide
+
+- [The server](#the-server)
+- [Proxy and Cloudflare Access](#proxy-and-cloudflare-access)
+- [The app, screen by screen](#the-app-screen-by-screen)
+- [Agents](#agents)
+- [Memory](#memory)
+- [Scheduled tasks](#scheduled-tasks)
+- [Notifications](#notifications)
+- [Voice](#voice)
+- [MCP servers, skills and webhooks](#mcp-servers-skills-and-webhooks)
+- [Backup](#backup)
+- [Updates](#updates)
+- [Security and the limits of the rights](#security-and-the-limits-of-the-rights)
+- [When something is wrong](#when-something-is-wrong)
+- [Uninstall](#uninstall)
+- [The trial server](#the-trial-server)
+- [Build and test](#build-and-test)
+
+The app is in French. Its own words are in **bold** here.
+
+## The server
+
+Everything is in `~/.suba`, or in `SUBA_HOME` if you set it for the installer and for the `suba` command. The installer refuses to
+run as root. It installs [uv](https://docs.astral.sh/uv/) if it is missing, and puts the `suba` command in `~/.local/bin`.
+
+| | |
+|---|---|
+| `suba setup` | Creates the files, and offers to install the missing agents. The installer runs it. |
+| `suba service` | Runs the server with systemd, now and at every boot. Run it again to restart. |
+| `suba pair` | Shows the QR code that pairs an iPhone. |
+| `suba doctor` | Checks the installation. |
+| `suba run` | Runs the server in the foreground. |
+| `suba uninstall` | Removes suba, and your data if you want. |
+
+Write only what you change in `~/.suba/config.yaml`, then restart with `suba service`.
+[`config.example.yaml`](../server/config.example.yaml) lists every setting with its default value. An unknown setting is an error.
+Secrets go in `~/.suba/.env`, and need no restart.
+
+Next to [subpilot](https://github.com/emilienrk/subpilot), `suba setup` offers to copy its memory and its skills. It also leaves the
+nightly updates of the agents to subpilot.
+
+## Proxy and Cloudflare Access
+
+The app keeps one stream of events open, which nothing may hold back. With Caddy:
+
+```
+suba.example.com {
+    reverse_proxy 127.0.0.1:8766 {
+        flush_interval -1
+    }
+}
+```
+
+Do not add `encode` to that site: it delays the stream. The server sends compressed answers itself. When the proxy is on another
+machine, set `api.host` to the address that it uses.
+
+With Cloudflare Access, put the two headers of a service token in `api.headers`. The QR code gives them to the app, which sends them
+with every request:
+
+```yaml
+api:
+  url: https://suba.example.com
+  headers:
+    CF-Access-Client-Id: ….access
+    CF-Access-Client-Secret: …
+```
+
+`suba doctor` takes the same way as the app: the public address, a pairing, then the stream.
+
+## The app, screen by screen
+
+### Discussions
+
+Every conversation, with search, pins and archives. The ones that come from a task or a webhook are under **Automatiques**.
+
+- A message written without a network leaves when it comes back.
+- A locked conversation opens with Face ID, or with the code of the iPhone. Search and notifications never show its content.
+- An incognito conversation leaves nothing on the iPhone. Its agent reads files and the web, changes nothing, and has neither memory,
+  secrets nor MCP servers. The server erases it when you leave, or after 15 minutes without the app. **Garder cette discussion** makes
+  it one like the others.
+- A conversation without a message for 30 days is archived, unless it is pinned. **Réglages › Rangement** changes that delay.
+
+### A conversation
+
+The answer shows as it is written, with the work behind it. A message that you send meanwhile joins the work.
+
+- **What an agent can show**: a checklist, a form, a chart, an album, a few buttons, or a field for a secret, whose value it never
+  sees in the conversation.
+- **What it can ask**: when it needs a decision, you get a question. Without an answer after ten minutes, it must not go on with
+  what it was asking about.
+- **The iPhone**: if you let an agent use it, it reads your calendar and your reminders. It asks you before it adds anything to them
+  or gets your position.
+- **The ring around the agent** shows how full its context is. Touch it for the CLI, the model, the effort, the quotas, and to hand
+  the conversation over to another agent.
+- **The model** is also above the field. Another CLI gets the exchanges that it missed. When they are too long, it gets the latest
+  ones and a file with the whole conversation.
+- **When a quota runs out**, continue with another CLI, or wait: if the CLI says when the quota returns, and that is within a day,
+  the message runs again by itself.
+- **`/` at the beginning of the field** lists the commands: `/new`, `/stop`, `/btw` for a question aside, the skills, and those of
+  the CLI, such as `/compact`.
+
+### Go back, or continue elsewhere
+
+Press a message for a while:
+
+- **Revenir à ce message** erases what follows, on the server and on all your devices, files included. From one of your questions, the
+  question goes too, and its text comes back in the field. Nothing brings the rest back. What the agent did, such as a changed file,
+  stays done.
+- **Continuer dans une nouvelle discussion** copies the whole conversation up to that message, its files and its cards included. The
+  first one does not change, and each one then has its own life. From one of your questions, the copy ends at the answer before it,
+  and your question waits in the field.
+
+Claude Code, Codex and opencode can go on from a copy of their own session. When there is no such copy, as with Antigravity, the agent
+gets the exchanges in words. Neither action is there in an incognito conversation.
+
+### Tâches
+
+What the agents do at a given time, and how the last run went. See [Scheduled tasks](#scheduled-tasks).
+
+### Fichiers
+
+What you sent and what the agents made: photos, documents and web pages, in folders if you like. A web page opens in the app. It
+reaches neither the iPhone nor your server. It can suggest an answer, which only you can send.
+
+### Réglages
+
+| | |
+|---|---|
+| **Agents** | [Each agent](#agents), and what it may do. The first one answers when you choose none. |
+| **Application** | Theme, vibrations, language of the dictation, speed of the reading, photos in full size. |
+| **Modèles** | For each CLI, the models to pin or to hide. |
+| **Notifications**, **Autorisations** | What this iPhone rings for, and what iOS lets the app do. |
+| **Quotas** | What is left of each subscription, and the button that signs a CLI in. |
+| **Secrets** | Their names, and the agents that have each one. |
+| **Outils** | The skills and the MCP servers, and who uses them. |
+| **Mémoire** | [Each fact](#memory), and the history of the changes. |
+| **Rangement** | Archives, room used on the server, and the export. |
+| **Appareils** | The paired devices. You can remove one at once. |
+| **Serveur** | The address, the update, the checks of `suba doctor`, and the end of the pairing. |
+
+Pinned models come first wherever you choose one. Hidden ones are only in **Modèles**, except the one in use. A new model shows until
+you hide it. These choices stay on the iPhone.
+
+### Out of the app
+
+- Notifications that you answer in place, and Live Activities that follow an answer on the lock screen.
+- Widgets, controls and Siri shortcuts to start a conversation, dictate or send a photo. The Action button can run them.
+- The share sheet, to send something from another app.
+
+## Agents
+
+An agent has a name, instructions, a CLI, a model, an effort, a folder of the server where it works, and a voice. Its rights:
+
+| | |
+|---|---|
+| **Terminal et fichiers** | Commands and files, with all the rights of your user account. |
+| **Web** | Search and pages. |
+| **Lire la mémoire générale**, **Y écrire**, **Sa propre mémoire** | See [Memory](#memory). |
+| **Mon iPhone** | Reminders, calendar, position. |
+| **Agir sans me demander** | It no longer asks before something that cannot be undone. |
+
+The agent that the server creates has its terminal. One that you create in the app does not, until you turn it on. Then come the
+secrets, the skills and the MCP servers that it has. An agent without its terminal has no skill.
+
+## Memory
+
+There are two kinds. Each line is one fact.
+
+| | | |
+|---|---|---|
+| **General**, shared | `~/.suba/workspace/USER.md` | Who you are, 2,000 characters |
+| | `~/.suba/workspace/MEMORY.md` | Everything else, 4,000 characters |
+| **An agent's own** | `OWN_MEMORY.md`, in its folder of `~/.suba/agents` | What helps in its subject, 8,000 characters |
+
+For each agent, choose if it reads the general memory, and if it writes in it. When it does not write there, it can have a memory of
+its own. So what an agent learns goes to one place at most. With neither, it keeps nothing.
+
+- **After each conversation**: once it has been quiet for 45 minutes, the agent's CLI reads what you wrote or said in it, voice notes
+  included, and notes the lasting facts. Most of the time there are none in the general memory. Each fact must quote your exact words.
+  Locked and incognito conversations, tasks and webhooks are left out.
+- **At night**, after 3:00, it merges the facts that say the same thing, shortens them, and removes what is over. It never adds any.
+- **At any time**, tell an agent that has its terminal to remember or forget something. You can also change a fact yourself in
+  **Réglages › Mémoire**.
+
+**Historique**, on that page, shows each change with your words, and undoes them one by one. These readings use a little of your quota,
+with a light model first. `memory_review: false` turns off both the notes and the nightly tidying.
+
+An agent that reads the general memory can also search your past conversations, whoever they were with. One that only has its own
+memory searches its own. Locked ones stay out of reach of that search.
+
+## Scheduled tasks
+
+Ask in your own words, in a conversation: "every Monday at 9, list my meetings". The task then shows in **Tâches**, where you can run
+it, pause it, change its schedule or its agent, and delete it.
+
+| **Discussions** | |
+|---|---|
+| **Une par exécution** | Each run has its own conversation. This is the default. |
+| **Toutes ensemble** | One conversation, but each run knows nothing of the ones before. |
+| **Qui se suivent** | One conversation, and each run gets what was said there lately, your replies included. |
+
+- A task missed while the server was off runs once when it is back. A run cut by a restart does not start again by itself.
+- When no judgment is needed, ask for a script. It runs without an agent and uses no quota. You get what it prints, nothing when it
+  prints nothing, and its error when it fails. It has 10 minutes at most. Only an agent with its terminal can make one.
+- The answer of a recurring task arrives without ringing. Scripts, tasks that run once and failures ring. **Sonner** and
+  **Ne plus sonner** change it.
+- `fallback` in `config.yaml` names the CLI and the model that take over when the chosen one has no quota left or does not answer.
+  It is only for tasks and webhooks.
+
+## Notifications
+
+Create a key for Apple's notifications in your developer account, copy it to the server, and fill in `push`:
+
+```yaml
+push: {key: ~/.suba/apns.p8, key_id: ABC1234567, team_id: DEF1234567, topic: your.app.bundle.id}
+```
+
+`topic` is the bundle identifier that you [chose for the app](#build-and-test). The server sends the notifications straight to Apple.
+**Masquer le contenu**, in **Réglages › Notifications**, keeps their words on your server. A locked conversation always does.
+
+## Voice
+
+- **Dictate**: touch the microphone. The iPhone writes the words itself.
+- **Send a voice note**: hold the microphone. The iPhone writes it down when it knows the language. Otherwise the server does, with
+  the `stt` extra.
+- **Have an answer read aloud**: the server needs the `tts` extra, which uses Microsoft's voices, or a key for Google's.
+
+To add the extras, run the installer again, then `suba service`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/emilienrk/suba/main/install.sh | SUBA_EXTRAS="tts stt" bash
+```
+
+### Google's voices
+
+Google's Chirp 3 HD voices need a key, and no extra:
+
+1. In a project of [Google Cloud](https://console.cloud.google.com) that has billing, enable the Cloud Text-to-Speech API.
+2. In *APIs & Services › Credentials*, create an API key. Restrict it to the Cloud Text-to-Speech API, and to the public address of
+   your server if that never changes. Or in one line:
+   `gcloud services api-keys create --display-name=suba --api-target=service=texttospeech.googleapis.com --allowed-ips=203.0.113.7`
+3. Add `GOOGLE_TTS_API_KEY=…` to `~/.suba/.env`: no need to restart. `suba doctor` tries it.
+
+Google gives a million characters a month, then bills. suba counts those that it sends and stops at 900,000: the `tts` extra then
+takes over, as it does whenever Google fails. The million is for the whole billing account, and suba only knows its own part:
+`google_voice.monthly_characters` lowers the limit. `google_voice.voice` and `google_voice.speed` choose the voice and its speed.
+
+To hear a few voices first, from `server/`: `uv run python -m tests.voices`.
+
+## MCP servers, skills and webhooks
+
+Declare an MCP server once, and every CLI gets it. The app then chooses which agents have it:
+
+```yaml
+mcp_servers:
+  mail:
+    url: https://mail.example/mcp
+    headers: {Authorization: "Bearer ${MAIL_TOKEN}"}   # MAIL_TOKEN is in .env
+```
+
+Skills are folders of `~/.suba/workspace/skills`, each with its `SKILL.md`. An agent makes one when you ask for it.
+
+Other programs can wake an agent, and you get its answer. Set a `WEBHOOK_SECRET` of at least 16 characters in `.env`, then:
+
+```sh
+curl -H "X-Webhook-Secret: $WEBHOOK_SECRET" -d '{"status": "down"}' http://127.0.0.1:8766/v1/webhook/monitoring
+```
+
+`webhooks` in `config.yaml` says what to do with each name, and which agent does it.
+
+## Backup
+
+- **Réglages › Rangement › Tout exporter** gives an archive with the conversations, the files, the memory, the skills, the
+  instructions of the agents and `config.yaml`. The secrets are not in it.
+- `sqlite3 ~/.suba/data.db ".backup copy.db"` copies the conversations, the tasks and the settings of the agents while the server
+  runs. The files, the memory and the secrets are next to it, in `~/.suba`.
+
+## Updates
+
+The CLIs update every night at 4:00, and each new version is tried with a real message. `updates` in `config.yaml` changes the time, or
+turns this off.
+
+Suba itself only updates when you ask: **Réglages › Serveur › Mettre à jour**. It updates the CLIs, then the server, which waits for the
+agents to finish before it restarts. If the new version cannot load, the former one is put back. The app does not update itself: pull
+the repository, and build it again.
+
+## Security and the limits of the rights
+
+- **Nothing that an agent with its terminal does is blocked or confirmed.** It is told to ask you before something destructive, paid or
+  visible from outside, but it decides. It runs as your user account.
+- **Devices.** The key of a device stays on it. Only the server can make a pairing code: nobody can add a device from a stolen iPhone.
+- **Secrets** stay in `~/.suba/.env`. The app writes them, and nobody reads them back. They are masked in what the agents write, but an
+  agent with a terminal could read that file.
+- **Without its terminal**, an agent can only read the files that you attach. It still has its MCP servers: choose those too.
+- **Turning the web off** does not stop an agent that has a terminal, and Antigravity keeps its web search.
+- **The general memory closed to an agent** is not copied to it. With a terminal it could still open the file: it is only told not to.
+  The same goes for the memory that another agent has of its own, and for the skills that you did not give it.
+- **An answer that you have read aloud** goes to Google or to Microsoft. Nothing of an incognito conversation does.
+- **The CLIs keep their own copy** of each conversation. Deleting one here erases it there too. If a CLI cannot do it at once, suba
+  tries again every hour.
+
+## When something is wrong
+
+`suba doctor` on the server, or **Réglages › Serveur › Lancer le diagnostic**, checks the installation. The logs:
+
+```sh
+journalctl --user -u suba.service -f
+```
+
+## Uninstall
+
+`suba uninstall` removes the service, the command and the code. It asks whether to keep your data or to delete everything. The agents
+and their logins stay.
+
+## The trial server
+
+`tests.trial` is a server with fake agents, to [try the app](../README.md#try-it-without-an-account-or-a-server) or to work on it. With
+Docker and without uv, from the root of the repository:
+
+```sh
+docker run --rm -it --init --network host -v "$PWD/server:/server:ro" -w /server -e UV_PROJECT_ENVIRONMENT=/tmp/venv \
+  ghcr.io/astral-sh/uv:python3.14-trixie-slim uv run --frozen python -m tests.trial
+```
+
+`--network host` lets the simulator reach the server: OrbStack does it as it is, Docker Desktop has a setting for it.
+
+The link that it prints works once, for five minutes. Besides `SAY some text`, `HOLD name` makes an agent work until the file
+`name.released` exists in the folder of the fake agents.
+
+## Build and test
+
+### The server
+
+From `server/`, with [uv](https://docs.astral.sh/uv/):
+
+```sh
+uv run pytest && uv run mypy && uv run ruff check .
+uv run python -m tests.trial                   # a server with fake agents, and a pairing code
+uv run python -m tests.client 'suba://pair#…'  # a client in the terminal
+uv run python -m tests.real claude             # the rights and the erasing, with a real CLI: uses its quota
+```
+
+### The app
+
+It needs Xcode 27, and an iPhone with iOS 27 or a simulator, which takes no signing. For an iPhone, say who signs the app:
+
+```sh
+cp ios/Config/Local.example.xcconfig ios/Config/Local.xcconfig   # then write your team and a bundle identifier of your own
+open ios/Suba.xcodeproj                                          # choose your iPhone, and run
+```
+
+Git ignores `Local.xcconfig`. The notifications need that same bundle identifier in `push.topic`, on the server.
+
+```sh
+cd ios/SubaKit && swift test   # everything without a screen, on the Mac, some of it against the real server, with uv
+```
+
+`UITests` goes through the app against a trial server that runs on the Mac without Docker. Give it the port in
+`TEST_RUNNER_SUBA_TRIAL_PORT`, and in `TEST_RUNNER_SUBA_TRIAL_FOLDER` the `/private/tmp/suba-…` that `tests.trial` shows, without the
+last `/suba`. `FluidityTests` measures how smooth the list is: those numbers only mean something on an iPhone.
