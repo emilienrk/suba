@@ -58,8 +58,16 @@ final class Attachments {
     }
 
     /// Those of an incognito conversation that became one like the others: its files have moved, and the place is only here.
-    func kept() -> Attachments {
-        let kept = Attachments(conversation: conversation, client: client)
+    func kept() -> Attachments { reopened(in: conversation, isIncognito: false) }
+
+    /// The same, in a conversation that takes the place of this one.
+    func moved(to other: String, isIncognito: Bool) throws -> Attachments {
+        try drafts.move(to: isIncognito ? client.incognitoDrafts(other) : client.attachmentDrafts(other))
+        return reopened(in: other, isIncognito: isIncognito)
+    }
+
+    private func reopened(in conversation: String, isIncognito: Bool) -> Attachments {
+        let kept = Attachments(conversation: conversation, client: client, isIncognito: isIncognito)
         kept.place = place
         return kept
     }

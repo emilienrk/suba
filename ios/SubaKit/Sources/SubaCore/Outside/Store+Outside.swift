@@ -62,9 +62,19 @@ extension Store {
 
     /// For the badge of the app: the conversations with something new, counted like the server does.
     public func unread() throws -> Int {
-        try database.read { db in
-            try Int.fetchOne(db, sql: "SELECT count(*) FROM conversations WHERE NOT archived AND coalesce(edited, json) ->> '$.unread' > 0") ?? 0
-        }
+        try database.read { try Self.unread($0) }
+    }
+
+    /// The same, at each change. Those of the tasks and webhooks only when `isAutomatic`.
+    public func followingUnread(isAutomatic: Bool? = nil) -> some AsyncSequence<Int, any Error> & Sendable {
+        ValueObservation.tracking { try Self.unread($0, isAutomatic: isAutomatic) }.removeDuplicates().values(in: database)
+    }
+
+    private static func unread(_ db: Database, isAutomatic: Bool? = nil) throws -> Int {
+        try Int.fetchOne(db, sql: """
+            SELECT count(*) FROM conversations WHERE NOT archived AND coalesce(edited, json) ->> '$.unread' > 0
+                AND (?1 IS NULL OR (origin != 'app') = ?1)
+            """, arguments: [isAutomatic]) ?? 0
     }
 
     /// Among these, the notifications that have nothing left to say: what they announce was read, or answered, here or on another

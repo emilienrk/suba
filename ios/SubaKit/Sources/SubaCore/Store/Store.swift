@@ -54,9 +54,9 @@ public final class Store: Sendable {
         try? database.close()
     }
 
-    /// The journal still holds the text of what was deleted, until this.
-    func emptyJournal() {
-        _ = try? database.writeWithoutTransaction { db in try db.checkpoint(.truncate) }
+    /// The journal still holds the text of what was deleted, until this. It waits for those who read: they would make it fail.
+    func emptyJournal() throws {
+        _ = try database.barrierWriteWithoutTransaction { db in try db.checkpoint(.truncate) }
     }
 }
 

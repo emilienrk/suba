@@ -7,10 +7,18 @@ extension Client {
     static let incognitoLasts: Duration = .seconds(15 * 60)
 
     /// The conversation shows.
-    public func openIncognito(_ id: String, agent: String) async throws {
-        shownIncognito[id] = agent
+    public func openIncognito(_ id: String, _ choice: Conversation.Choice) async throws {
+        shownIncognito[id] = choice
         try remember(unclosed.union([id]))
-        try await api.openIncognito(id, agent: agent)
+        try await enterIncognito(id, choice)
+    }
+
+    /// Does nothing when the server has it already. The first `choice` goes with it: the user may have changed it since.
+    func enterIncognito(_ id: String, _ choice: Conversation.Choice) async throws {
+        try await api.openIncognito(id, agent: choice.agent)
+        guard live.rooms[id] == nil, choice != .init(agent: choice.agent) else { return }
+        try await api.changeConversations([id], ConversationChanges(
+            backend: choice.backend.map { $0 }, model: choice.model.map { $0 }, effort: choice.effort.map { $0 }))
     }
 
     /// Until it is closed or kept, whether the server has it yet or not.
@@ -31,9 +39,7 @@ extension Client {
         shownIncognito[id] = nil
         try? remember(unclosed.subtracting([id]))
         try? store.keep(draft: draft, of: id)
-        let drafts = attachmentDrafts(id).folder
-        try? FileManager.default.createDirectory(at: drafts.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? FileManager.default.moveItem(at: incognitoDrafts(id).folder, to: drafts)
+        try? incognitoDrafts(id).move(to: attachmentDrafts(id))
         _ = await store.reaches(.seconds(3)) { (try? $0.conversation(id)) != nil }
         // The server gives an incognito one no title. This is the one that it gives to the others.
         if let first, try store.conversation(id)?.title.isEmpty == true {

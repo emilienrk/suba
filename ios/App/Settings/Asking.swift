@@ -72,8 +72,9 @@ final class Errand {
 }
 
 extension View {
-    func alert(_ errand: Errand) -> some View {
-        alert("Ça n’a pas marché", isPresented: Binding { errand.problem != nil } set: { if !$0 { errand.problem = nil } }) {} message: {
+    /// `isElsewhere`: a sheet that covers this view shows it.
+    func alert(_ errand: Errand, isElsewhere: Bool = false) -> some View {
+        alert("Ça n’a pas marché", isPresented: Binding { !isElsewhere && errand.problem != nil } set: { if !$0 { errand.problem = nil } }) {} message: {
             Text(errand.problem ?? "")
         }
     }

@@ -26,6 +26,45 @@ final class TidyingTests: TrialCase {
         app.buttons[action].firstMatch.tap()
     }
 
+    /// The answer comes while the user is elsewhere, and is read when the conversation opens.
+    func testUnread() async throws {
+        let title = "Non lue \(unique)", id = try await conversation(title)
+        try launchPaired()
+        let line = discussion(title), tab = app.tabBars.buttons["Discussions"]
+        XCTAssert(line.waitForExistence(timeout: 10))
+        func eventuallySays(_ isUnread: Bool) async {
+            let says = NSPredicate(format: isUnread ? "label CONTAINS 'à lire'" : "NOT label CONTAINS 'à lire'")
+            await fulfillment(of: [expectation(for: says, evaluatedWith: line)], timeout: 20)
+        }
+        func open() {
+            line.tap()
+            XCTAssert(field.waitForExistence(timeout: 5))
+        }
+        func leave() {
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            XCTAssert(tab.waitForExistence(timeout: 5))
+        }
+        open()
+        leave()
+        await eventuallySays(false)
+        let before = tab.value as? String
+
+        _ = try await other.sendIncognito(OutgoingMessage(text: "HOLD \(id)"), to: id)
+        await fulfillment(of: [expectation(for: NSPredicate(format: "label CONTAINS 'Répond en ce moment'"), evaluatedWith: line)], timeout: 20)
+        app.tabBars.buttons["Tâches"].tap()
+        try server.release(id)
+        await fulfillment(of: [expectation(for: NSPredicate(format: "value != %@", before ?? ""), evaluatedWith: tab)], timeout: 20)
+        try shoot("unread-tab")
+        tab.tap()
+        await eventuallySays(true)
+        try shoot("unread")
+
+        open()
+        leave()
+        await eventuallySays(false)
+        await fulfillment(of: [expectation(for: NSPredicate(format: "value == %@", before ?? ""), evaluatedWith: tab)], timeout: 10)
+    }
+
     func testTheMenuOfAConversation() async throws {
         FaceID.enroll()
         let title = "Menu \(Int.random(in: 0..<1_000_000))", new = "Autre \(Int.random(in: 0..<1_000_000))"

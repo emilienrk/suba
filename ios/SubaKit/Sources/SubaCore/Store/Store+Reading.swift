@@ -213,6 +213,12 @@ extension Store {
         }
     }
 
+    /// Nothing of it stays on the disk, nor of what was there before the last words.
+    public func forget(draft conversation: String) throws {
+        try keep(draft: "", of: conversation)
+        try emptyJournal()
+    }
+
     // MARK: Search
 
     /// The same search as the server's, among what is here: titles first, then messages, the latest first. Each word is the

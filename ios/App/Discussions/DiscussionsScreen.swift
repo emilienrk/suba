@@ -9,8 +9,6 @@ struct DiscussionsScreen: View {
     @State private var rows: [ConversationRow]?
     @State private var query = ""
     @State private var isChoosing = false
-    /// Of the conversation that begins.
-    @State private var isIncognito = false
     @State private var renamed: Conversation?
     @State private var deleted: [Conversation] = []
     /// Null: nothing is being selected.
@@ -34,13 +32,7 @@ struct DiscussionsScreen: View {
             .toolbar {
                 if selected == nil {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { start(isIncognito: true) } label: {
-                            Label { Text("Nouvelle discussion incognito") } icon: { Ghost().drawn(24, width: 1.8) }
-                        }
-                        .disabled(client.agents.isEmpty)
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Nouvelle discussion", systemImage: "square.and.pencil") { start(isIncognito: false) }.disabled(client.agents.isEmpty)
+                        Button("Nouvelle discussion", systemImage: "square.and.pencil") { start() }.disabled(client.agents.isEmpty)
                     }
                 } else {
                     ToolbarItemGroup(placement: .bottomBar) { selectionBar }
@@ -52,7 +44,7 @@ struct DiscussionsScreen: View {
             .deleting($deleted) { selected = nil }
             .navigationDestination(for: Router.Chat.self) { ChatScreen(destination: $0).id([$0.id, $0.isIncognito ? "incognito" : ""]) }
         }
-        .sheet(isPresented: $isChoosing) { AgentSheet { router.newConversation(with: $0, isIncognito: isIncognito) } }
+        .sheet(isPresented: $isChoosing) { AgentSheet { router.newConversation(with: $0) } }
         .asksForLostVoice()
     }
 
@@ -111,6 +103,7 @@ struct DiscussionsScreen: View {
         case .rename(let conversation): renamed = conversation
         case .delete(let conversations): deleted = conversations
         case .select(let conversation): selected = [conversation.id]
+        case .putAway: break
         }
     }
 
@@ -140,12 +133,11 @@ struct DiscussionsScreen: View {
             .padding(.vertical, 30)
     }
 
-    private func start(isIncognito: Bool) {
-        self.isIncognito = isIncognito
+    private func start() {
         if client.agents.count > 1 {
             isChoosing = true
         } else if let agent = client.agents.first {
-            router.newConversation(with: agent.id, isIncognito: isIncognito)
+            router.newConversation(with: agent.id)
         }
     }
 }
@@ -173,21 +165,24 @@ private struct FilterBar: View {
     @Binding var filter: ConversationFilter
     let automaticApart: Bool
     @Environment(Client.self) private var client
+    /// The tab counts them too, and they are not in « Tous ».
+    @State private var hasUnreadApart = false
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 chip(.all, Text("Tous"))
                 if client.agents.count > 1 { ForEach(client.agents) { chip(.agent($0.id), Text($0.name)) } }
-                if automaticApart { chip(.automatic, Text("Automatiques")) }
+                if automaticApart { chip(.automatic, Text("Automatiques"), hasDot: hasUnreadApart) }
                 chip(.archived, Text("Archivées"))
             }
             .padding(.horizontal, 16)
         }
         .scrollIndicators(.hidden)
+        .task { do { for try await count in client.store.followingUnread(isAutomatic: true) { hasUnreadApart = count > 0 } } catch {} }
     }
 
-    private func chip(_ value: ConversationFilter, _ name: Text) -> some View {
+    private func chip(_ value: ConversationFilter, _ name: Text, hasDot: Bool = false) -> some View {
         let isOn = filter == value
         return Button { filter = value } label: {
             name
@@ -196,9 +191,11 @@ private struct FilterBar: View {
                 .padding(.horizontal, 15)
                 .frame(minHeight: 44)
                 .background(isOn ? Palette.text : Palette.card, in: .capsule)
+                .overlay(alignment: .topTrailing) { if hasDot { Circle().fill(Palette.accent).frame(width: 11, height: 11) } }
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .accessibilityValue(hasDot ? Text("Non lues") : Text(""))
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

@@ -57,7 +57,7 @@ class TrialCase: XCTestCase {
     private static var isAllowed = false
 
     /// The first message ever is what makes iOS ask. Until it has its answer, the app is not active.
-    private func allowNotifications() {
+    func allowNotifications() {
         guard !Self.isAllowed else { return }
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Autoriser"]
         if allow.waitForExistence(timeout: 3) { allow.tap() }

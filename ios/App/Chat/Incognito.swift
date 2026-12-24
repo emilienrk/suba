@@ -28,9 +28,9 @@ struct Ghost: Shape {
 /// In the place of the agent's.
 struct IncognitoAvatar: View {
     var body: some View {
-        Ghost().drawn(22, width: 1.8)
+        Ghost().drawn(20, width: 1.8)
             .foregroundStyle(.white)
-            .frame(width: 44, height: 44)
+            .frame(width: 36, height: 36)
             .background(Color(hex: "#4b5563")!, in: .circle)
     }
 }
@@ -41,9 +41,6 @@ struct IncognitoWelcome: View {
         VStack(spacing: 12) {
             Ghost().drawn(52, width: 2.8)
             Text("Rien n’est gardé").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            Text("Pas d’historique, pas de mémoire. L’agent peut lire et chercher sur le web, mais il ne modifie rien.")
-                .font(.callout)
-                .foregroundStyle(Palette.muted)
         }
         .foregroundStyle(Palette.text)
         .multilineTextAlignment(.center)
@@ -54,31 +51,25 @@ struct IncognitoWelcome: View {
     }
 }
 
-/// Above the field.
-struct IncognitoBar: View {
+/// Beside the avatar, until the first message.
+struct IncognitoToggle: View {
     let model: ChatModel
+    let turn: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text("Effacée quand tu quittes").frame(maxWidth: .infinity, alignment: .leading)
-            Button { model.keep() } label: {
-                Text("Garder")
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Palette.incognito)
-                    .padding(.horizontal, 16)
-                    .frame(minHeight: 44)
-                    .background(Palette.text, in: .rect(cornerRadius: 14))
-            }
-            .buttonStyle(.plain)
-            .disabled(!model.canKeep)
-            .opacity(model.canKeep ? 1 : 0.4)
-            .accessibilityIdentifier("keep")
+        Button(action: turn) {
+            Ghost().drawn(22, width: 1.8)
+                .foregroundStyle(model.isIncognito ? Palette.incognito : Palette.text)
+                .frame(width: 36, height: 36)
+                .background(model.isIncognito ? Palette.text : .clear, in: .circle)
+                .frame(width: 44, height: 44)
+                .contentShape(.circle)
         }
-        .font(.subheadline)
-        .foregroundStyle(Palette.text)
-        .padding(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 8))
-        .background(Palette.incognito, in: .rect(cornerRadius: 18))
-        .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Palette.muted, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])) }
+        .buttonStyle(.plain)
+        .disabled(!model.canTurn)
+        .accessibilityLabel("Discussion privée")
+        .accessibilityAddTraits(model.isIncognito ? .isSelected : [])
+        .accessibilityIdentifier("incognito")
     }
 }
 

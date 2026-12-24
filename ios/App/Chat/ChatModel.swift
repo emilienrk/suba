@@ -53,6 +53,10 @@ final class ChatModel {
     /// The message whose text is in a sheet, to choose a passage of.
     var selecting: MessageRow?
     var isSearching = false
+    /// « Détails » is open.
+    var isDetailed = false
+    /// The keyboard is there.
+    @ObservationIgnored var isWriting = false
     /// The keyboard is wanted, with the cursor after what is in the field.
     var isAsking = false
     /// Waits for a yes.
@@ -101,11 +105,11 @@ final class ChatModel {
     /// From here to the first frame with messages, which the list ends.
     @ObservationIgnored var opening: OSSignpostIntervalState?
 
-    init(id: String, agent: String?, client: Client, attachments: Attachments, isIncognito: Bool = false) {
+    init(id: String, first: Conversation.Choice, client: Client, attachments: Attachments, isIncognito: Bool = false) {
         opening = Self.signposter.beginInterval("Open")
         (self.id, self.client, self.isIncognito) = (id, client, isIncognito)
         files = isIncognito ? client.incognitoFiles(id) : client.files
-        first = Conversation.Choice(agent: agent ?? client.agents.first?.id ?? "")
+        self.first = first
         draft = Draft(id, isIncognito ? nil : client.store)
         self.attachments = attachments
         guard !isIncognito else {
@@ -148,7 +152,7 @@ final class ChatModel {
     }
 
     private func followRoom() -> Task<Void, Never> {
-        entering = Task { [client, id, first] in try? await client.openIncognito(id, agent: first.agent) }  // each message tries again
+        entering = Task { [client, id, first] in try? await client.openIncognito(id, first) }  // each message tries again
         return Task { [weak self, id, client] in
             // Without a network there is no room, and the conversation ends all the same when the app was away for too long.
             var wasShown = false, wasThere = false
@@ -361,6 +365,37 @@ final class ChatModel {
         } catch {
             justSent = nil
             return false
+        }
+    }
+
+    /// Nothing was said yet: it can still become private, or stop being.
+    var isNew: Bool { isEmpty && (isIncognito || conversation == nil) }
+
+    var canTurn: Bool { isNew && !errand.isRunning && !attachments.isPreparing && voice.isIdle }
+
+    /// What takes its place, private or not any more, with what was being written. Under another id, so that nothing on this
+    /// iPhone leads to a private one. Null when it did not work, and this one goes on.
+    func turned() -> ChatModel? {
+        guard canTurn else { return nil }
+        // A voice note that did not leave: the user first sends it, or deletes it.
+        if !isIncognito, Voice.shared.recorder.hasLeft(in: id) {
+            voice.open()
+            return nil
+        }
+        let words = draft.text, other = newID()
+        draft.text = ""  // `close` would write it again
+        do {
+            if !isIncognito { try client.store.forget(draft: id) }
+            let turned = ChatModel(
+                id: other, first: choice, client: client, attachments: try attachments.moved(to: other, isIncognito: !isIncognito),
+                isIncognito: !isIncognito)
+            turned.draft.text = words
+            turned.isAsking = isWriting
+            return turned
+        } catch {
+            draft.text = words
+            errand.problem = error.words()
+            return nil
         }
     }
 
@@ -643,6 +678,8 @@ final class ChatModel {
 
     var agent: Agent? { client.agent(choice.agent) }
     var backend: String { choice.backend ?? agent?.backend ?? "" }
+    /// What the model goes back to when none is chosen.
+    var agentModel: String? { agent?.models[backend] }
 }
 
 extension UIApplication {

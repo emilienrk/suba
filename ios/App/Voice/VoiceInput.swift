@@ -50,6 +50,8 @@ final class VoiceInput {
         self.send = send
     }
 
+    var isIdle: Bool { gesture.phase == .idle && !isDictating && !isWriting }
+
     /// How loud the voice is, between 0 and 1.
     var height: Double { isDictating ? voice.dictation.height : voice.recorder.heights.last ?? 0 }
     var seconds: Double { voice.recorder.seconds }

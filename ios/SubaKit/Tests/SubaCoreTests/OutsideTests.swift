@@ -148,6 +148,10 @@ import Testing
         #expect(try store.unread() == 2)
         try store.markRead("a", through: 9)
         #expect(try store.unread() == 1)
+        try await store.apply(["conversations": [Wrote.conversation("hook", rev: 2, ["unread": 1, "origin": "webhook:ci"])]], 2)
+        var all = store.followingUnread().makeAsyncIterator(), automatic = store.followingUnread(isAutomatic: true).makeAsyncIterator()
+        #expect(try await all.next() == 2)
+        #expect(try await automatic.next() == 1)
     }
 
     @Test func whatANotificationStillHasToSay() async throws {

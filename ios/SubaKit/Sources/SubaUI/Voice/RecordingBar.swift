@@ -39,7 +39,10 @@ public struct RecordingBar: View {
                     .foregroundStyle(Palette.text)
                     .fixedSize()
                     .accessibilityIdentifier("voice-time")
-                if gesture.isLocked { controls } else { hint }
+                if gesture.isLocked { controls } else {
+                    wave
+                    hint
+                }
             }
             .padding(.leading, 16)
             .padding(.trailing, gesture.isLocked ? 0 : 16)
@@ -58,9 +61,7 @@ public struct RecordingBar: View {
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            WaveformView(heights: heights, shape: .live, color: Palette.muted)
-                .frame(height: 24)
-                .frame(maxWidth: .infinity)
+            wave
         }
         Button { perform(state == .paused ? .resume : .pause) } label: {
             symbol(state == .paused ? "mic.fill" : "pause.fill", color: state == .paused ? Palette.danger : Palette.text)
@@ -71,24 +72,21 @@ public struct RecordingBar: View {
         .accessibilityIdentifier("voice-pause")
     }
 
-    private var hint: some View {
-        ViewThatFits(in: .horizontal) {
-            hint("Glisse pour annuler")
-            hint("Annuler")
-            Image(systemName: "chevron.left")
-        }
-        .font(.subheadline)
-        .foregroundStyle(gesture.canceling > 0.6 ? Palette.danger : Palette.muted)
-        .opacity(1 - gesture.canceling * 0.6)
-        .offset(x: -gesture.canceling * 40)
-        .frame(maxWidth: .infinity)
-        .clipped()
+    /// What the microphone hears: a line of dots is a silence.
+    private var wave: some View {
+        WaveformView(heights: heights, shape: .live, color: Palette.text)
+            .frame(height: 26)
+            .frame(maxWidth: .infinity)
+            .opacity(1 - gesture.canceling * 0.7)
     }
 
-    private func hint(_ text: LocalizedStringKey) -> some View {
-        Label { Text(text, bundle: .module) } icon: { Image(systemName: "chevron.left") }
-            .labelIconToTitleSpacing(6)
-            .lineLimit(1)
+    private var hint: some View {
+        Label { Text("Annuler", bundle: .module) } icon: { Image(systemName: "chevron.left") }
+            .labelIconToTitleSpacing(4)
+            .font(.footnote)
+            .foregroundStyle(gesture.canceling > 0.6 ? Palette.danger : Palette.muted)
+            .fixedSize()
+            .offset(x: -gesture.canceling * 24)
     }
 
     private func symbol(_ name: String, color: Color) -> some View {

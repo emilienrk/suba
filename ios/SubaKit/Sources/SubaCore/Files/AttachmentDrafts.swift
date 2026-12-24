@@ -65,6 +65,13 @@ public struct AttachmentDrafts: Sendable {
         try? FileManager.default.removeItem(at: folder)
     }
 
+    /// To another conversation, without a copy.
+    public func move(to other: AttachmentDrafts) throws {
+        guard folder.exists else { return }
+        try FileManager.default.createDirectory(at: other.folder.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: folder, to: other.folder)
+    }
+
     /// Erases those of the conversations that were deleted, or that never began: nothing leads there once the app was closed.
     /// What came after `date` may be on the screen.
     @concurrent fileprivate static func sweep(_ drafts: URL, before date: Date, _ store: Store) async {

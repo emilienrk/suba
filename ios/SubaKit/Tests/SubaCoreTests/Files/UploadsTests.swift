@@ -304,7 +304,7 @@ typealias Attachment = SubaCore.Attachment
         let launched = try await launch(), server = launched.server, client = try client(await pair(server)), conversation = newID()
         client.resume()
         try await until("the first connection") { client.isConnected }
-        try await client.openIncognito(conversation, agent: "assistant")
+        try await client.openIncognito(conversation, .init(agent: "assistant"))
         let photo = try file("très secret.bin", size: 20 << 20)
         try await client.sendIncognito(OutgoingMessage(id: "m", text: "SAY vu"), with: [photo], to: conversation)
         try await until("the agent has it") { client.live.rooms[conversation]?.messages.last?.role == .agent }
@@ -317,7 +317,7 @@ typealias Attachment = SubaCore.Attachment
         #expect(!url.exists)
 
         // The app is killed before the end of another one.
-        try await client.openIncognito("other", agent: "assistant")
+        try await client.openIncognito("other", .init(agent: "assistant"))
         try await client.sendIncognito(OutgoingMessage(id: "n", text: "SAY vu"), with: [photo], to: "other")
         #expect(Hideout.all.exists)
         _ = try Client(trial: Store())
@@ -332,7 +332,7 @@ typealias Attachment = SubaCore.Attachment
         var client = try self.client(credentials)
         client.resume()
         try await until("the first connection") { client.isConnected }
-        try await client.openIncognito(id, agent: "assistant")
+        try await client.openIncognito(id, .init(agent: "assistant"))
         try await client.sendIncognito(OutgoingMessage(id: "m", text: "SAY vu"), to: id)
         try await until("the answer") { client.live.rooms[id]?.messages.last?.text == "vu" }
         await client.close()
@@ -354,7 +354,7 @@ typealias Attachment = SubaCore.Attachment
         let launched = try await launch(), server = launched.server, client = try client(await pair(server)), id = newID()
         client.resume()
         try await until("the first connection") { client.isConnected }
-        try await client.openIncognito(id, agent: "assistant")
+        try await client.openIncognito(id, .init(agent: "assistant"))
         try await until("it is open") { client.live.rooms[id] != nil }
         client.closeOldIncognito(since: .now - .seconds(14 * 60))
         #expect(client.isShown(incognito: id))
@@ -365,9 +365,25 @@ typealias Attachment = SubaCore.Attachment
         // Opened without a network, it has no room, and it ends too.
         await client.pause()
         let unknown = newID()
-        client.shownIncognito[unknown] = "assistant"
+        client.shownIncognito[unknown] = .init(agent: "assistant")
         client.closeOldIncognito(since: .now - .seconds(16 * 60))
         try await until("it is over") { !client.isShown(incognito: unknown) }
+        await client.close()
+    }
+
+    /// It was chosen before the conversation became private.
+    @Test func anIncognitoOneBeginsWithItsEffort() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let launched = try await launch(), client = try client(await pair(launched.server)), id = newID(), old = newID()
+        client.resume()
+        try await until("the first connection") { client.isConnected }
+        try client.attachmentDrafts(old).keep(.ready(try await Preparation.prepare(
+            try file("a.txt", size: 10).url, in: client.attachmentDrafts(old).folder)))
+        try client.attachmentDrafts(old).move(to: client.incognitoDrafts(id))
+        #expect(!client.attachmentDrafts(old).folder.exists && client.incognitoDrafts(id).waiting().count == 1)
+        try await client.openIncognito(id, .init(agent: "assistant", effort: "high"))
+        try await until("its effort") { client.live.rooms[id]?.conversation.effort == "high" }
+        await client.closeIncognito(id)
         await client.close()
     }
 
@@ -376,7 +392,7 @@ typealias Attachment = SubaCore.Attachment
         let launched = try await launch(), server = launched.server, client = try client(await pair(server)), id = newID()
         client.resume()
         try await until("the first connection") { client.isConnected }
-        try await client.openIncognito(id, agent: "assistant")
+        try await client.openIncognito(id, .init(agent: "assistant"))
         try await client.sendIncognito(OutgoingMessage(id: "m", text: "SAY vu"), to: id)
         try await until("the answer") { client.live.rooms[id]?.messages.last?.text == "vu" }
         #expect(try client.store.conversation(id) == nil)
