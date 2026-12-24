@@ -268,6 +268,18 @@
     "Application" : {
 
     },
+    "APPROVAL" : {
+      "comment" : "Words of a notification: the server only sends this key.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’agent demande ton accord."
+          }
+        }
+      }
+    },
     "Appuie encore pour envoyer" : {
 
     },
@@ -858,6 +870,18 @@
         }
       }
     },
+    "HIDDEN_APPROVAL" : {
+      "comment" : "Words of a notification: the server only sends this key.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un agent demande ton accord."
+          }
+        }
+      }
+    },
     "HIDDEN_FAILURE" : {
       "comment" : "Words of a notification: the server only sends this key.",
       "extractionState" : "manual",
@@ -1133,6 +1157,9 @@
 
     },
     "Lecture seule" : {
+
+    },
+    "Les autres se déclarent sur le serveur, dans `config.yaml`." : {
 
     },
     "Les choix se lisent avec une connexion." : {
@@ -1478,6 +1505,9 @@
     "Pouls" : {
 
     },
+    "Pour ce qui compte, il te demande chaque fois. Il ne voit ni tes discussions verrouillées, ni la valeur de tes secrets." : {
+
+    },
     "Pour en créer une, demande-la dans une discussion : « tous les lundis à 9 h, liste mes rendez-vous »." : {
 
     },
@@ -1518,6 +1548,12 @@
 
     },
     "Quotas" : {
+
+    },
+    "Range tes discussions et règle l’app à ta place." : {
+
+    },
+    "Range tes discussions et règle l’app à ta place. Il te demande avant ce qui compte." : {
 
     },
     "Rangement" : {
@@ -1904,6 +1940,9 @@
     "Tous les agents" : {
 
     },
+    "Tous les autres" : {
+
+    },
     "Tous les jours" : {
 
     },
@@ -1959,6 +1998,9 @@
 
     },
     "Un agent me pose une question" : {
+
+    },
+    "Un agent peut ranger tes discussions et tes fichiers, créer d’autres agents ou changer les réglages." : {
 
     },
     "Un bloc par abonnement, avec ses propres limites. Rien n’est additionné." : {
