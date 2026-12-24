@@ -22,6 +22,7 @@ final class MessageListController: UIViewController {
     let model: ChatModel
     private let list = RowList()
     private let composer: UIHostingController<ComposerView>
+    private lazy var shadeTop = bottomShade.topAnchor.constraint(equalTo: composer.view.topAnchor, constant: 48 - ShadeView.softness)
     private lazy var composerHeight = composer.view.heightAnchor.constraint(equalToConstant: 60)
     /// Only when `keyboardLayoutGuide` missed the keyboard.
     private lazy var aboveKeyboard = composer.view.bottomAnchor.constraint(lessThanOrEqualTo: view.bottomAnchor)
@@ -47,9 +48,10 @@ final class MessageListController: UIViewController {
     init(model: ChatModel) {
         self.model = model
         newest = model.rows.first?.id
-        composer = UIHostingController(rootView: ComposerView(model: model) { _ in })
+        composer = UIHostingController(rootView: ComposerView(model: model, onResize: { _ in }, onPlaceEngine: { _ in }))
         super.init(nibName: nil, bundle: nil)
-        composer.rootView = ComposerView(model: model) { [weak self] in self?.resizeComposer($0) }
+        composer.rootView = ComposerView(
+            model: model, onResize: { [weak self] in self?.resizeComposer($0) }, onPlaceEngine: { [weak self] in self?.shadeTop.constant = $0 + 8 - ShadeView.softness })
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -112,7 +114,7 @@ final class MessageListController: UIViewController {
             topShade.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             topShade.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             topShade.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: ShadeView.softness),
-            bottomShade.topAnchor.constraint(equalTo: composer.view.topAnchor, constant: 4 - ShadeView.softness),
+            shadeTop,
             bottomShade.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             bottomShade.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             bottomShade.bottomAnchor.constraint(equalTo: view.bottomAnchor),

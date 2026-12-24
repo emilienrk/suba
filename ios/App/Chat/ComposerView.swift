@@ -7,6 +7,9 @@ struct ComposerView: View {
     let model: ChatModel
     /// The bar grows with the text, and the list has to make room.
     let onResize: (CGFloat) -> Void
+    /// Where the choice of the model ends, from the top of the bar: the messages still show beside it.
+    let onPlaceEngine: (CGFloat) -> Void
+    private static let space = "composer"
     @State private var isFull = false
     @FocusState private var isFocused: Bool
 
@@ -17,7 +20,7 @@ struct ComposerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let start = model.commandStart { CommandList(model: model, start: start) }
-            EngineMenu(model: model)
+            EngineMenu(model: model).onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).maxY }, action: onPlaceEngine)
             VoiceNotice(voice: model.voice)
             AttachmentsRow(attachments: model.attachments)
             field
@@ -25,6 +28,7 @@ struct ComposerView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .fixedSize(horizontal: false, vertical: true)
+        .coordinateSpace(.named(Self.space))
         .onGeometryChange(for: CGFloat.self, of: \.size.height, action: onResize)
         .frame(maxHeight: .infinity, alignment: .bottom)
         .onChange(of: isFocused) { model.isWriting = isFocused }
