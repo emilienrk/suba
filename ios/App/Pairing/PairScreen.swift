@@ -59,7 +59,10 @@ struct PairScreen: View {
                 if isPairing { Text("Connexion à \(address)…").font(.footnote).foregroundStyle(Palette.muted) }
             }
             .padding(.horizontal, 24)
+            .padding(.top, typeSize.isAccessibilitySize ? 8 : 0)
             .padding(.bottom, 8)
+            // The largest texts would show all around the button.
+            .background(typeSize.isAccessibilitySize ? Palette.background : .clear)
         }
         .sheet(isPresented: $isScanning) {
             ScannerSheet { link in
