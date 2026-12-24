@@ -468,7 +468,9 @@ async def test_a_copy_starts_nothing(suba: Harness, monkeypatch: pytest.MonkeyPa
     assert [tuple(row) for row in suba.store._db.execute("SELECT * FROM settings")] == [tuple(row) for row in settings]
     conversation = next(one for one in (await client.call("GET", "/bootstrap"))["conversations"] if one["id"] == "new")
     assert conversation["unread"] == 0 and conversation["read_through"] == made[-1]["position"]
-    assert suba.store.typed("main", 0) and suba.store.typed("new", 0) == {}  # for the review of the memory
+    # Nothing of it is for the review of the memory.
+    assert suba.store.own_words("main") and suba.store.own_words("new") == {}
+    assert "new" not in dict(suba.store.quiet_conversations(0, 2**62))
     await refused(client.call("POST", f"/messages/{made[-1]['id']}/retry", {}), "conflict", 409)
     await refused(client.call("POST", f"/messages/{made[1]['id']}/resume"), "conflict", 409)
     assert suba.store.message(failed["id"]).retry_at  # type: ignore[union-attr]

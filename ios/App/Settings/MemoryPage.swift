@@ -2,7 +2,7 @@ import SubaCore
 import SubaUI
 import SwiftUI
 
-/// Each fact, with the words that it comes from, and what the agents changed lately.
+/// Each fact, with the words that it comes from.
 struct MemoryPage: View {
     @Environment(Client.self) private var client
     @State private var memory = Remote<Memory>()
@@ -22,7 +22,6 @@ struct MemoryPage: View {
         SettingsForm {
             RemoteRow(remote: memory, retry: load)
             if let known = memory.value {
-                Section {} footer: { Text("Ce que tes agents savent de toi. Ils la partagent, si tu leur en donnes le droit.").foregroundStyle(Palette.muted) }
                 ForEach(known.files) { file in Section(Self.title(file.name)) { facts(of: nil, file) } }
                 ForEach(known.agents ?? []) { own in
                     if let agent = client.agent(own.id) {
@@ -31,8 +30,8 @@ struct MemoryPage: View {
                         }
                     }
                 }
-                if !known.recent.isEmpty {
-                    Section("Modifications récentes") { ForEach(known.recent, id: \.change.id) { change($0.change, of: $0.agent) } }
+                if !known.history.isEmpty {
+                    Section { NavigationLink("Historique", value: SettingsPage.memoryHistory).accessibilityIdentifier("history") }
                 }
             }
         }
@@ -63,6 +62,31 @@ struct MemoryPage: View {
         default: "\(file)"
         }
     }
+}
+
+/// What the agents learnt, merged and removed, to take any of it back.
+struct MemoryHistoryPage: View {
+    @Environment(Client.self) private var client
+    @State private var memory = Remote<Memory>()
+    @State private var errand = Errand()
+
+    var body: some View {
+        SettingsForm {
+            RemoteRow(remote: memory, retry: load)
+            if let known = memory.value {
+                if known.history.isEmpty { Text("Rien pour l’instant").foregroundStyle(Palette.muted) }
+                ForEach(known.history, id: \.change.id) { change($0.change, of: $0.agent) }
+            }
+        }
+        .buttonStyle(.plain)
+        .navigationTitle("Historique")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load() }
+        .task(id: client.isConnected) { await load() }
+        .alert(errand)
+    }
+
+    private func load() async { await memory.load(client.api.memory) }
 
     private func change(_ change: Memory.Change, of agent: String?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -70,7 +94,10 @@ struct MemoryPage: View {
             if !change.before.isEmpty { Text(change.before).strikethrough().foregroundStyle(Palette.muted).accessibilityLabel("Retiré : \(change.before)") }
             if !change.after.isEmpty { FactRow(text: change.after, quotes: change.quotes) }
             Button("Annuler", systemImage: "arrow.uturn.backward") {
-                errand.run([.conflict: String(localized: "Ce fait a encore changé depuis : modifie-le directement.")]) {
+                errand.run([
+                    .conflict: String(localized: "Ce fait a encore changé depuis : modifie-le directement."),
+                    .tooLarge: String(localized: "La mémoire est pleine. Raccourcis un fait, ou supprimes-en un."),
+                ]) {
                     memory.show(try await client.api.undoMemory(change.id))
                 }
             }
@@ -91,7 +118,10 @@ private struct FactRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(text)
-            if !quotes.isEmpty { Text(quotes.quoted).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(3) }
+            if !quotes.isEmpty {
+                // Several lines beside a button lose their end otherwise.
+                Text(quotes.quoted).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 2)

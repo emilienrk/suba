@@ -75,6 +75,8 @@ def answer(prompt: str, server: dict) -> str:
     """Do what the last lines of the prompt say, and return the answer to the last one."""
     if prompt.startswith("You are reviewing one conversation"):
         return (DIRECTORY / "review.json").read_text()
+    if prompt.startswith("You are tidying the memory"):
+        return (DIRECTORY / "tidy.json").read_text()
     *before, line = prompt.strip().splitlines() or [""]
     if before and before[-1].partition(" ")[0] in ("SAY", "TOOL", "WRITE", "HOLD"):
         answer("\n".join(before), server)

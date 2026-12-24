@@ -11,6 +11,7 @@ from ..run import Action, Failure, Run
 from ..usage import Context, Window, count
 from .base import Backend, describe
 
+_MAX_INSTRUCTIONS = 128 * 1024  # bytes of AGENTS.md: codex stops at 32 KiB otherwise
 _TOOLS = ("command_execution", "file_change", "mcp_tool_call", "web_search")
 
 
@@ -33,7 +34,8 @@ class Codex(Backend):
         trust = f'projects={{{json.dumps(str(run.folder))}={{trust_level="trusted"}}}}'
         known = [("fork" if run.fork else "resume"), run.session] if run.session else []
         arguments = ["exec", *known, "--json", "--skip-git-repo-check",
-                     "--ignore-user-config", "-c", trust, *_rights(run)]
+                     "--ignore-user-config", "-c", trust,
+                     "-c", f"project_doc_max_bytes={_MAX_INSTRUCTIONS}", *_rights(run)]
         if run.model:
             arguments += ["-m", run.model]
         if run.effort:

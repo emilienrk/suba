@@ -244,6 +244,22 @@ class File:
 
 
 @dataclass(frozen=True)
+class MemoryChange:
+    id: str
+    agent_id: str | None  # whose own memory, None: the general one
+    date: str
+    file: str
+    before: str
+    after: str
+    quotes: str
+    position: int
+
+    def view(self) -> dict[str, Any]:
+        return {"id": self.id, "agent": self.agent_id, "date": self.date, "file": self.file, "before": self.before,
+                "after": self.after, "quotes": self.quotes, "position": self.position}
+
+
+@dataclass(frozen=True)
 class Session:
     id: int
     conversation_id: str
@@ -291,7 +307,8 @@ _VIEWS = {"agents": Agent, "conversations": Conversation, "messages": Message, "
 _ONLY_FILE = ("NOT EXISTS (SELECT 1 FROM files o JOIN messages om ON om.id = o.message_id "
               "JOIN conversations oc ON oc.id = om.conversation_id "
               "WHERE (o.id = f.source OR o.source = f.source) AND om.n < m.n AND NOT oc.locked)")
-_Row = TypeVar("_Row", Agent, Conversation, Message, Device, Task, Step, Session, Block, File)
+_Row = TypeVar("_Row", Agent, Conversation, Message, Device, Task, Step, Session, Block, File,
+               MemoryChange)
 
 
 class Store:
@@ -480,8 +497,7 @@ class Store:
                     self._set(table, row["id"], {"agent_id": heir.id})
             self._db.execute("DELETE FROM agents WHERE id = ?", (identifier,))
             # They quote the user, and another agent may get the same id.
-            self.set_setting("memory_changes", [change for change in self.setting("memory_changes", [])
-                                                if change.get("agent") != identifier])
+            self._db.execute("DELETE FROM memory_changes WHERE agent_id = ?", (identifier,))
             self._deleted.append(("agent", identifier))
 
     # ── conversations ──
@@ -1190,25 +1206,50 @@ class Store:
 
     # ── the memory review ──
 
-    def quiet_conversations(self, before: float) -> list[tuple[str, dict[str, Any]]]:
-        """Those without anything new since then, whose agent has where to write, with the progress of their review.
+    def quiet_conversations(self, after: float, before: float) -> list[tuple[str, dict[str, Any]]]:
+        """Those that ended between these times, whose agent has where to write, with the progress of their review.
 
         Not the locked ones: what they say must not show up in the memory."""
         return [(row["id"], json.loads(row["review"])) for row in self._db.execute(
-            "SELECT c.id, c.review FROM conversations c JOIN agents a ON a.id = c.agent_id WHERE c.active_at < ? "
-            "AND NOT c.locked AND (a.memory AND a.memory_write OR a.own_memory) AND c.origin = 'app' "
-            "ORDER BY c.active_at", (before,))]
+            "SELECT c.id, c.review FROM conversations c JOIN agents a ON a.id = c.agent_id WHERE c.active_at > ? "
+            "AND c.active_at < ? AND NOT c.locked AND (a.memory AND a.memory_write OR a.own_memory) "
+            "AND c.origin = 'app' AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id "
+            "AND m.role = 'user' AND m.kind = 'chat' AND (m.position > coalesce(c.review ->> 'through', 0) "
+            "OR m.created_at > c.review ->> 'at')) "
+            "ORDER BY c.active_at", (after, before))]
 
-    def typed(self, conversation_id: str, after: int) -> dict[int, str]:
-        """The user's own words after a position: no voice note, nothing shared, no answer to a block."""
-        return {row["position"]: row["text"] for row in self._db.execute(
-            "SELECT position, text FROM messages m WHERE conversation_id = ? AND position > ? AND role = 'user' "
-            "AND kind = 'chat' AND shared = '' AND text != '' AND NOT EXISTS "
-            "(SELECT 1 FROM files WHERE message_id = m.id AND kind = 'voice') ORDER BY position",
-            (conversation_id, after))}
+    def own_words(self, conversation_id: str) -> dict[int, tuple[float, str]]:
+        """What the user wrote and said themselves, by position, and when: nothing shared, no answer to a block."""
+        found = {}
+        for row in self._db.execute(
+                "SELECT position, created_at, text, (SELECT json_group_array(info ->> 'transcript') FROM files "
+                "WHERE message_id = m.id AND kind = 'voice') AS spoken FROM messages m WHERE conversation_id = ? "
+                "AND role = 'user' AND kind = 'chat' AND shared = '' ORDER BY position", (conversation_id,)):
+            # The text of a voice note without any other text is its transcript.
+            words = dict.fromkeys(text for text in (row["text"], *json.loads(row["spoken"])) if text)
+            if words:
+                found[row["position"]] = (row["created_at"], "\n".join(words))
+        return found
 
     def set_review(self, conversation_id: str, progress: dict[str, Any]) -> None:
         self._db.execute("UPDATE conversations SET review = ? WHERE id = ?", (json.dumps(progress), conversation_id))
+
+    def memory_changes(self, agent_id: str | None, state: str) -> list[MemoryChange]:
+        """Those of an agent's own memory, or of the general one. The latest first."""
+        return self._all(MemoryChange, "SELECT * FROM memory_changes WHERE agent_id IS ? AND state = ? ORDER BY n DESC",
+                         agent_id, state)
+
+    def memory_change(self, identifier: str) -> MemoryChange | None:
+        return self._one(MemoryChange, "SELECT * FROM memory_changes WHERE id = ?", identifier)
+
+    def add_memory_change(self, agent_id: str | None, state: str, values: dict[str, Any]) -> None:
+        self._db.execute("INSERT INTO memory_changes (id, agent_id, state, date, file, before, after, quotes, "
+                         "position) VALUES (:id, :agent, :state, :date, :file, :before, :after, :quotes, :position)",
+                         {"id": secrets.token_hex(4), "agent": agent_id, "state": state, **values})
+
+    def set_memory_change(self, identifier: str, state: str, position: int) -> None:
+        self._db.execute("UPDATE memory_changes SET state = ?, position = ? WHERE id = ?",
+                         (state, position, identifier))
 
     # ── devices ──
 

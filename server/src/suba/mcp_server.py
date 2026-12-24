@@ -124,9 +124,9 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "history",
-        "description": "The user's past conversations with every agent. With a query, finds the titles and messages "
-                       "that hold all its words, or words that begin like them, the latest first. With a conversation "
-                       "from these results, gives its text.",
+        "description": "The user's past conversations: your instructions say with whom. With a query, "
+                       "finds the titles and messages that hold all its words, or words that begin like them, the "
+                       "latest first. With a conversation from these results, gives its text.",
         "inputSchema": {
             "type": "object",
             "properties": {

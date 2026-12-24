@@ -194,8 +194,9 @@ conversation like the others. `DELETE /incognito/{id}` forgets it, as do 15 minu
 | `GET /skills` | `{"skills": [{name, description}]}`: the names that an agent's `skills` accepts. |
 | `GET /secrets`, `PUT`, `DELETE /secrets/{name}` | `{"value", "agents"}`. Values never come back. |
 | `PATCH`, `DELETE /tasks/{id}`, `POST /tasks/{id}/run` | `paused`, `ring`, `runs`, `name`, `schedule`, `prompt`, `command`, `agent`. |
-| `GET /memory` | `{"files", "changes", "agents": [{"id", "files", "changes"}]}`: the general one, then that of each agent that writes in its own. |
-| `PATCH /memory` | `{"file", "text"}`, and `agent` for its own memory. `POST /memory/changes/{id}/undo`, for both kinds. |
+| `GET /memory` | `{"files", "changes", "agents": [{"id", "files", "changes"}]}`: the general one, then that of each agent that writes in its own. `changes` holds all that the server did, the latest first: `before` has one line for each fact that was replaced, `after` is empty when they were removed. |
+| `PATCH /memory` | `{"file", "text"}`, and `agent` for its own memory. |
+| `POST /memory/changes/{id}/undo` | For both kinds. `conflict`: the fact has changed since. `too_large`: no room for what it would give back. |
 | `GET /usage` | The last statement of each quota. `refreshing`: a new one is on its way, ask again every few seconds until this is false. |
 | `GET /voices` | `{"voices": [{id, name, language}]}`, of Google and of Microsoft, as the server has them. An agent without a `voice` has the server's. |
 | `GET /status` | Version, room used, last update. `?checks=1` adds the checks of `suba doctor`. |

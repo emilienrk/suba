@@ -36,6 +36,7 @@ class Agy(Backend):
     }
     logins: ClassVar = {"Google": ("login", "--no-browser")}
     login_takes_code = True
+    light = re.compile(r"^gemini.*(?:hydrogen|flash).*-low$")
     forwarded = ("compact", "goal", "boost", "swarm")
     failures = (
         (Failure.TRANSIENT, re.compile(r"No capacity available|not logged into Antigravity|code 500", re.I)),
