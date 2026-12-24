@@ -132,6 +132,14 @@ final class TidyingTests: TrialCase {
         discussion(titles[0]).swipeLeft()
         if app.buttons["Archiver"].firstMatch.waitForExistence(timeout: 2) { app.buttons["Archiver"].firstMatch.tap() }
         XCTAssert(discussion(titles[0]).waitForNonExistence(timeout: 5))
+        filter("Archivées")
+        XCTAssert(discussion(titles[0]).waitForExistence(timeout: 5))
+        discussion(titles[0]).swipeLeft()
+        if app.buttons["Désarchiver"].firstMatch.waitForExistence(timeout: 2) { app.buttons["Désarchiver"].firstMatch.tap() }
+        XCTAssert(discussion(titles[0]).waitForNonExistence(timeout: 5))
+        try shoot("discussions-unarchived")
+        filter("Tous")
+        XCTAssert(discussion(titles[0]).waitForExistence(timeout: 5))
 
         menu(titles[1], "Sélectionner")
         XCTAssert(app.buttons["Supprimer 1"].waitForExistence(timeout: 5))
