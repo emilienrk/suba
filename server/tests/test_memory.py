@@ -22,17 +22,18 @@ def test_proposals_in_an_answer_with_text() -> None:
 
 
 def test_invalid_evidence_ambiguous_lines_limits_and_deletion(tmp_path: Path) -> None:
-    (tmp_path / "USER.md").write_text("user\n")
-    file = tmp_path / "MEMORY.md"
+    paths = {name: tmp_path / name for name in ("USER.md", "MEMORY.md")}
+    paths["USER.md"].write_text("user\n")
+    file = paths["MEMORY.md"]
     file.write_text("old\nold\none\n")
-    original = contents(tmp_path)
+    original = contents(paths)
     messages = {"1": "Pixel"}
     for item in (proposal("old", "new"), proposal("absent", "new"), proposal("", "x" * 4000),
                  {**proposal("", "new"), "evidence": [{"id": "2", "quote": "Pixel"}]},
                  {**proposal("", "new"), "evidence": [{"id": "1", "quote": "Pixel"}, {"id": "1", "quote": "Luna"}]},
                  {**proposal("", "new"), "file": "SOUL.md"}):
-        assert not apply(tmp_path, [item], messages, "today", original)
-    assert contents(tmp_path) == original
-    change, = apply(tmp_path, [proposal("one", "")], messages, "today", original)
+        assert not apply(paths, [item], messages, "today", original)
+    assert contents(paths) == original
+    change, = apply(paths, [proposal("one", "")], messages, "today", original)
     assert "one" not in file.read_text()
-    assert undo(tmp_path, change) and contents(tmp_path) == original
+    assert undo(paths, change) and contents(paths) == original

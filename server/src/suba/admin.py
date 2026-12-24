@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from . import doctor, voice
-from .agents import MEMORY_LIMITS
+from .agents import LIMITS, OWN_MEMORY
 from .config import Config
 from .engine import Engine
 from .files import write_atomic
@@ -119,12 +119,16 @@ class Admin:
     def memory(self) -> dict[str, Any]:
         return self._review.view()
 
-    def change_memory(self, name: str, text: str) -> dict[str, Any]:
-        if name not in MEMORY_LIMITS:
-            raise Refused("invalid", f"file: expected one of {', '.join(MEMORY_LIMITS)}")
-        if len(text) > MEMORY_LIMITS[name]:
-            raise Refused("too_large", f"{name} is limited to {MEMORY_LIMITS[name]} characters")
-        write_atomic(self._paths.workspace / name, text.strip() + "\n")
+    def change_memory(self, name: str, text: str, agent: str | None = None) -> dict[str, Any]:
+        """The general one, or that of an agent."""
+        files = self._review.files(agent)
+        if not files:
+            raise Refused("not_found", f"there is no agent {agent!r} with a memory of its own")
+        if name not in files:
+            raise Refused("invalid", f"file: expected one of {', '.join(files)}")
+        if len(text) > LIMITS[name]:
+            raise Refused("too_large", f"{name} is limited to {LIMITS[name]} characters")
+        write_atomic(files[name], text.strip() + "\n")
         return self.memory()
 
     def undo_memory(self, identifier: str) -> dict[str, Any]:
@@ -226,6 +230,7 @@ class Admin:
                 for path in (self._paths.config, self._paths.workspace, self._paths.files):
                     if path.exists():
                         archive.add(path, f"suba/{path.name}")
-                for soul in self._paths.agents.glob("*/SOUL.md"):
-                    archive.add(soul, f"suba/agents/{soul.parent.name}/SOUL.md")
+                for name in ("SOUL.md", OWN_MEMORY):
+                    for path in self._paths.agents.glob(f"*/{name}"):
+                        archive.add(path, f"suba/agents/{path.parent.name}/{name}")
             return Path(file.name)

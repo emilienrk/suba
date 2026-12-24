@@ -7,14 +7,14 @@ import secrets
 import time
 from dataclasses import asdict
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from . import prompts
 from .config import Config
 from .engine import Engine
 from .memory import Change, apply, contents, proposals, undo
-from .paths import Paths
-from .store import Store
+from .store import Agent, Store
 
 logger = logging.getLogger(__name__)
 
@@ -28,9 +28,8 @@ _KEPT_CHANGES = 300  # their quotes explain the facts of the memory
 
 
 class MemoryReview:
-    def __init__(self, config: Config, paths: Paths, store: Store, engine: Engine) -> None:
+    def __init__(self, config: Config, store: Store, engine: Engine) -> None:
         self._config = config
-        self._workspace = paths.workspace
         self._store = store
         self._engine = engine
 
@@ -56,19 +55,25 @@ class MemoryReview:
             if batch and sum(map(len, batch.values())) + len(text) > _INPUT_CHARS:
                 break
             batch[str(position)] = text
-        conversation = self._store.conversation(conversation_id)
-        agent = self._store.agent(conversation.agent_id) if conversation else None
+        agent = self._agent_of(conversation_id)
         if agent is None:
             return
+        agents = self._engine.agents
+        files = agents.writable(agent)
         changes: list[Change] = []
         try:
-            memory = contents(self._workspace)
-            data = json.dumps({"memory": memory, "messages": batch}, ensure_ascii=False)
+            memory = contents(files)
+            known = contents({name: path for name, path in agents.readable(agent).items() if name not in files})
+            data = json.dumps({"memory": memory, **({"known": known} if known else {}), "messages": batch},
+                              ensure_ascii=False)
             turn = await self._engine.ask(prompts.REVIEW + data, agent)
             if turn.run.result is None or not turn.ok:
                 raise RuntimeError(turn.run.error)
+            now = self._agent_of(conversation_id)
+            if now is None or now.id != agent.id or agents.writable(now) != files:
+                return  # its rights changed meanwhile: it is read again with the new ones
             date = datetime.now(self._config.tz).strftime("%Y-%m-%d %H:%M %Z")
-            changes = apply(self._workspace, proposals(turn.run.result.text), batch, date, memory)
+            changes = apply(files, proposals(turn.run.result.text), batch, date, memory)
         except (OSError, RuntimeError, ValueError):
             logger.warning("the memory review of a conversation failed", exc_info=True)
             failures = progress.get("failures", 0) + 1
@@ -78,29 +83,47 @@ class MemoryReview:
                 return  # after that, these messages are given up
         self._store.set_review(conversation_id, {"through": max(map(int, batch)), "on": today})
         if changes:
-            made = [{"id": secrets.token_hex(4), **asdict(change)} for change in changes]
+            owner = None if agent.writes_memory else agent.id
+            made = [{"id": secrets.token_hex(4), "agent": owner, **asdict(change)} for change in changes]
             self._store.set_setting("memory_changes", [*made, *self.changes()][:_KEPT_CHANGES])
 
+    def _agent_of(self, conversation_id: str) -> Agent | None:
+        conversation = self._store.conversation(conversation_id)
+        return self._store.agent(conversation.agent_id) if conversation else None
+
     def changes(self) -> list[dict[str, Any]]:
-        """The latest first."""
+        """The latest first. `agent`: whose own memory it is, None or absent for the general one."""
         found: list[dict[str, Any]] = self._store.setting("memory_changes", [])
         return found
 
+    def files(self, agent_id: str | None) -> dict[str, Path]:
+        """Those of the general memory, or of an agent's own: none when it has no such memory."""
+        if agent_id is None:
+            return self._engine.agents.general_memory()
+        agent = self._store.agent(agent_id)
+        return self._engine.agents.own_memory(agent) if agent else {}
+
     def view(self) -> dict[str, Any]:
+        """The general memory, then that of each agent that has its own."""
+        return {**self._view(None), "agents": [
+            {"id": agent.id, **self._view(agent.id)} for agent in self._store.agents() if agent.has_own_memory]}
+
+    def _view(self, agent_id: str | None) -> dict[str, Any]:
         """One line for each fact, with the user's words that it comes from when it was found here."""
-        changes = self.changes()
+        changes = [change for change in self.changes() if change.get("agent") == agent_id]
         quotes = {change["after"]: change["quotes"] for change in reversed(changes)}
         return {"files": [{"name": name, "text": text, "facts": [
             {"text": line, "quotes": quotes.get(line, "")} for line in text.splitlines() if line.strip()]}
-            for name, text in contents(self._workspace).items()], "changes": changes[:10]}
+            for name, text in contents(self.files(agent_id)).items()], "changes": changes[:10]}
 
     def undo(self, identifier: str) -> bool:
         """False when the entry was changed since."""
         known = next((change for change in self.changes() if change["id"] == identifier), None)
         if known is None:
             return False
-        change = Change(**{name: value for name, value in known.items() if name != "id"})
-        if not undo(self._workspace, change):
+        files = self.files(known.get("agent"))
+        change = Change(**{name: value for name, value in known.items() if name not in ("id", "agent")})
+        if not files or not undo(files, change):
             return False
         self._store.set_setting("memory_changes", [one for one in self.changes() if one["id"] != identifier])
         return True

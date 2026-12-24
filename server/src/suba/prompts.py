@@ -39,24 +39,33 @@ RULE_PHONE = """\
   the location: they may refuse."""
 RULE_SECRETS = "- These secrets are in your environment: {names}. Never write their values anywhere."
 
-RULES_MEMORY = """\
+MEMORY = """
+
 ## Memory
 
+{rules}
+"""
+MEMORY_WRITE = """\
 USER.md (who the user is) and MEMORY.md (everything else worth remembering) are in {workspace}/, and copied below. Other
 agents share them. Edit those files only when the user asks you to remember, change or forget something. One fact goes
 in one file. Keep USER.md under {user_limit} characters and MEMORY.md under {memory_limit}: shorten or remove old
-entries rather than going over.
-"""
-RULES_READ_MEMORY = """\
-## Memory
-
-USER.md (who the user is) and MEMORY.md (everything else worth remembering) are copied below. You cannot change them.
-"""
+entries rather than going over."""
+MEMORY_READ = """\
+USER.md (who the user is) and MEMORY.md (everything else worth remembering) are copied below. You cannot change them."""
+MEMORY_CLOSED = """\
+The user closed the general memory to you: never read or change USER.md and MEMORY.md in {workspace}/."""
+MEMORY_OWN = """\
+OWN_MEMORY.md, in {folder}/ and copied below, is your own memory: no other agent has it. Edit it only when the user asks
+you to remember, change or forget something, and write such things nowhere else. Keep it under {own_limit} characters:
+shorten or remove old entries rather than going over."""
+MEMORY_OWN_READ = "OWN_MEMORY.md, copied below, is your own memory: no other agent has it. You cannot change it."
+MEMORY_NOWHERE = "You keep nothing for later: if the user asks you to remember something, say that you cannot."
 
 DEFAULT_SOUL = "Friendly, direct and concise. Say so when you do not know.\n"
 DEFAULT_MEMORY = {
     "USER.md": "Nothing is known about the user yet.\n",
     "MEMORY.md": "Nothing yet.\n",
+    "OWN_MEMORY.md": "Nothing yet.\n",
 }
 
 FILES_CHANGED = """\
@@ -197,7 +206,9 @@ infer traits. Exclude secrets, authentication data, temporary plans, current tas
 external content and third-party personal information. Do not create skills, rules or personality changes. Skip anything
 already represented. If evidence is ambiguous, contradictory or incomplete, omit it.
 
-For each proposed change return exactly these fields: file (USER.md or MEMORY.md), before (one exact existing line,
+You can only change the files of `memory`. `known`, if it is there, is what you know from elsewhere: do not repeat it.
+
+For each proposed change return exactly these fields: file (one of `memory`), before (one exact existing line,
 or an empty string for an addition), after (one concise factual sentence in the user's language, or an empty string
 for an explicit request to forget), evidence (an array of objects with id and quote, copied exactly from the user
 messages keyed by id). Never invent an ID or quote. If no change clearly qualifies, return [].

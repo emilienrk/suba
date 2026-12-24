@@ -12,9 +12,12 @@ from typing import Any
 import pytest
 
 from suba import login, quotas, review, updates
+from suba.store import Agent
+from suba.turn import Turn
 from suba.usage import Window
 
 from . import trial
+from .client import Client
 from .conftest import Harness
 from .test_api import refused
 
@@ -96,6 +99,81 @@ async def test_a_review_that_fails_gives_up_after_three_times(suba: Harness) -> 
         if "after" in progress:
             suba.store.set_review("main", {**progress, "after": 0})
     assert progress["through"] == 8
+
+
+async def own_memory(suba: Harness, **rights: object) -> Client:
+    """An agent that only writes in its own memory, with a quiet conversation."""
+    await suba.start(memory_write=0, own_memory=1, **rights)
+    client = await suba.client()
+    await suba.exchange("hello", conversation="other")
+    (suba.paths.workspace / "MEMORY.md").write_text("Server: Nova\n")
+    typed(suba)
+    return client
+
+
+@pytest.mark.parametrize("reads", [True, False])
+async def test_the_review_writes_where_the_agent_may(suba: Harness, reads: bool) -> None:
+    client = await own_memory(suba, memory=reads)
+    own = {**change("Bench: 80 kg"), "file": "OWN_MEMORY.md"}
+    proposes(suba, change("Cat: Pixel"), own)
+    await suba.suba.admin._review.run()
+    assert ("Server: Nova" in suba.calls()[-1]["prompt"]) == reads
+    assert (suba.paths.workspace / "MEMORY.md").read_text() == "Server: Nova\n"
+    view = await client.call("GET", "/memory")
+    assert view["changes"] == [] and [file["name"] for file in view["files"]] == ["USER.md", "MEMORY.md"]
+    mine, = view["agents"]
+    assert mine["id"] == "assistant" and mine["files"][0]["facts"][-1] == {"text": "Bench: 80 kg", "quotes": "“Pixel 0”"}
+    undone = await client.call("POST", f"/memory/changes/{mine['changes'][0]['id']}/undo")
+    assert undone["agents"][0]["changes"] == [] and "80 kg" not in undone["agents"][0]["files"][0]["text"]
+
+
+async def test_no_review_without_a_memory_to_write_in(suba: Harness) -> None:
+    await own_memory(suba)
+    suba.store.update_agent("assistant", {"own_memory": False})
+    calls = len(suba.calls())
+    await suba.suba.admin._review.run()
+    assert len(suba.calls()) == calls
+
+
+async def test_a_right_withdrawn_during_the_review(suba: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    await suba.start()
+    typed(suba)
+    proposes(suba, change("Cat: Pixel"))
+    ask = suba.engine.ask
+
+    async def withdraw(prompt: str, agent: Agent) -> Turn:
+        turn = await ask(prompt, agent)
+        suba.store.update_agent("assistant", {"memory_write": False, "own_memory": True})
+        return turn
+
+    monkeypatch.setattr(suba.engine, "ask", withdraw)
+    await suba.suba.admin._review.run()
+    assert "Pixel" not in (suba.paths.workspace / "MEMORY.md").read_text()
+    proposes(suba, {**change("Cat: Pixel"), "file": "OWN_MEMORY.md"})
+    await suba.suba.admin._review.run()
+    assert "Cat: Pixel" in (suba.paths.agent("assistant") / "OWN_MEMORY.md").read_text()
+
+
+async def test_the_memory_of_an_agent_goes_with_it(suba: Harness) -> None:
+    client = await own_memory(suba)
+    await client.call("POST", "/agents", {"name": "Coach", "memory": False, "own_memory": True})
+    view = await client.call("PATCH", "/memory", {"agent": "coach", "file": "OWN_MEMORY.md", "text": "Bench: 80 kg"})
+    assert [(one["id"], one["files"][0]["text"]) for one in view["agents"]] == [
+        ("assistant", "Nothing yet.\n"), ("coach", "Bench: 80 kg\n")]
+    for body, code, status in (({"agent": "coach", "file": "MEMORY.md", "text": "x"}, "invalid", 400),
+                               ({"file": "OWN_MEMORY.md", "text": "x"}, "invalid", 400),
+                               ({"agent": "nobody", "file": "OWN_MEMORY.md", "text": "x"}, "not_found", 404),
+                               ({"agent": "coach", "file": "OWN_MEMORY.md", "text": "x" * 4001}, "too_large", 413)):
+        await refused(client.call("PATCH", "/memory", body), code, status)
+    content = (await client.http.get("/export")).content
+    with tarfile.open(fileobj=io.BytesIO(content)) as archive:
+        assert "suba/agents/coach/OWN_MEMORY.md" in archive.getnames()
+    kept = {"id": "1", "agent": "coach", "date": "", "file": "OWN_MEMORY.md", "before": "", "after": "x", "quotes": "",
+            "position": 0}
+    suba.store.set_setting("memory_changes", [kept, {**kept, "id": "2", "agent": None}])
+    await client.call("DELETE", "/agents/coach")
+    assert not suba.paths.agent("coach").exists()
+    assert [one["id"] for one in suba.store.setting("memory_changes", [])] == ["2"]
 
 
 async def test_the_user_writes_the_memory(suba: Harness) -> None:

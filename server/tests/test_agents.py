@@ -44,7 +44,7 @@ async def test_what_an_agent_cannot_be(suba: Harness) -> None:
     client = await suba.client()
     for body in ({"name": " "}, {}, {"name": "x", "backend": "gpt"}, {"name": "x", "effort": "huge"},
                  {"name": "x", "models": {"gpt": "y"}}, {"name": "x", "secrets": ["NOPE"]}, {"name": "x", "colour": 1},
-                 {"name": "x", "mcp_servers": ["nope"]}, {"name": "x", "folder": "/no/folder"}, {"name": "x", "terminal": 1}):
+                 {"name": "x", "mcp_servers": ["nope"]}, {"name": "x", "memory": False, "memory_write": True}, {"name": "x", "folder": "/no/folder"}, {"name": "x", "terminal": 1}):
         await refused(client.call("POST", "/agents", body), "invalid", 400)
     assert len(suba.app.rows["agents"]) == 1
     await refused(client.call("DELETE", "/agents/assistant"), "conflict", 409)
@@ -164,13 +164,52 @@ async def test_without_the_memory(suba: Harness) -> None:
     memory.write_text("The server is called Nova")
     await suba.exchange("again")
     text = (suba.paths.agent("assistant") / "AGENTS.md").read_text()
-    assert "Nova" not in text + suba.calls()[-1]["prompt"] and "USER.md" not in text
+    assert "Nova" not in text + suba.calls()[-1]["prompt"] and "# USER.md" not in text and "never read or change USER.md" in text
     assert await suba.exchange('TOOL history {"query": "x"}') == "unknown tool 'history'"
     client = await suba.client()
     await client.call("PATCH", "/agents/assistant", {"memory": True, "autonomous": True, "folder": str(suba.paths.home)})
     await suba.exchange("now?")
     prompt = suba.calls()[-1]["prompt"]
     assert "Nova" in prompt and "act without asking first" in prompt and f"You work in {suba.paths.home}/" in prompt
+
+
+async def test_a_memory_of_its_own(suba: Harness) -> None:
+    await suba.start()
+    client = await suba.client()
+    agent = await client.call("GET", "/agents/assistant")
+    assert (agent["memory"], agent["memory_write"], agent["own_memory"]) == (True, True, False)
+    general, own = suba.paths.workspace / "MEMORY.md", suba.paths.agent("assistant") / "OWN_MEMORY.md"
+    await suba.exchange("hello")
+    general.write_text("The server is called Nova")
+    await client.call("PATCH", "/agents/assistant", {"memory_write": False, "own_memory": True})
+    await suba.exchange("again")
+    prompt = suba.calls()[-1]["prompt"]  # its session has to know the new rules
+    assert "You cannot change them" in prompt and "Edit it only when" in prompt and "Nova" in prompt and own.exists()
+    own.write_text("Bench: 80 kg")
+    await suba.exchange("more")
+    assert "80 kg" in suba.calls()[-1]["prompt"]
+    # An older app only knows one switch: it reads and writes, or neither.
+    agent = await client.call("PATCH", "/agents/assistant", {"memory": True})
+    assert agent["memory_write"] and agent["own_memory"]
+    text = await _instructions(suba)
+    assert "80 kg" not in text and "Other\nagents share them" in text and own.exists()
+    agent = await client.call("PATCH", "/agents/assistant", {"memory": False, "own_memory": False})
+    assert not agent["memory_write"]
+    text = await _instructions(suba)
+    assert "80 kg" not in text and "Nova" not in text and "say that you cannot" in text
+    await refused(client.call("PATCH", "/agents/assistant", {"memory_write": True}), "invalid", 400)
+    await client.call("POST", "/agents", {"name": "Coach", "memory": False, "own_memory": True, "terminal": False})
+    await client.call("PATCH", "/agents/assistant", {"own_memory": True})
+    suba.store.add_conversation("coach", "coach", "Title")
+    await suba.exchange("hello", conversation="coach")
+    text = (suba.paths.agent("coach") / "AGENTS.md").read_text()
+    assert "80 kg" not in text and "Nova" not in text and "You cannot change it" in text
+    assert "80 kg" in await _instructions(suba)
+
+
+async def _instructions(suba: Harness) -> str:
+    await suba.exchange("hello", conversation="other")
+    return (suba.paths.agent("assistant") / "AGENTS.md").read_text()
 
 
 @AGENTS

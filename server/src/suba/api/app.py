@@ -94,6 +94,8 @@ class AgentChanges:
     terminal: bool = True
     web: bool = True
     memory: bool = True
+    memory_write: bool = True
+    own_memory: bool = False
     phone: bool = False
     autonomous: bool = False
     secrets: list[str] = field(default_factory=list)
@@ -163,6 +165,7 @@ class TaskChanges:
 class MemoryChanges:
     file: str
     text: str
+    agent: str | None = None
 
 
 @dataclass
@@ -551,7 +554,7 @@ class Api:
 
     async def change_memory(self, request: Request) -> Response:
         body = await _body(request, MemoryChanges)
-        return _reply(request, self._admin.change_memory(body.file, body.text))
+        return _reply(request, self._admin.change_memory(body.file, body.text, body.agent))
 
     async def undo_memory(self, request: Request) -> Response:
         return _reply(request, self._admin.undo_memory(request.path_params["id"]))

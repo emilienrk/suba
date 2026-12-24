@@ -92,7 +92,7 @@ async def serve(paths: Paths, config: Config) -> AsyncIterator[Suba]:
             runs = TaskRuns(config, store, engine, updates.nightly)
             scheduler = Scheduler(store, config.tz, runs.run, runs.interrupted)
             scheduler.set_builtin(UPDATES, "Updates", config.updates.schedule, config.updates.enabled)
-            review = MemoryReview(config, paths, store, engine)
+            review = MemoryReview(config, store, engine)
             reader = Reader(Google(config.google_voice, vault), Budget(store, config.google_voice.monthly_characters))
             admin = Admin(config, paths, store, engine, vault, scheduler, runs, review, updates, reader)
             tools = Tools(store, engine, service, asking, attachments, scheduler)

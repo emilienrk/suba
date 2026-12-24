@@ -372,15 +372,17 @@ class Service:
         known = {agent.id for agent in self._store.agents()}
         names = (base, *(f"{base}-{number}" for number in range(2, 1000)))
         identifier = next(name for name in names if name not in known)
-        self._check_agent(values)
+        self._check_agent(values, reads=True)
         installed = self._engine.installed
         self._store.add_agent(identifier, name, values.get("backend") or (installed or ["claude"])[0])
         return self.change_agent(identifier, values)
 
     def change_agent(self, identifier: str, values: dict[str, Any]) -> dict[str, Any]:
         agent = self._existing_agent(identifier)
-        self._check_agent(values)
+        self._check_agent(values, reads=bool(agent.memory))
         values = dict(values)
+        if "memory" in values:  # an older app only knows this one, for both
+            values.setdefault("memory_write", values["memory"])
         instructions = values.pop("instructions", None)
         if instructions is not None:
             self._engine.agents.set_instructions(agent, instructions)
@@ -388,7 +390,8 @@ class Service:
             self._store.update_agent(identifier, values)
         return self.agent(identifier)
 
-    def _check_agent(self, values: dict[str, Any]) -> None:
+    def _check_agent(self, values: dict[str, Any], *, reads: bool) -> None:
+        """`reads`: whether it has the general memory so far."""
         if "name" in values and not values["name"].strip():
             raise Refused("invalid", "name: it cannot be empty")
         if "backend" in values and values["backend"] not in self._engine.backends:
@@ -408,6 +411,8 @@ class Service:
         for name in values.get("secrets") or []:
             if name not in self._engine.vault.names:
                 raise Refused("invalid", f"secrets: there is no {name!r}")
+        if values.get("memory_write") and not values.get("memory", reads):
+            raise Refused("invalid", "memory_write: an agent has to read the general memory to write in it")
         folder = values.get("folder")
         if folder is not None and not Path(folder).expanduser().is_dir():
             raise Refused("invalid", f"folder: {folder} is not a folder on the server")
