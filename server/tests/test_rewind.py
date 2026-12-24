@@ -187,7 +187,7 @@ async def test_a_new_conversation_from_the_last_answer(suba: Harness, agent: str
     await suba.exchange("my cat is called Pixel")
     answer = suba.app.answers()[-1]["id"]
     made = await client.call("POST", f"/messages/{answer}/branch", {"conversation": "new"})
-    assert [message["kind"] for message in made["messages"]] == ["copy"]
+    assert [message["kind"] for message in made["messages"]] == ["copy", "copy"]
     assert await client.call("POST", f"/messages/{answer}/branch", {"conversation": "new"}) == made
     assert await suba.exchange("and now?", conversation="new") == "ECHO and now?"
     call = suba.calls()[-1]

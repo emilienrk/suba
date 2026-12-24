@@ -207,7 +207,12 @@ async def test_runs_together_know_nothing_of_each_other(suba: Harness, agent: st
     # A new conversation that starts from there knows no more. Going back to before the last run finds the one before.
     messages = suba.app.messages(conversation)
     await client.call("POST", f"/messages/{messages[3]['id']}/branch", {"conversation": "other"})
-    assert suba.store.conversation("other").seed == ""  # type: ignore[union-attr]
+    assert fresh(suba, "other") == fresh(suba, conversation)[:4]
+    count = len(suba.calls())
+    await suba.exchange("SAY elsewhere", conversation="other")
+    call, = suba.calls()[count:]
+    assert "about the first" not in call["prompt"] and "first news" not in call["prompt"]
+    assert ("second news" in call["prompt"]) is (call["session"] is None) is (agent != "claude")
     await client.call("DELETE", f"/messages/{messages[3]['id']}?through={messages[-1]['id']}")
     await suba.exchange("SAY again", conversation=conversation)
     prompt = suba.calls()[-1]["prompt"]

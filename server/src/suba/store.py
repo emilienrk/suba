@@ -21,6 +21,7 @@ from .wire import loads
 
 TITLE_CHARS = 60
 PREVIEW_CHARS = 140
+PAGE = 40  # messages, or files, at once
 ARCHIVE_AFTER_DAYS = 30  # until the user chooses
 _DAY_S = 86400
 
@@ -123,11 +124,12 @@ class Message:
     notice: str
     retry_at: float | None
     fresh: int  # the agent knows nothing of what comes before
+    source: str | None  # of a copy: its first original, which may be gone
 
     def view(self) -> dict[str, Any]:
-        view = {"id": self.id, "rev": self.rev, "conversation": self.conversation_id, "position": self.position,
+        view = {"id": self.id, "rev": max(self.rev, 0), "conversation": self.conversation_id, "position": self.position,
                 "role": self.role, "kind": self.kind, "status": self.status, "text": self.text,
-                "fresh": bool(self.fresh), "created_at": self.created_at}
+                "fresh": bool(self.fresh), "source": self.source, "created_at": self.created_at}
         if self.role == "user":
             return {**view, "shared": self.shared, "turn": self.turn_id}
         return {**view, "backend": self.backend, "model": self.model, "started_at": self.started_at,
@@ -277,6 +279,7 @@ class Found:
     locked: bool
     message_id: str | None = None
     n: int = 0  # of the message, to ask for the next results
+    source: str | None = None  # of the message, see there
     extract: str = ""  # nothing for a locked conversation
 
 
@@ -284,6 +287,10 @@ _JSON = {"models", "avatar", "secrets", "mcp_servers", "skills", "seen", "contex
          "told", "info", "missing", "last"}
 _VIEWS = {"agents": Agent, "conversations": Conversation, "messages": Message, "tasks": Task,
           "devices": Device}
+# Of a file and its copies, the oldest that can be listed.
+_ONLY_FILE = ("NOT EXISTS (SELECT 1 FROM files o JOIN messages om ON om.id = o.message_id "
+              "JOIN conversations oc ON oc.id = om.conversation_id "
+              "WHERE (o.id = f.source OR o.source = f.source) AND om.n < m.n AND NOT oc.locked)")
 _Row = TypeVar("_Row", Agent, Conversation, Message, Device, Task, Step, Session, Block, File)
 
 
@@ -393,9 +400,17 @@ class Store:
         return int(self._db.execute("SELECT count(*) FROM messages WHERE rev > ?", (after,)).fetchone()[0])
 
     def changes(self, after: int) -> Event | None:
-        """Everything that moved after this revision, in its present state, or None."""
-        rows = {table: self._all(kind, f"SELECT * FROM {table} WHERE rev > ? ORDER BY rev", after)
-                for table, kind in _VIEWS.items()}
+        """Everything that moved after this revision, in its present state, or None.
+
+        An app that does not have a conversation yet takes what it gets for the end of it: nothing from before the
+        messages that were copied there without being sent."""
+        rows: dict[str, list[Any]] = {
+            table: self._all(kind, f"SELECT * FROM {table} WHERE rev > ? ORDER BY rev", after)
+            for table, kind in _VIEWS.items() if table != "messages"}
+        rows["messages"] = self._all(
+            Message, "SELECT * FROM messages m WHERE rev > ? AND NOT EXISTS (SELECT 1 FROM messages WHERE "
+                     "conversation_id = m.conversation_id AND position > m.position AND rev < 0 AND rev < ?) "
+                     "ORDER BY rev", after, -after)
         deleted = [(row["kind"], row["id"]) for row in
                    self._db.execute("SELECT kind, id FROM deletions WHERE rev > ? ORDER BY n", (after,))]
         data = self._describe(rows, deleted)
@@ -684,17 +699,21 @@ class Store:
                 self._touch("messages", file.message_id)
 
     def put_in_folder(self, files: list[File], folder: str | None) -> None:
+        """Their copies in the conversations that continue elsewhere go with them: only one of all is listed."""
         with self.write():
             for file in files:
-                self._db.execute("UPDATE files SET folder = ? WHERE id = ?", (folder, file.id))
-                self._touch("messages", file.message_id)
+                for row in self._db.execute(
+                        "SELECT id, message_id FROM files, (SELECT coalesce(source, id) AS first FROM files "
+                        "WHERE id = ?) WHERE id = first OR source = first", (file.id,)).fetchall():
+                    self._db.execute("UPDATE files SET folder = ? WHERE id = ?", (folder, row["id"]))
+                    self._touch("messages", row["message_id"])
 
     def folders(self) -> list[dict[str, Any]]:
         """Their names and how many files each has, as find_files gives them."""
         return [dict(row) for row in self._db.execute(
             "SELECT f.folder AS name, count(*) AS files FROM files f JOIN messages m ON m.id = f.message_id "
             "JOIN conversations c ON c.id = m.conversation_id WHERE f.folder IS NOT NULL AND f.missing IS NULL "
-            "AND NOT c.locked GROUP BY f.folder ORDER BY f.folder COLLATE NOCASE")]
+            f"AND NOT c.locked AND {_ONLY_FILE} GROUP BY f.folder ORDER BY f.folder COLLATE NOCASE")]
 
     def find_files(self, text: str, kind: str, before: float | None, limit: int,
                    folder: str = "") -> list[dict[str, Any]]:
@@ -703,8 +722,9 @@ class Store:
         rows = self._db.execute(
             "SELECT f.id, m.id AS message, m.conversation_id AS conversation, m.role FROM files f "
             "JOIN messages m ON m.id = f.message_id JOIN conversations c ON c.id = m.conversation_id "
-            "WHERE f.missing IS NULL AND NOT c.locked AND f.name LIKE ? ESCAPE '\\' AND (? = '' OR f.kind = ?) "
-            "AND (? = '' OR f.folder = ?) AND f.created_at < ? ORDER BY f.created_at DESC LIMIT ?",
+            f"WHERE f.missing IS NULL AND NOT c.locked AND {_ONLY_FILE} AND f.name LIKE ? ESCAPE '\\' "
+            "AND (? = '' OR f.kind = ?) AND (? = '' OR f.folder = ?) AND f.created_at < ? "
+            "ORDER BY f.created_at DESC LIMIT ?",
             (name, kind, kind, folder, folder, before or 2**62, limit)).fetchall()
         return [{**file.view(), "message": row["message"], "conversation": row["conversation"], "role": row["role"]}
                 for row in rows if (file := self.file(row["id"]))]
@@ -1032,33 +1052,84 @@ class Store:
                              "(SELECT id FROM messages WHERE conversation_id = ?)", (conversation_id,))
             self._touch("conversations", conversation_id)
 
-    def copy_answer(self, answer: Message, conversation_id: str, origin: Conversation, seed: str,
-                    files: list[NewFile]) -> str:
-        """A new conversation that starts from this answer, like `origin`. Returns the id of its first message."""
-        identifier = secrets.token_hex(16)
+    def clone(self, origin: Conversation, messages: list[Message], conversation_id: str, seed: str,
+              files: dict[str, str]) -> dict[str, str]:
+        """A new conversation like `origin`, with copies of these messages, which end with the answer that it continues.
+        `files`: the ids of theirs, and of the copies that are ready. Returns the ids of the copied messages
+        by those of the originals.
+
+        The copies keep what tells who knew what: `finished`, `given_through` and `anchor`. A block is as it was at the
+        end of that answer, whatever the user did with it since."""
+        answer, ids = messages[-1], {message.id: secrets.token_hex(16) for message in messages}
+        ended = {message.id: max(message.finished or 0, answer.finished or 0) for message in messages}
+
+        def rows(table: str, column: str = "message_id", among: Iterable[str] = ids) -> list[dict[str, Any]]:
+            return [dict(row) for row in self._db.execute(
+                f"SELECT * FROM {table} WHERE {column} IN (SELECT value FROM json_each(?))",
+                (json.dumps(list(among)),))]
+
         with self.write() as revision:
+            self._db.execute("PRAGMA defer_foreign_keys = ON")  # a question comes before its turn
             self.add_conversation(conversation_id, origin.agent_id, origin.title)
             self._set("conversations", conversation_id, {
                 "parent": answer.id, "seed": seed, "backend": origin.backend, "model": origin.model,
-                "effort": origin.effort, "locked": origin.locked})
-            self._insert(identifier, revision, conversation_id, "agent", "copy", "done", answer.text)
-            self._update(identifier, backend=answer.backend, model=answer.model, finished=revision,
-                         started_at=answer.started_at, ended_at=answer.ended_at)
-            self.add_files(identifier, files)
-            self._db.execute("UPDATE conversations SET read_through = 1 WHERE id = ?", (conversation_id,))
-        return identifier
+                "effort": origin.effort, "locked": origin.locked, "read_through": answer.position,
+                "next_position": answer.position + 1})
+            # Not `chat`: nothing in them can run again, nor is new to the review of the memory. A change only holds the
+            # last ones. The app asks for the others when it goes up to them.
+            self._add_rows("messages", [
+                {**row, "n": None, "id": ids[row["id"]], "conversation_id": conversation_id, "rev": -revision,
+                 "kind": "copy" if row["kind"] == "chat" else row["kind"], "turn_id": ids.get(row["turn_id"]),
+                 "session_id": None, "retry_at": None, "source": row["source"] or row["id"]}
+                for row in sorted(rows("messages", "id"), key=lambda row: int(row["position"]))])
+            for message in messages[-PAGE:]:
+                self._touch("messages", ids[message.id])
+            self._add_rows("steps", [{**row, "message_id": ids[row["message_id"]]} for row in rows("steps")])
+            blocks = {row["id"]: row for row in rows("blocks")}
+            states = [row for row in sorted(rows("block_states", "block_id", blocks), key=lambda row: int(row["rev"]))
+                      if row["rev"] <= ended[blocks[row["block_id"]]["message_id"]]]
+            for row in states:  # the last one stays. The exchanges say it to an agent that gets them in words.
+                blocks[row["block_id"]] |= {"state": row["state"], "open": row["open"], "told": row["state"]}
+            copies = {identifier: secrets.token_hex(16) for identifier in blocks}
+            for identifier, row in blocks.items():
+                row |= {"id": copies[identifier], "message_id": ids[row["message_id"]]}
+                if row["type"] == "album":
+                    data = json.loads(row["data"])
+                    row["data"] = json.dumps({**data, "files": [files.get(file, file) for file in data["files"]]})
+            self._add_rows("blocks", list(blocks.values()))
+            self._add_rows("block_states", [{**row, "block_id": copies[row["block_id"]]} for row in states])
+            self._add_rows("files", [{**row, "id": files[row["id"]], "message_id": ids[row["message_id"]],
+                                      "upload_key": None, "source": row["source"] or row["id"]}
+                                     for row in rows("files")])
+        return ids
 
-    def branch_session(self, conversation_id: str, agent_id: str, backend: str, cli_id: str, message_id: str,
+    def _add_rows(self, table: str, rows: list[dict[str, Any]]) -> None:
+        """Whole rows, all with the same columns."""
+        if rows:
+            self._db.executemany(f"INSERT INTO {table} ({', '.join(rows[0])}) VALUES ({', '.join('?' * len(rows[0]))})",
+                                 [tuple(row.values()) for row in rows])
+
+    def branch_session(self, conversation_id: str, origin: Session, cli_id: str, answer: Message, said: list[str],
                        fork: bool) -> None:
-        """The new conversation's session. `fork`: it is still the other one's, to copy at the first turn."""
-        with self.write() as revision:
+        """The session of a clone, as it was at the end of this answer. It said these messages. `fork`: it is still the
+        other one's, to copy at the first turn."""
+        with self.write():
             self._db.execute("INSERT INTO sessions (conversation_id, agent_id, backend, cli_id, given_through, "
-                             "context) VALUES (?, ?, ?, ?, ?, ?)",
-                             (conversation_id, agent_id, backend, cli_id, revision,
-                              json.dumps({"fork": True} if fork else {})))
-            session = self.session(conversation_id, agent_id, backend)
+                             "context, since) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                             (conversation_id, origin.agent_id, origin.backend, cli_id, answer.given_through or 0,
+                              json.dumps({"fork": True} if fork else {}), self.memory_start(conversation_id)))
+            session = self.session(conversation_id, origin.agent_id, origin.backend)
             assert session is not None
-            self._db.execute("UPDATE messages SET session_id = ? WHERE id = ?", (session.id, message_id))
+            self._db.executemany("UPDATE messages SET session_id = ? WHERE id = ?", [(session.id, id) for id in said])
+            self._db.execute(  # it only knows of the blocks what it was told by then
+                "UPDATE blocks SET told = coalesce((SELECT told FROM block_states WHERE block_id = blocks.id AND "
+                "rev <= ? ORDER BY rev DESC LIMIT 1), told) WHERE message_id IN "
+                "(SELECT id FROM messages WHERE conversation_id = ?)", (answer.finished, conversation_id))
+
+    def drop_forks(self, session: Session) -> None:
+        """It is about to learn more: the clones that have not copied it yet must not. They get the exchanges."""
+        self._db.execute("DELETE FROM sessions WHERE backend = ? AND cli_id = ? AND id != ?",
+                         (session.backend, session.cli_id, session.id))
 
     def expired(self) -> list[tuple[str, str, str]]:
         """(backend, session, the folder it was started in)."""
@@ -1225,15 +1296,19 @@ class Store:
                 f"ON c.n = titles_fts.rowid WHERE titles_fts MATCH ? {among} ORDER BY c.active_at DESC LIMIT ?",
                 (query, without, agent, agent, limit)).fetchall()
             messages = database.execute(
-                "SELECT m.n, m.id, m.created_at, m.conversation_id, c.title, c.locked, "
+                "SELECT m.n, m.id, m.source, m.created_at, m.conversation_id, c.title, c.locked, "
                 "snippet(messages_fts, 0, '', '', '…', 24) AS extract FROM messages_fts "
                 "JOIN messages m ON m.n = messages_fts.rowid JOIN conversations c ON c.id = m.conversation_id "
-                f"WHERE messages_fts MATCH ? {among} AND messages_fts.rowid < ? "
+                f"WHERE messages_fts MATCH ? {among} AND messages_fts.rowid < ? AND NOT EXISTS ("
+                # Of a message and its copies, one is enough: the oldest that is not locked.
+                "SELECT 1 FROM messages o JOIN conversations oc ON oc.id = o.conversation_id "
+                "WHERE (o.id = coalesce(m.source, m.id) OR o.source = coalesce(m.source, m.id)) "
+                "AND (oc.locked, o.n) < (c.locked, m.n) AND (? = '' OR oc.agent_id = ?)) "
                 "ORDER BY messages_fts.rowid DESC LIMIT ?",
-                (query, without, agent, agent, before or 2**62, limit - len(titles))).fetchall()
+                (query, without, agent, agent, before or 2**62, agent, agent, limit - len(titles))).fetchall()
             return [*(Found(row["id"], row["title"], row["active_at"], bool(row["locked"])) for row in titles),
                     *(Found(row["conversation_id"], row["title"], row["created_at"], bool(row["locked"]), row["id"],
-                            row["n"], "" if row["locked"] else row["extract"]) for row in messages)]
+                            row["n"], row["source"], "" if row["locked"] else row["extract"]) for row in messages)]
         finally:
             database.close()
 

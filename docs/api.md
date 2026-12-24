@@ -80,13 +80,17 @@ continues from), `pinned`, `locked`, `archived`, `created_at`,
 - It comes with the `change` that ends each turn. Some CLIs give it later: a second `change` follows, within seconds.
 
 **Message**: `id`, `rev`, `conversation`, `position`, `role` (`user`, `agent`), `kind` (`chat`, `event`, `task`,
-`webhook`, `copy`), `status`, `text`, `fresh`, `created_at`, `files`, `blocks`. Positions only go up, and the running
-answer moves after the messages that join it.
+`webhook`, `copy`), `status`, `text`, `fresh`, `source`, `created_at`, `files`, `blocks`. Positions only go up, and the
+running answer moves after the messages that join it.
 
 - `fresh` true: the memory of the agent starts at this message, and it knows nothing of what is above. The app shows a
   separator there. It is on the first message of a run of a task whose `runs` is `together`, from its start, unless it
   is also the first one of the conversation. When that message goes away and others were written under it, the next one
   becomes `fresh`, even one of the user.
+
+- `source`: of a copy made by a branch, the id of the first original, which may be gone. A `chat` message is then a `copy`,
+  which cannot be run again nor resumed, and what a block asks of the iPhone there waits for the user, even what is only
+  read.
 
 - Of the user: `shared`, `turn` (the answer), and a status among `waiting` (for its files), `queued`, `done`, `stopped`.
 - Of an agent: `backend`, `model`, `started_at`, `ended_at`, `actions`, `failure` (`quota`, `login`, `timeout`, `other`),
@@ -152,7 +156,7 @@ answer moves after the messages that join it.
 | `POST /messages/{id}/resume` | The last turn, stopped or interrupted, if nothing `fresh` came since. Returns the new answer. |
 | `DELETE /messages/{id}` | A message that no agent has had yet. |
 | `DELETE /messages/{id}?through={last}` | This message and what follows, up to the last one shown. `conflict`: more has come since. |
-| `POST /messages/{id}/branch` | `{"conversation"}`: a new conversation from this answer. |
+| `POST /messages/{id}/branch` | `{"conversation"}`: a new conversation with copies of all the messages up to this answer, their blocks as they were at its end. Returns the last 40, which are also those of the `change`: the others come by pages. |
 | `GET /messages/{id}/speech` | An MP3 of the whole answer. `too_large`: over 50,000 characters. `not_found` for an incognito one. |
 | `PUT /messages/{id}/activity` | `{"token"}` of a Live Activity, on the user's message or on the answer. |
 | `POST /blocks/{id}` | See above. Returns the message. |
@@ -170,7 +174,8 @@ for a JPEG or a PNG. `GET /files` lists them all: `q`, `kind`, `folder`, and `be
 `PATCH /files` `{"ids", "folder"}` puts files in a folder, and null takes them out. The name has 60 characters at most, and
 several spaces become one. A folder exists as long as a file is in it: `GET /files` also gives them all, `folders: [{name,
 files}]`, where `files` is a count. To rename a folder, put its files in another one. A file that changes comes with its
-message, in a `change`. A copy of a file, from `attach` or from a branch, begins without a folder.
+message, in a `change`. A copy from `attach` begins without a folder. A file and its copies from branches share theirs, and
+`GET /files` lists only one of them, as `GET /search` does for messages, with their `source`.
 
 ## Incognito
 

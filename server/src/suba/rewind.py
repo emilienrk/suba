@@ -1,9 +1,8 @@
-"""Going back to a message: what follows is erased, or stays where it is while a new conversation starts from there."""
+"""Going back to a message: what follows is erased, or stays where it is while a copy goes on from there."""
 
-from . import context
 from .engine import Engine
 from .erasing import Eraser
-from .store import Message, Session, Store, announced
+from .store import Conversation, Message, Session, Store, announced
 
 
 class TurnAfter(Exception):
@@ -26,7 +25,7 @@ class Rewind:
             gone = _with_their_turns(messages, first.position, through.position)
             kept = [message for message in messages if message not in gone]
             # The result of a task may have come since: it stays, the user has not seen it yet.
-            if any(message.position > through.position and message.kind == "chat" for message in kept):
+            if any(message.position > through.position and message.kind in ("chat", "copy") for message in kept):
                 raise TurnAfter
             if not any(message.status in ("queued", "running") for message in gone):
                 break
@@ -75,30 +74,51 @@ class Rewind:
     # ── in a new conversation ──
 
     async def branch(self, answer: Message, conversation_id: str) -> None:
-        """Raises FileProblem."""
+        """Copy a conversation up to this answer, and the session that gave it. Raises FileProblem.
+
+        Without its session, the copy starts with the exchanges, in words, like any conversation that lost its own."""
         origin = self._store.conversation(answer.conversation_id)
         assert origin is not None
-        messages = [message for message in self._store.messages(origin.id) if message.finished is not None]
+        messages = [message for message in self._store.messages(origin.id)
+                    if message.finished is not None and message.position <= answer.position]
         start = self._store.memory_start(origin.id, answer.position)
-        before = [message for message in messages if start <= message.position < answer.position]
-        seed = "\n\n".join(text for text in (origin.seed, context.said(self._store, before)) if text)
-        files = [self._engine.attachments.again(file.id, announced(file)) for file in self._store.files(answer.id)]
-        first = self._store.copy_answer(answer, conversation_id, origin, seed, files)
+        copies = self._clone(origin, messages, conversation_id, "" if start else origin.seed)
         choice = self._engine.choice(conversation_id)
         session = self._store.session(origin.id, origin.agent_id, choice.backend.name)
-        if session is None or answer.session_id != session.id or session.fork or not all(
-                _known_at(session, message, answer) for message in before):
-            return  # it starts with the exchanges, in words
-        copy = await self._copy(session, answer)
-        if copy is None and (not choice.backend.can_fork or self._store.knows_any(
-                session, [message for message in messages if message.position > answer.position])):
+        known = [message for message in messages if message.position >= start]
+        if (session is None or session.fork or answer.session_id != session.id
+                or not all(_known_at(session, message, answer) for message in known)):
             return
-        if self._store.session(conversation_id, origin.agent_id, session.backend) is None and not self._store.busy(
-                conversation_id):
-            self._store.branch_session(conversation_id, origin.agent_id, session.backend, copy or session.cli_id, first,
-                                       fork=copy is None)
-        elif copy is not None:
+        copy = await self._copy(session, answer)
+        if copy is None and not (choice.backend.can_fork and self._ends_with(session, answer)):
+            return
+        if (self._store.session(conversation_id, origin.agent_id, session.backend) is None
+                and not self._store.busy(conversation_id)
+                and len(self._store.messages(conversation_id)) == len(messages)):
+            self._store.branch_session(
+                conversation_id, session, copy or session.cli_id, answer,
+                [copies[message.id] for message in known if _said_by(session, message, answer)], fork=copy is None)
+        elif copy is not None:  # the user was faster, or the conversation is gone
             self._store.expire(session.backend, copy, origin.agent_id)
+
+    def _clone(self, origin: Conversation, messages: list[Message], conversation_id: str, seed: str) -> dict[str, str]:
+        among, files = {message.id for message in messages}, dict[str, str]()
+        try:
+            for file in self._store.files_of(origin.id):
+                if file.message_id in among:
+                    files[file.id] = self._engine.attachments.again(file.id, announced(file)).id
+            return self._store.clone(origin, messages, conversation_id, seed, files)
+        except BaseException:
+            self._engine.attachments.remove(list(files.values()))
+            raise
+
+    def _ends_with(self, session: Session, answer: Message) -> bool:
+        """The session knows nothing after this answer, and is not learning it either: a whole copy tells no more."""
+        present = self._store.session(answer.conversation_id, session.agent_id, session.backend)
+        after = [message for message in self._store.messages(answer.conversation_id)
+                 if message.position > answer.position]
+        return (present is not None and present.id == session.id and not self._store.knows_any(present, after)
+                and not self._store.busy(answer.conversation_id))
 
 
 def _with_their_turns(messages: list[Message], first: int, through: int) -> list[Message]:

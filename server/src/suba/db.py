@@ -273,6 +273,32 @@ ALTER TABLE agents ADD COLUMN memory_write INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE agents ADD COLUMN own_memory INTEGER NOT NULL DEFAULT 0;
 UPDATE clock SET rev = rev + 1;
 UPDATE agents SET memory_write = memory, rev = (SELECT rev FROM clock);
+""", """\
+-- The first original of a copy, even when it was copied from another copy. That one may be gone.
+ALTER TABLE messages ADD COLUMN source TEXT;
+ALTER TABLE files ADD COLUMN source TEXT;
+CREATE INDEX messages_by_source ON messages (source) WHERE source IS NOT NULL;
+CREATE INDEX files_by_source ON files (source) WHERE source IS NOT NULL;
+-- A negative rev: the message was copied at that revision, and no change ever held it. See Store.changes.
+CREATE INDEX messages_unsent ON messages (conversation_id, position) WHERE rev < 0;
+-- What a block was from each revision on, to copy it as it was at the end of an answer. Nobody knows when those from
+-- before this table changed: they have always been what they are.
+CREATE TABLE block_states (
+    block_id TEXT NOT NULL REFERENCES blocks (id) ON DELETE CASCADE,
+    rev      INTEGER NOT NULL,
+    state    TEXT NOT NULL,
+    open     INTEGER NOT NULL,
+    told     TEXT NOT NULL,
+    PRIMARY KEY (block_id, rev)
+) STRICT, WITHOUT ROWID;
+INSERT INTO block_states SELECT id, 0, state, open, told FROM blocks;
+CREATE TRIGGER block_states_insert AFTER INSERT ON blocks BEGIN
+    INSERT INTO block_states SELECT new.id, rev, new.state, new.open, new.told FROM clock;
+END;
+CREATE TRIGGER block_states_update AFTER UPDATE OF state, open, told ON blocks
+WHEN (old.state, old.open, old.told) != (new.state, new.open, new.told) BEGIN
+    INSERT OR REPLACE INTO block_states SELECT new.id, rev, new.state, new.open, new.told FROM clock;
+END;
 """)
 
 

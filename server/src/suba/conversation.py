@@ -230,6 +230,8 @@ class ChatTurn:
         self._known = False  # and its session is recorded as knowing it
         self._backend_name = choice.backend.name
         session = self._session()
+        if session is not None and not session.fork:
+            self._store.drop_forks(session)
         self._turn = Turn(
             taken.answer.id, choice.backend, self._prompt, engine.agents.folder(self._agent),
             engine.environment(self._agent), engine.timeout_s, choice.model, choice.effort,

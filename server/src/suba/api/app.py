@@ -387,7 +387,7 @@ class Api:
             before=_number(request, "before"))
         return _reply(request, {"found": [
             {"conversation": one.conversation_id, "title": one.title, "at": one.at, "locked": one.locked,
-             "message": one.message_id, "extract": one.extract, "n": one.n} for one in found]})
+             "message": one.message_id, "source": one.source, "extract": one.extract, "n": one.n} for one in found]})
 
     # ── messages ──
 

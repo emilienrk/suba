@@ -19,9 +19,8 @@ from .engine import Engine
 from .erasing import Eraser
 from .events import Event, Events, Subscription
 from .rewind import Rewind, TurnAfter
-from .store import ARCHIVE_AFTER_DAYS, TITLE_CHARS, Agent, File, Found, Message, Store, announced
+from .store import ARCHIVE_AFTER_DAYS, PAGE, TITLE_CHARS, Agent, File, Found, Message, Store, announced
 
-PAGE = 40
 FOLDER_CHARS = 60
 MAX_CATCH_UP = 500  # messages: beyond that, the app starts again from bootstrap
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")  # they are also file names
@@ -198,7 +197,7 @@ class Service:
             self._engine.wake(first.conversation_id)
 
     async def branch(self, answer_id: str, conversation_id: str) -> dict[str, Any]:
-        """A new conversation that starts from an answer. The old one does not change."""
+        """A copy of a conversation, up to this answer. Each one then has its own life."""
         answer = self._message(answer_id)
         if not ID.fullmatch(conversation_id):
             raise Refused("invalid", f"{conversation_id!r} is not an identifier")
@@ -208,7 +207,10 @@ class Service:
         if known is None:
             if answer.role != "agent" or answer.finished is None:
                 raise Refused("conflict", "a conversation starts from an answer that is over")
-            await self._rewind.branch(answer, conversation_id)
+            try:
+                await self._rewind.branch(answer, conversation_id)
+            except FileProblem as problem:
+                raise Refused(problem.code, str(problem)) from problem
         return {"conversation": conversation_id, "messages": self.page(conversation_id)}
 
     def commands(self, backend: str, agent_id: str | None = None) -> list[dict[str, Any]]:

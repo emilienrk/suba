@@ -125,12 +125,16 @@ class Attachments:
         return file
 
     def again(self, identifier: str, file: NewFile) -> NewFile:
-        """The same content for another message, without a second copy."""
+        """The same content for another message, without a second copy. Raises FileProblem."""
         copy = NewFile(secrets.token_hex(16), file.name, file.size, file.kind, file.mime, file.info)
-        self.announce([copy])
-        self.path(copy.id, copy.name).hardlink_to(self.path(identifier, file.name))
-        if self.preview(identifier).exists():
-            self.preview(copy.id).hardlink_to(self.preview(identifier))
+        try:
+            (self._folder / copy.id).mkdir(mode=0o700)
+            self.path(copy.id, copy.name).hardlink_to(self.path(identifier, file.name))
+            if self.preview(identifier).exists():
+                self.preview(copy.id).hardlink_to(self.preview(identifier))
+        except OSError as error:
+            self.remove([copy.id])
+            raise FileProblem("conflict", f"{file.name} cannot be copied: {error.strerror}") from error
         return copy
 
     # ── erasing ──
@@ -140,8 +144,9 @@ class Attachments:
             shutil.rmtree(self._folder / identifier, ignore_errors=True)
 
     def used(self) -> int:
-        """Bytes, for the settings screen."""
-        return sum(file.stat().st_size for file in self._folder.glob("*/*") if file.is_file())
+        """Bytes, for the settings screen. A content that several messages share counts once."""
+        found = [file.stat() for file in self._folder.glob("*/*") if file.is_file()]
+        return sum({status.st_ino: status.st_size for status in found}.values())
 
 
 def is_late(created_at: float) -> bool:
