@@ -25,7 +25,7 @@ from .vault import Vault
 logger = logging.getLogger(__name__)
 
 # What another CLI may not suffer from.
-_UNAVAILABLE = (Failure.QUOTA, Failure.LOGIN, Failure.TRANSIENT, Failure.SATURATED)
+UNAVAILABLE = (Failure.QUOTA, Failure.LOGIN, Failure.TRANSIENT, Failure.SATURATED)
 
 
 class Notify(Protocol):
@@ -247,12 +247,15 @@ class Engine:
 
     # ── beside the conversations ──
 
-    async def ask(self, prompt: str, agent: Agent, backend: str | None = None) -> Turn:
-        """A turn that belongs to no conversation, without the right to do anything."""
+    async def ask(self, prompt: str, agent: Agent, backend: str | None = None, *, light: bool = False) -> Turn:
+        """A turn that belongs to no conversation, without the right to do anything. `light`: with a cheap model."""
         async with self._background_lock:
             name = backend or agent.backend
+            model = agent.models.get(name)
+            if light:
+                model = await self.backends[name].light_model(model)
             turn = Turn(new_id(), self.backends[name], lambda: prompt, self.agents.folder(agent), agent_environment(),
-                        self.timeout_s, agent.models.get(name), access=Access(terminal=False, web=False))
+                        self.timeout_s, model, access=Access(terminal=False, web=False))
             try:
                 await self._run_beside(turn, agent)
             finally:
@@ -295,7 +298,7 @@ class Engine:
                     fallback, notice = self.config.fallback, turn.notice
                     if (fallback and fallback.backend in self.installed
                             and (fallback.backend, fallback.model) != (agent.backend, model)
-                            and (turn.failure in _UNAVAILABLE or agent.backend not in self.installed)):
+                            and (turn.failure in UNAVAILABLE or agent.backend not in self.installed)):
                         if turn.actions:
                             done = [step for step in self.store.steps(answer.id) if step.kind != "text"]
                             prompt = prompts.FALLBACK.format(actions=context.actions(done), prompt=prompt)

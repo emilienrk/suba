@@ -39,6 +39,7 @@ class Backend(ABC):
     login_takes_code: ClassVar[bool] = False  # the page gives a code to write on the command's stdin
     installer: ClassVar[str]  # the official install script
     suggestions: ClassVar[dict[str, str]] = {}
+    light: ClassVar[re.Pattern[str]] = re.compile(r"\b(?:mini|nano|haiku|flash)\b")  # its cheap models, by their name
     oldest_version: ClassVar[int] = 0  # the first major version that suba can drive
     update_command: ClassVar[tuple[str, ...]] = ("update",)
     failures: ClassVar[tuple[tuple[Failure, re.Pattern[str]], ...]]  # the first match wins
@@ -135,6 +136,12 @@ class Backend(ABC):
             self.last_models = models
             self._models_at = time.time()
         return self.last_models
+
+    async def light_model(self, model: str | None) -> str | None:
+        """A cheap one for the memory, from the same provider as the agent's `model`, which it is without any other."""
+        names = await self.models() or self.last_models or self.suggestions
+        provider = (model or "").rpartition("/")[0]
+        return next((name for name in names if name.rpartition("/")[0] == provider and self.light.search(name)), model)
 
     @abstractmethod
     async def list_models(self) -> dict[str, str]:

@@ -193,7 +193,7 @@ CREATE TABLE deletions (                        -- never purged: a few dozen byt
 ) STRICT;
 CREATE INDEX deletions_by_rev ON deletions (rev);
 
-CREATE TABLE settings (                         -- epoch, archive_after_days, last usage, last memory changes…
+CREATE TABLE settings (                         -- epoch, archive_after_days, last usage…
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL                         -- JSON
 ) STRICT, WITHOUT ROWID;
@@ -273,6 +273,26 @@ ALTER TABLE agents ADD COLUMN memory_write INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE agents ADD COLUMN own_memory INTEGER NOT NULL DEFAULT 0;
 UPDATE clock SET rev = rev + 1;
 UPDATE agents SET memory_write = memory, rev = (SELECT rev FROM clock);
+""", """\
+-- What the server did to the memories, for good: it explains their facts, and gives back those that it took away.
+-- They were a setting that only held the last ones.
+CREATE TABLE memory_changes (
+    n        INTEGER PRIMARY KEY,
+    id       TEXT NOT NULL UNIQUE,
+    agent_id TEXT,                              -- whose own memory, NULL: the general one
+    state    TEXT NOT NULL DEFAULT 'done' CHECK (state IN ('done', 'waiting', 'undone')),  -- waiting: for some room
+    date     TEXT NOT NULL,
+    file     TEXT NOT NULL,
+    before   TEXT NOT NULL,                     -- one line for each fact that it replaces
+    after    TEXT NOT NULL,
+    quotes   TEXT NOT NULL,
+    position INTEGER NOT NULL
+);
+INSERT INTO memory_changes (id, agent_id, date, file, before, after, quotes, position)
+SELECT one.value ->> 'id', one.value ->> 'agent', one.value ->> 'date', one.value ->> 'file', one.value ->> 'before',
+       one.value ->> 'after', one.value ->> 'quotes', one.value ->> 'position'
+FROM settings, json_each(settings.value) AS one WHERE settings.key = 'memory_changes' ORDER BY one.key DESC;
+DELETE FROM settings WHERE key = 'memory_changes';
 """)
 
 

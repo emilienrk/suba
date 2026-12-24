@@ -20,6 +20,7 @@ from .config import Config
 from .engine import Engine
 from .files import write_atomic
 from .login import Login
+from .memory import MemoryFull
 from .paths import Paths
 from .quotas import Quotas
 from .review import MemoryReview
@@ -126,13 +127,17 @@ class Admin:
             raise Refused("not_found", f"there is no agent {agent!r} with a memory of its own")
         if name not in files:
             raise Refused("invalid", f"file: expected one of {', '.join(files)}")
-        if len(text) > LIMITS[name]:
+        if len(text) > max(LIMITS[name], len(files[name].read_text("utf-8")) - 1 if files[name].exists() else 0):
             raise Refused("too_large", f"{name} is limited to {LIMITS[name]} characters")
         write_atomic(files[name], text.strip() + "\n")
         return self.memory()
 
     def undo_memory(self, identifier: str) -> dict[str, Any]:
-        if not self._review.undo(identifier):
+        try:
+            undone = self._review.undo(identifier)
+        except MemoryFull as error:
+            raise Refused("too_large", "this memory has no room for what it would give back") from error
+        if not undone:
             raise Refused("conflict", "this fact has changed since")
         return self.memory()
 

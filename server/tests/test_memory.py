@@ -30,10 +30,11 @@ def test_invalid_evidence_ambiguous_lines_limits_and_deletion(tmp_path: Path) ->
     messages = {"1": "Pixel"}
     for item in (proposal("old", "new"), proposal("absent", "new"), proposal("", "x" * 4000),
                  {**proposal("", "new"), "evidence": [{"id": "2", "quote": "Pixel"}]},
-                 {**proposal("", "new"), "evidence": [{"id": "1", "quote": "Pixel"}, {"id": "1", "quote": "Luna"}]},
-                 {**proposal("", "new"), "file": "SOUL.md"}):
-        assert not apply(paths, [item], messages, "today", original)
+                 {**proposal("", "new"), "evidence": [{"id": "1", "quote": "Pixel"}, {"id": "1", "quote": "Luna"}]}):
+        assert not apply(paths, [item], messages, "today", original)[0]
+    with pytest.raises(ValueError, match="could be read"):
+        apply(paths, [{**proposal("", "new"), "file": "SOUL.md"}], messages, "today", original)
     assert contents(paths) == original
-    change, = apply(paths, [proposal("one", "")], messages, "today", original)
+    (change,), _ = apply(paths, [proposal("one", "")], messages, "today", original)
     assert "one" not in file.read_text()
     assert undo(paths, change) and contents(paths) == original

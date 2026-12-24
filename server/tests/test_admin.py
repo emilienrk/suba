@@ -60,7 +60,7 @@ async def test_a_quiet_conversation_is_read_again(suba: Harness) -> None:
     memory = suba.paths.workspace / "MEMORY.md"
     memory.write_text("old\n")
     proposes(suba, change("Cat: Pixel", "old", position=2))
-    await suba.suba.admin._review.run()
+    await suba.suba.admin._review.run(time.time())
     call = suba.calls()[-1]
     assert "not my words" not in call["prompt"] and "Pixel 7" in call["prompt"]
     assert "--permission-mode dontAsk --tools Read " in " ".join(call["args"]) and call["session"] is None
@@ -70,20 +70,23 @@ async def test_a_quiet_conversation_is_read_again(suba: Harness) -> None:
     assert facts["MEMORY.md"] == [{"text": "Cat: Pixel", "quotes": "“Pixel 0”"}]
     calls = len(suba.calls())
     typed(suba)
-    await suba.suba.admin._review.run()
-    assert len(suba.calls()) == calls  # once a day
+    await suba.suba.admin._review.run(time.time())
+    assert len(suba.calls()) == calls + 1  # after each discussion
+    await suba.suba.admin._review.run(time.time())
+    assert len(suba.calls()) == calls + 1 and "Pixel 7" in json.loads(suba.calls()[-1]["prompt"].split("\n\n")[-1])["earlier"]
     memory.write_text("Cat: Pixel\nKeep this.\n")
     undone = await client.call("POST", f"/memory/changes/{view['changes'][0]['id']}/undo")
     assert memory.read_text() == "old\nKeep this.\n" and undone["changes"] == []
     await refused(client.call("POST", "/memory/changes/nope/undo"), "conflict", 409)
 
 
-@pytest.mark.parametrize(("count", "size", "locked"), [(7, 600, 0), (8, 300, 0), (8, 400, 1)])
+@pytest.mark.parametrize(("count", "size", "locked"), [(1, 0, 0), (8, 400, 1)])
 async def test_what_is_not_read_again(suba: Harness, count: int, size: int, locked: int) -> None:
     await suba.start()
     typed(suba, count, size)
+    suba.store._db.execute("UPDATE messages SET text = 'ok merci' WHERE length(text) < 10")
     suba.store._db.execute("UPDATE conversations SET locked = ?", (locked,))
-    await suba.suba.admin._review.run()
+    await suba.suba.admin._review.run(time.time())
     assert not suba.calls()
 
 
@@ -92,8 +95,8 @@ async def test_a_review_that_fails_gives_up_after_three_times(suba: Harness) -> 
     typed(suba)
     (suba.fakes / "review.json").write_text("nonsense")
     for expected in (1, 2, 3, 3):
-        await suba.suba.admin._review.run()
-        await suba.suba.admin._review.run()  # not before six hours
+        await suba.suba.admin._review.run(time.time())
+        await suba.suba.admin._review.run(time.time())  # not before six hours
         assert len(suba.calls()) == expected
         progress = json.loads(suba.store._db.execute("SELECT review FROM conversations").fetchone()[0])
         if "after" in progress:
@@ -116,7 +119,7 @@ async def test_the_review_writes_where_the_agent_may(suba: Harness, reads: bool)
     client = await own_memory(suba, memory=reads)
     own = {**change("Bench: 80 kg"), "file": "OWN_MEMORY.md"}
     proposes(suba, change("Cat: Pixel"), own)
-    await suba.suba.admin._review.run()
+    await suba.suba.admin._review.run(time.time())
     assert ("Server: Nova" in suba.calls()[-1]["prompt"]) == reads
     assert (suba.paths.workspace / "MEMORY.md").read_text() == "Server: Nova\n"
     view = await client.call("GET", "/memory")
@@ -131,7 +134,7 @@ async def test_no_review_without_a_memory_to_write_in(suba: Harness) -> None:
     await own_memory(suba)
     suba.store.update_agent("assistant", {"own_memory": False})
     calls = len(suba.calls())
-    await suba.suba.admin._review.run()
+    await suba.suba.admin._review.run(time.time())
     assert len(suba.calls()) == calls
 
 
@@ -141,16 +144,16 @@ async def test_a_right_withdrawn_during_the_review(suba: Harness, monkeypatch: p
     proposes(suba, change("Cat: Pixel"))
     ask = suba.engine.ask
 
-    async def withdraw(prompt: str, agent: Agent) -> Turn:
-        turn = await ask(prompt, agent)
+    async def withdraw(prompt: str, agent: Agent, *, light: bool) -> Turn:
+        turn = await ask(prompt, agent, light=light)
         suba.store.update_agent("assistant", {"memory_write": False, "own_memory": True})
         return turn
 
     monkeypatch.setattr(suba.engine, "ask", withdraw)
-    await suba.suba.admin._review.run()
+    await suba.suba.admin._review.run(time.time())
     assert "Pixel" not in (suba.paths.workspace / "MEMORY.md").read_text()
     proposes(suba, {**change("Cat: Pixel"), "file": "OWN_MEMORY.md"})
-    await suba.suba.admin._review.run()
+    await suba.suba.admin._review.run(time.time())
     assert "Cat: Pixel" in (suba.paths.agent("assistant") / "OWN_MEMORY.md").read_text()
 
 
@@ -168,12 +171,13 @@ async def test_the_memory_of_an_agent_goes_with_it(suba: Harness) -> None:
     content = (await client.http.get("/export")).content
     with tarfile.open(fileobj=io.BytesIO(content)) as archive:
         assert "suba/agents/coach/OWN_MEMORY.md" in archive.getnames()
-    kept = {"id": "1", "agent": "coach", "date": "", "file": "OWN_MEMORY.md", "before": "", "after": "x", "quotes": "",
+    kept = {"date": "", "file": "OWN_MEMORY.md", "before": "", "after": "x", "quotes": "",
             "position": 0}
-    suba.store.set_setting("memory_changes", [kept, {**kept, "id": "2", "agent": None}])
+    for agent in ("coach", None):
+        suba.store.add_memory_change(agent, "done", kept)
     await client.call("DELETE", "/agents/coach")
     assert not suba.paths.agent("coach").exists()
-    assert [one["id"] for one in suba.store.setting("memory_changes", [])] == ["2"]
+    assert not suba.store.memory_changes("coach", "done") and len(suba.store.memory_changes(None, "done")) == 1
 
 
 async def test_the_user_writes_the_memory(suba: Harness) -> None:

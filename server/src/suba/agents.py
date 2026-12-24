@@ -27,6 +27,7 @@ MEMORY_LIMITS = {"USER.md": 2000, "MEMORY.md": 4000}  # characters
 OWN_MEMORY = "OWN_MEMORY.md"  # in the agent's folder
 CARD = "Your settings"  # not a file: what the user chose for the agent, which its sessions have to know too
 LIMITS = {CARD: 8000, "SOUL.md": 4000, **MEMORY_LIMITS, OWN_MEMORY: 8000}
+SPARE = 1000  # what an undo may write over the limit, until the memory is tidied
 _PRIVATE = 0o600  # the MCP servers' settings may hold secrets
 _AGY_RULE_BYTES = 23_000  # agy cuts each file of rules at 24,000
 _TOOL_TIMEOUT_S = 660  # longer than the 10 minutes left to the user to answer
@@ -53,8 +54,8 @@ def changes(files: dict[str, str], seen: dict[str, str]) -> str:
 
 def _block(name: str, text: str) -> str:
     text, limit = text.strip(), LIMITS[name]
-    if len(text) > limit:
-        text = f"{text[:limit]}\n[cut here: {name} is over its {limit} characters, shorten it]"
+    if len(text) > limit + SPARE:
+        text = f"{text[:limit + SPARE]}\n[cut here: {name} is over its {limit} characters, shorten it]"
     return f"# {name}\n\n{text}\n"
 
 
