@@ -33,8 +33,11 @@ import Testing
                                     "once": false, "rings": true, "builtin": false, "last": [:]]
             return try Wire.decode(ScheduledTask.self, from: Wrote.data(task.merging(more) { $1 })).hasRuns
         }
-        #expect(try hasRuns(["follows": false]))
-        #expect(try !hasRuns(["follows": true]) && !hasRuns([:]) && !hasRuns(["follows": false, "once": true]))
+        #expect(try hasRuns(["runs": "apart"]) && !hasRuns(["runs": "apart", "once": true]))
+        #expect(try !hasRuns(["runs": "together"]) && !hasRuns(["runs": "following"]) && !hasRuns(["runs": "later"]) && !hasRuns([:]))
+        var changes = TaskChanges()
+        changes.runs = .together
+        #expect(try json(changes) == #"{"runs":"together"}"#)
     }
 
     /// Any message may say that the memory of the agent starts there. An older server says nothing.

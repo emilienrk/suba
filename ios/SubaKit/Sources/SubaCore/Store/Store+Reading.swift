@@ -173,7 +173,7 @@ extension Store {
 
     static func unreadTasks(_ db: Database) throws -> Set<String> {
         try String.fetchSet(db, sql: """
-            SELECT t.id FROM tasks t JOIN conversations c ON c.id = t.json ->> '$.conversation' OR (c.task = t.id AND NOT t.json ->> '$.follows')
+            SELECT t.id FROM tasks t JOIN conversations c ON c.id = t.json ->> '$.conversation' OR (c.task = t.id AND t.json ->> '$.runs' = 'apart')
             WHERE NOT c.archived AND coalesce(c.edited, c.json) ->> '$.unread' > 0
             """)
     }
