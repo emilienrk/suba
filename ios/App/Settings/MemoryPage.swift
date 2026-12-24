@@ -10,6 +10,8 @@ struct MemoryPage: View {
     @State private var errand = Errand()
 
     fileprivate struct Edited: Identifiable {
+        /// Null: the general memory.
+        var agent: Agent?
         var file: String
         /// Null: a new one.
         var fact: Memory.Fact?
@@ -21,18 +23,16 @@ struct MemoryPage: View {
             RemoteRow(remote: memory, retry: load)
             if let known = memory.value {
                 Section {} footer: { Text("Ce que tes agents savent de toi. Ils la partagent, si tu leur en donnes le droit.").foregroundStyle(Palette.muted) }
-                ForEach(known.files) { file in
-                    Section(Self.title(file.name)) {
-                        ForEach(Array(file.known.enumerated()), id: \.offset) { _, fact in
-                            Button { edited = Edited(file: file.name, fact: fact) } label: { FactRow(text: fact.text, quotes: fact.quotes) }
-                                .accessibilityIdentifier("fact")
+                ForEach(known.files) { file in Section(Self.title(file.name)) { facts(of: nil, file) } }
+                ForEach(known.agents ?? []) { own in
+                    if let agent = client.agent(own.id) {
+                        Section { ForEach(own.files) { facts(of: agent, $0) } } header: {
+                            HStack(spacing: 8) { AvatarView(agent.avatar, size: 24); Text(agent.name) }
                         }
-                        if file.known.isEmpty { Text("Rien pour l’instant").foregroundStyle(Palette.muted) }
-                        Button("Ajouter un fait", systemImage: "plus") { edited = Edited(file: file.name) }.foregroundStyle(Palette.link)
                     }
                 }
-                if !known.changes.isEmpty {
-                    Section("Modifications récentes") { ForEach(known.changes) { change($0) } }
+                if !known.recent.isEmpty {
+                    Section("Modifications récentes") { ForEach(known.recent, id: \.change.id) { change($0.change, of: $0.agent) } }
                 }
             }
         }
@@ -45,6 +45,15 @@ struct MemoryPage: View {
         .alert(errand)
     }
 
+    @ViewBuilder private func facts(of agent: Agent?, _ file: Memory.Document) -> some View {
+        ForEach(Array(file.known.enumerated()), id: \.offset) { _, fact in
+            Button { edited = Edited(agent: agent, file: file.name, fact: fact) } label: { FactRow(text: fact.text, quotes: fact.quotes) }
+                .accessibilityIdentifier("fact")
+        }
+        if file.known.isEmpty { Text("Rien pour l’instant").foregroundStyle(Palette.muted) }
+        Button("Ajouter un fait", systemImage: "plus") { edited = Edited(agent: agent, file: file.name) }.foregroundStyle(Palette.link)
+    }
+
     private func load() async { await memory.load(client.api.memory) }
 
     fileprivate static func title(_ file: String) -> LocalizedStringKey {
@@ -55,9 +64,9 @@ struct MemoryPage: View {
         }
     }
 
-    private func change(_ change: Memory.Change) -> some View {
+    private func change(_ change: Memory.Change, of agent: String?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(change.when).font(.footnote).foregroundStyle(Palette.muted)
+            Text([agent.flatMap(client.agent)?.name, change.when].compactMap(\.self).joined(separator: " · ")).font(.footnote).foregroundStyle(Palette.muted)
             if !change.before.isEmpty { Text(change.before).strikethrough().foregroundStyle(Palette.muted).accessibilityLabel("Retiré : \(change.before)") }
             if !change.after.isEmpty { FactRow(text: change.after, quotes: change.quotes) }
             Button("Annuler", systemImage: "arrow.uturn.backward") {
@@ -105,7 +114,12 @@ private struct FactSheet: View {
                 Section {
                     TextField("Parle français, réponses courtes", text: $text, axis: .vertical).lineLimit(2...10).accessibilityIdentifier("text")
                 } footer: {
-                    Text("Une phrase courte. Tes agents la liront au prochain message.").foregroundStyle(Palette.muted)
+                    Group {
+                        if let agent = edited.agent { Text("Une phrase courte. \(agent.name) la lira au prochain message.") } else {
+                            Text("Une phrase courte. Tes agents la liront au prochain message.")
+                        }
+                    }
+                    .foregroundStyle(Palette.muted)
                 }
                 if let quotes = edited.fact?.quotes, !quotes.isEmpty {
                     Section("Ce que tu avais écrit") { Text(quotes.quoted).foregroundStyle(Palette.muted).textSelection(.enabled) }
@@ -117,7 +131,9 @@ private struct FactSheet: View {
                             .confirmationDialog("Supprimer ce fait ?", isPresented: $isDeleting, titleVisibility: .visible) {
                                 Button("Supprimer", role: .destructive) { change(to: nil) }
                             } message: {
-                                Text("Tes agents l’oublient dès le prochain message.")
+                                if let agent = edited.agent { Text("\(agent.name) l’oublie dès le prochain message.") } else {
+                                    Text("Tes agents l’oublient dès le prochain message.")
+                                }
                             }
                     }
                 }
@@ -137,7 +153,7 @@ private struct FactSheet: View {
             .conflict: String(localized: "Ce fait a changé entre-temps. Referme cette feuille pour voir où il en est."),
             .tooLarge: String(localized: "La mémoire est pleine. Raccourcis un fait, ou supprimes-en un."),
         ]) {
-            onDone(try await client.api.changeFact(in: edited.file, from: edited.fact?.text, to: text))
+            onDone(try await client.api.changeFact(of: edited.agent?.id, in: edited.file, from: edited.fact?.text, to: text))
             dismiss()
         }
     }

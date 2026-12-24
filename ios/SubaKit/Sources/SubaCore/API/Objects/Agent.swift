@@ -28,7 +28,12 @@ public struct Agent: Codable, Identifiable, Equatable, Sendable {
     public var voice: String?
     public var terminal: Bool
     public var web: Bool
+    /// It reads the general one. On an older server, it writes there too.
     public var memory: Bool
+    /// Null: the server is older than the two rights below.
+    public var memoryWrite: Bool?
+    /// Used only while it does not write in the general one.
+    public var ownMemory: Bool?
     public var phone: Bool
     public var autonomous: Bool
     public var secrets: [String]
@@ -53,6 +58,8 @@ public struct AgentChanges: Encodable, Equatable, Sendable {
     public var terminal: Bool?
     public var web: Bool?
     public var memory: Bool?
+    public var memoryWrite: Bool?
+    public var ownMemory: Bool?
     public var phone: Bool?
     public var autonomous: Bool?
     public var secrets: [String]?

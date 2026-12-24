@@ -61,6 +61,14 @@ import Testing
             ($0 as? APIError)?.code == .tooLarge
         }
         memory = try await api.changeFact(in: "MEMORY.md", from: "Homelab", to: nil)
+        #expect(memory.files.allSatisfy { $0.known.isEmpty } && memory.agents == [])
+
+        var changes = AgentChanges()
+        (changes.name, changes.memory, changes.ownMemory) = ("Coach", false, true)
+        let coach = try await api.addAgent(changes)
+        #expect(coach.memoryWrite == false && coach.ownMemory == true)
+        memory = try await api.changeFact(of: coach.id, in: "OWN_MEMORY.md", from: nil, to: "Développé couché : 80 kg")
+        #expect(memory.files(of: coach.id).first?.known.map(\.text) == ["Développé couché : 80 kg"])
         #expect(memory.files.allSatisfy { $0.known.isEmpty })
     }
 }

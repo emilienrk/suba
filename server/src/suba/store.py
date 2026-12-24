@@ -25,7 +25,7 @@ ARCHIVE_AFTER_DAYS = 30  # until the user chooses
 _DAY_S = 86400
 
 
-RIGHTS = ("terminal", "web", "memory", "phone", "autonomous")
+RIGHTS = ("terminal", "web", "memory", "memory_write", "own_memory", "phone", "autonomous")
 
 
 @dataclass(frozen=True)
@@ -43,12 +43,23 @@ class Agent:
     voice: str | None
     terminal: int
     web: int
-    memory: int
+    memory: int  # reads the general one
+    memory_write: int
+    own_memory: int
     phone: int
     autonomous: int
     secrets: list[str]
     mcp_servers: list[str] | None
     skills: list[str] | None
+
+    @property
+    def writes_memory(self) -> bool:
+        return bool(self.memory and self.memory_write)
+
+    @property
+    def has_own_memory(self) -> bool:
+        """There is one place to write at most: the general memory goes first."""
+        return bool(self.own_memory and not self.writes_memory)
 
     def view(self) -> dict[str, Any]:
         """Without its instructions, which are a file."""
@@ -453,6 +464,9 @@ class Store:
                 for row in self._db.execute(f"SELECT id FROM {table} WHERE agent_id = ?", (identifier,)).fetchall():
                     self._set(table, row["id"], {"agent_id": heir.id})
             self._db.execute("DELETE FROM agents WHERE id = ?", (identifier,))
+            # They quote the user, and another agent may get the same id.
+            self.set_setting("memory_changes", [change for change in self.setting("memory_changes", [])
+                                                if change.get("agent") != identifier])
             self._deleted.append(("agent", identifier))
 
     # ── conversations ──
@@ -1106,12 +1120,13 @@ class Store:
     # ── the memory review ──
 
     def quiet_conversations(self, before: float) -> list[tuple[str, dict[str, Any]]]:
-        """Those without anything new since then, with the progress of their review.
+        """Those without anything new since then, whose agent has where to write, with the progress of their review.
 
         Not the locked ones: what they say must not show up in the memory."""
         return [(row["id"], json.loads(row["review"])) for row in self._db.execute(
             "SELECT c.id, c.review FROM conversations c JOIN agents a ON a.id = c.agent_id WHERE c.active_at < ? "
-            "AND NOT c.locked AND a.memory AND c.origin = 'app' ORDER BY c.active_at", (before,))]
+            "AND NOT c.locked AND (a.memory AND a.memory_write OR a.own_memory) AND c.origin = 'app' "
+            "ORDER BY c.active_at", (before,))]
 
     def typed(self, conversation_id: str, after: int) -> dict[int, str]:
         """The user's own words after a position: no voice note, nothing shared, no answer to a block."""

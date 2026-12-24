@@ -21,14 +21,28 @@ extension Memory.Document {
     }
 }
 
+extension Memory {
+    /// Those of an agent, or the general ones.
+    public func files(of agent: String?) -> [Document] {
+        guard let agent else { return files }
+        return agents?.first { $0.id == agent }?.files ?? []
+    }
+
+    /// What changed lately in all of them, with the agent whose memory it is.
+    public var recent: [(agent: String?, change: Change)] {
+        let own = (agents ?? []).flatMap { one in one.changes.map { (agent: Optional(one.id), change: $0) } }
+        return Array((changes.map { (agent: nil, change: $0) } + own).sorted { $0.change.date > $1.change.date }.prefix(10))
+    }
+}
+
 extension API {
     /// Another text for a fact, a new one without `old`, or none any more without `new`. The file is read again first: an agent
     /// may have changed it since. `conflict`: this fact was.
-    public func changeFact(in file: String, from old: String?, to new: String?) async throws -> Memory {
+    public func changeFact(of agent: String? = nil, in file: String, from old: String?, to new: String?) async throws -> Memory {
         let new = new?.tidy
-        guard let text = try await memory().files.first(where: { $0.name == file })?.text(replacing: old, with: new) else {
+        guard let text = try await memory().files(of: agent).first(where: { $0.name == file })?.text(replacing: old, with: new) else {
             throw APIError(code: .conflict, message: "this fact has changed since", status: 409)
         }
-        return try await changeMemory(file: file, text: text)
+        return try await changeMemory(of: agent, file: file, text: text)
     }
 }

@@ -267,6 +267,12 @@ UPDATE tasks SET rev = (SELECT rev FROM clock);
 ALTER TABLE messages ADD COLUMN fresh INTEGER NOT NULL DEFAULT 0;
 -- The position of the last fresh message when it was opened, or 0. It is of use only while that one is still the last.
 ALTER TABLE sessions ADD COLUMN since INTEGER NOT NULL DEFAULT 0;
+""", """\
+-- `memory` is now the right to read the general one. An agent that does not write there may have a memory of its own.
+ALTER TABLE agents ADD COLUMN memory_write INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE agents ADD COLUMN own_memory INTEGER NOT NULL DEFAULT 0;
+UPDATE clock SET rev = rev + 1;
+UPDATE agents SET memory_write = memory, rev = (SELECT rev FROM clock);
 """)
 
 

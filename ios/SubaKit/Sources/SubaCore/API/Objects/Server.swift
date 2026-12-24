@@ -205,9 +205,20 @@ public struct Memory: Codable, Equatable, Sendable {
         public var quotes: String
     }
 
+    /// What an agent keeps for itself.
+    public struct Own: Codable, Identifiable, Equatable, Sendable {
+        /// That of the agent.
+        public var id: String
+        public var files: [Document]
+        public var changes: [Change]
+    }
+
+    /// The general one.
     public var files: [Document]
     /// The latest first.
     public var changes: [Change]
+    /// Only the agents that write in their own. Null: the server is too old for that.
+    public var agents: [Own]?
 }
 
 public struct ServerVoice: Codable, Identifiable, Equatable, Sendable {

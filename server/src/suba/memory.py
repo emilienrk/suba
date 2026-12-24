@@ -4,7 +4,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from .agents import MEMORY_LIMITS
+from .agents import LIMITS
 from .files import write_atomic
 from .wire import whole
 
@@ -19,8 +19,9 @@ class Change:
     position: int
 
 
-def contents(workspace: Path) -> dict[str, str]:
-    return {name: (workspace / name).read_text(encoding="utf-8") for name in ("USER.md", "MEMORY.md")}
+def contents(paths: dict[str, Path]) -> dict[str, str]:
+    """An agent that was just given a memory has no file yet."""
+    return {name: path.read_text(encoding="utf-8") if path.exists() else "" for name, path in paths.items()}
 
 
 def proposals(answer: str) -> list[object]:
@@ -55,9 +56,9 @@ def _quotes(evidence: object, messages: dict[str, str]) -> str:
     return "\n".join(quotes)
 
 
-def apply(workspace: Path, proposed: list[object], messages: dict[str, str], date: str,
+def apply(paths: dict[str, Path], proposed: list[object], messages: dict[str, str], date: str,
           original: dict[str, str]) -> list[Change]:
-    files = contents(workspace)
+    files = contents(paths)
     changes = []
     for item in proposed[:2]:
         if not isinstance(item, dict) or set(item) != {"file", "before", "after", "evidence"}:
@@ -77,16 +78,16 @@ def apply(workspace: Path, proposed: list[object], messages: dict[str, str], dat
         position = lines.index(before) if before else len(lines)
         lines[position:position + bool(before)] = [after] if after else []
         updated = "\n".join(lines) + ("\n" if lines else "")
-        if len(updated) > MEMORY_LIMITS[name]:
+        if len(updated) > LIMITS[name]:
             continue
-        write_atomic(workspace / name, updated)
+        write_atomic(paths[name], updated)
         files[name] = updated
         changes.append(Change(date, name, before, after, quotes, position))
     return changes
 
 
-def undo(workspace: Path, change: Change) -> bool:
-    lines = contents(workspace)[change.file].splitlines()
+def undo(paths: dict[str, Path], change: Change) -> bool:
+    lines = contents(paths)[change.file].splitlines()
     if change.after and lines.count(change.after) != 1:
         return False
     if change.before and change.before in lines:
@@ -94,7 +95,7 @@ def undo(workspace: Path, change: Change) -> bool:
     index = lines.index(change.after) if change.after else min(change.position, len(lines))
     lines[index:index + bool(change.after)] = [change.before] if change.before else []
     updated = "\n".join(lines) + ("\n" if lines else "")
-    if len(updated) > MEMORY_LIMITS[change.file]:
+    if len(updated) > LIMITS[change.file]:
         return False
-    write_atomic(workspace / change.file, updated)
+    write_atomic(paths[change.file], updated)
     return True

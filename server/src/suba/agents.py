@@ -1,4 +1,4 @@
-"""The folder that each agent works from: its instructions, the shared memory, and the files generated for each CLI.
+"""The folder that each agent works from: its instructions, its memory, and the files generated for each CLI.
 
 They only hold what the agent may use, so two agents never share a generated file."""
 
@@ -24,8 +24,9 @@ from .vault import Vault
 logger = logging.getLogger(__name__)
 
 MEMORY_LIMITS = {"USER.md": 2000, "MEMORY.md": 4000}  # characters
+OWN_MEMORY = "OWN_MEMORY.md"  # in the agent's folder
 CARD = "Your settings"  # not a file: what the user chose for the agent, which its sessions have to know too
-_LIMITS = {CARD: 8000, "SOUL.md": 4000, **MEMORY_LIMITS}
+LIMITS = {CARD: 8000, "SOUL.md": 4000, **MEMORY_LIMITS, OWN_MEMORY: 4000}
 _PRIVATE = 0o600  # the MCP servers' settings may hold secrets
 _TOOL_TIMEOUT_S = 660  # longer than the 10 minutes left to the user to answer
 
@@ -50,7 +51,7 @@ def changes(files: dict[str, str], seen: dict[str, str]) -> str:
 
 
 def _block(name: str, text: str) -> str:
-    text, limit = text.strip(), _LIMITS[name]
+    text, limit = text.strip(), LIMITS[name]
     if len(text) > limit:
         text = f"{text[:limit]}\n[cut here: {name} is over its {limit} characters, shorten it]"
     return f"# {name}\n\n{text}\n"
@@ -127,11 +128,25 @@ class Agents:
 
     def files(self, agent: Agent) -> dict[str, str]:
         """The texts that an agent and the user edit, and the agent's settings."""
-        names = ["SOUL.md", *(MEMORY_LIMITS if agent.memory else ())]
+        names = ["SOUL.md", *self.readable(agent)]
         return {CARD: self._rules(agent), **{name: read_text(self._source(agent, name)) or "" for name in names}}
 
+    def general_memory(self) -> dict[str, Path]:
+        return {name: self._paths.workspace / name for name in MEMORY_LIMITS}
+
+    def own_memory(self, agent: Agent) -> dict[str, Path]:
+        return {OWN_MEMORY: self.folder(agent) / OWN_MEMORY} if agent.has_own_memory else {}
+
+    def readable(self, agent: Agent) -> dict[str, Path]:
+        """The files of memory that it is given."""
+        return {**(self.general_memory() if agent.memory else {}), **self.own_memory(agent)}
+
+    def writable(self, agent: Agent) -> dict[str, Path]:
+        """Where what it learns goes."""
+        return self.general_memory() if agent.writes_memory else self.own_memory(agent)
+
     def _source(self, agent: Agent, name: str) -> Path:
-        return (self.folder(agent) if name == "SOUL.md" else self._paths.workspace) / name
+        return (self._paths.workspace if name in MEMORY_LIMITS else self.folder(agent)) / name
 
     def instructions(self, agent: Agent) -> str:
         return read_text(self._source(agent, "SOUL.md")) or prompts.DEFAULT_SOUL
@@ -169,24 +184,35 @@ class Agents:
             prompts.RULE_HISTORY if agent.memory else "",
             prompts.RULE_PHONE if agent.phone else "",
             prompts.RULE_SECRETS.format(names=", ".join(secrets)) if secrets else "")
-        return prompts.RULES.format(name=agent.name, rules="\n".join(rule for rule in rules if rule))
+        text = prompts.RULES.format(name=agent.name, rules="\n".join(rule for rule in rules if rule))
+        return text + self._memory(agent)
+
+    def _memory(self, agent: Agent) -> str:
+        """What it may do with each memory. Among its settings: its sessions have to know when that changes."""
+        rules = []
+        if agent.memory:
+            rules.append(prompts.MEMORY_WRITE if agent.writes_memory and agent.terminal else prompts.MEMORY_READ)
+        elif agent.terminal:
+            rules.append(prompts.MEMORY_CLOSED)
+        if agent.has_own_memory:
+            rules.append(prompts.MEMORY_OWN if agent.terminal else prompts.MEMORY_OWN_READ)
+        elif not agent.writes_memory:
+            rules.append(prompts.MEMORY_NOWHERE)
+        return prompts.MEMORY.format(rules="\n".join(rules).format(
+            workspace=self._paths.workspace, folder=self.folder(agent), user_limit=LIMITS["USER.md"],
+            memory_limit=LIMITS["MEMORY.md"], own_limit=LIMITS[OWN_MEMORY]))
 
     def _prepare(self, agent: Agent) -> dict[str, str]:
         folder = self.folder(agent)
         for directory in (self._paths.skills, folder / "out"):
             directory.mkdir(parents=True, exist_ok=True)
         for name, default in {"SOUL.md": prompts.DEFAULT_SOUL, **prompts.DEFAULT_MEMORY}.items():
-            if not self._source(agent, name).exists():
+            if not self._source(agent, name).exists() and (name != OWN_MEMORY or agent.has_own_memory):
                 write_if_changed(self._source(agent, name), default)
         files = self.files(agent)
         parts = [files[CARD],
                  f"SOUL.md, in {folder}/, says how you speak. This AGENTS.md is generated: never edit it.\n",
-                 _block("SOUL.md", files["SOUL.md"])]
-        if agent.memory:
-            rules = prompts.RULES_MEMORY if agent.terminal else prompts.RULES_READ_MEMORY
-            parts += [rules.format(workspace=self._paths.workspace, user_limit=MEMORY_LIMITS["USER.md"],
-                                   memory_limit=MEMORY_LIMITS["MEMORY.md"]),
-                      *(_block(name, files[name]) for name in MEMORY_LIMITS)]
+                 *(_block(name, text) for name, text in files.items() if name != CARD)]
         write_if_changed(folder / "AGENTS.md", "\n".join(parts))
         if agent.skills is not None:
             own, usable = folder / "skills", self.skills(agent)

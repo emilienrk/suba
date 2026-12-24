@@ -87,7 +87,7 @@ def test_a_database_of_the_first_versions_loses_nothing(tmp_path: Path, monkeypa
     store = Store(file, print)
     for table, row in rows.items():
         kept = dict(store._db.execute(f"SELECT * FROM {table}").fetchone())
-        assert row.items() <= kept.items()
+        assert {**row, "rev": 0}.items() <= {**kept, "rev": 0}.items()  # a migration may give a new revision
     found = store.find_files("", "", None, 10)
     assert [(one["id"], one["folder"], one["info"]) for one in found] == [("f", None, {"pages": 2})]
     assert store.search("look") and store.everything()["conversations"][0]["context"] == {
@@ -111,7 +111,7 @@ def test_the_conversations_of_the_tasks_find_them_again(tmp_path: Path, monkeypa
     database.close()
     store = Store(file, print)
     moved = store.changes(7)  # what an app that was up to date is sent
-    assert moved is not None and moved.id == 9
+    assert moved is not None and moved.id == 10
     assert {row["id"]: row["task"] for row in moved.data["conversations"]} == {"news": "t2", "orphan": None}
     assert {row["id"]: (row["conversation"], row["runs"], row["last"]["message"]) for row in moved.data["tasks"]} == {
         "t1": ("news", "apart", "m"), "t2": ("news", "apart", "m"), "t3": ("main", "apart", "m"), "t4": (None, "apart", "m")}
@@ -130,6 +130,22 @@ def test_the_tasks_that_followed_on_still_do(tmp_path: Path, monkeypatch: pytest
     database.close()
     moved = Store(file, print).changes(after)
     assert moved is not None and {row["id"]: row["runs"] for row in moved.data["tasks"]} == {"a": "apart", "b": "following"}
+
+
+def test_the_access_to_the_memory_becomes_two_rights(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "data.db"
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:6])
+        database = db.connect(file)
+    for position, memory in enumerate((0, 1)):
+        database.execute("INSERT INTO agents (id, rev, position, name, backend, memory) VALUES (?, 1, ?, 'A', 'claude', ?)",
+                         (str(memory), position, memory))
+    after = database.execute("SELECT rev FROM clock").fetchone()[0]
+    database.close()
+    moved = Store(file, print).changes(after)
+    assert moved is not None and {
+        row["id"]: (row["memory"], row["memory_write"], row["own_memory"]) for row in moved.data["agents"]} == {
+        "0": (False, False, False), "1": (True, True, False)}
 
 
 def test_an_old_sqlite_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

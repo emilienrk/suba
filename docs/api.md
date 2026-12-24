@@ -128,8 +128,13 @@ answer moves after the messages that join it.
   a message that was deleted since.
 
 **Agent**: `id`, `rev`, `position`, `name`, `description`, `avatar`, `backend`, `models`, `effort`, `folder`, `voice`,
-`terminal`, `web`, `memory`, `phone`, `autonomous`, `secrets`, `mcp_servers` (null: all), `skills` (null: all). The first one is the
-default.
+`terminal`, `web`, `memory`, `memory_write`, `own_memory`, `phone`, `autonomous`, `secrets`, `mcp_servers` (null: all), `skills`
+(null: all). The first one is the default.
+
+- `memory`: it reads the general memory. `memory_write`: what it learns goes there, which needs `memory`. A change of `memory`
+  without `memory_write` sets both.
+- `own_memory`: what it learns goes in a memory that no other agent has, unless `memory_write` is on. With neither, it keeps
+  nothing.
 
 ## Conversations and messages
 
@@ -184,7 +189,8 @@ conversation like the others. `DELETE /incognito/{id}` forgets it, as do 15 minu
 | `GET /skills` | `{"skills": [{name, description}]}`: the names that an agent's `skills` accepts. |
 | `GET /secrets`, `PUT`, `DELETE /secrets/{name}` | `{"value", "agents"}`. Values never come back. |
 | `PATCH`, `DELETE /tasks/{id}`, `POST /tasks/{id}/run` | `paused`, `ring`, `runs`, `name`, `schedule`, `prompt`, `command`, `agent`. |
-| `GET /memory`, `PATCH /memory` | `{"file", "text"}`. `POST /memory/changes/{id}/undo`. |
+| `GET /memory` | `{"files", "changes", "agents": [{"id", "files", "changes"}]}`: the general one, then that of each agent that writes in its own. |
+| `PATCH /memory` | `{"file", "text"}`, and `agent` for its own memory. `POST /memory/changes/{id}/undo`, for both kinds. |
 | `GET /usage` | The last statement of each quota. `refreshing`: a new one is on its way, ask again every few seconds until this is false. |
 | `GET /voices` | `{"voices": [{id, name, language}]}`, of Google and of Microsoft, as the server has them. An agent without a `voice` has the server's. |
 | `GET /status` | Version, room used, last update. `?checks=1` adds the checks of `suba doctor`. |

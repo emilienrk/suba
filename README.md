@@ -116,6 +116,8 @@ part: `google_voice.monthly_characters` lowers the limit. To hear a few voices f
   write, but an agent with a terminal runs as you: it could read that file.
 - An agent without its terminal can only read the files that you attach. Turning the web off does not stop an agent that
   has a terminal, and Antigravity keeps its web search.
+- The general memory closed to an agent is not copied to it. With a terminal it could still open the file: it is only told not to.
+  The same goes for the memory that another agent has of its own.
 - An answer that you have read aloud goes to Google or to Microsoft. Nothing of an incognito conversation does.
 - The CLIs keep their own copy of each conversation. Deleting one here erases it there too.
 
