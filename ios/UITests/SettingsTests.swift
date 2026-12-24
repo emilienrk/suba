@@ -718,6 +718,27 @@ final class SettingsTests: TrialCase {
         try shoot("server-update")
     }
 
+    /// What is hidden leaves the menu of a conversation, and what is pinned comes first there.
+    func testTheModels() throws {
+        try launchPaired()
+        open("models")
+        tap(button("Claude"))
+        tap(app.buttons["Cacher Opus 5.5"])
+        tap(app.buttons["Épingler Opus 5"])
+        XCTAssert(app.staticTexts["Cachés"].waitForExistence(timeout: 5) && app.staticTexts["Épinglés"].exists)
+        try shoot("models")
+        relaunch()
+        startConversation()
+        element("engine").tap()
+        XCTAssert(app.buttons["Opus 5"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Opus 5.5"].exists)
+        try shoot("models-menu")
+        open("models")
+        tap(button("Claude"))
+        tap(app.buttons["Afficher Opus 5.5"])
+        XCTAssert(app.staticTexts["Cachés"].waitForNonExistence(timeout: 5))
+    }
+
     func testTheApplication() async throws {
         try launchPaired()
         open("application")

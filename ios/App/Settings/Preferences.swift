@@ -15,11 +15,13 @@ enum Preferences {
                filesConversation = "filesConversation"
     /// By engine, the model that answers when none is chosen: the CLI only says it in its answers.
     static let usualModels = "usualModels"
+    /// The models that are pinned or hidden. See `ModelChoices`.
+    static let models = "models"
 
     /// Some of them are about a server.
     static func forgetServer() {
         UserDefaults.standard.removeObject(forKey: usualModels)
-        for key in [filesLayout, filesOrder, filesKind, filesAgent, filesConversation] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in [models, filesLayout, filesOrder, filesKind, filesAgent, filesConversation] { UserDefaults.standard.removeObject(forKey: key) }
     }
 
     enum Theme: String, CaseIterable {

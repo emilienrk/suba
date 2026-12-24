@@ -5,14 +5,14 @@ import SwiftUI
 /// A page of the settings. Each one has its file in this folder.
 enum SettingsPage: Hashable {
     case agent(String), newAgent
-    case application, notifications, permissions, usage, secrets, memory, memoryHistory, tidying, devices, server
+    case application, models, modelsOf(String), notifications, permissions, usage, secrets, memory, memoryHistory, tidying, devices, server
     case secret(String)
     case tools, tool(Tool)
 
     /// `suba://settings/<name>`.
     init?(link: String) {
         let pages: [String: SettingsPage] = [
-            "application": .application, "notifications": .notifications, "permissions": .permissions, "usage": .usage, "secrets": .secrets, "tools": .tools,
+            "application": .application, "models": .models, "notifications": .notifications, "permissions": .permissions, "usage": .usage, "secrets": .secrets, "tools": .tools,
             "memory": .memory, "memory-history": .memoryHistory, "tidying": .tidying, "devices": .devices, "server": .server,
         ]
         guard let page = pages[link] else { return nil }
@@ -64,6 +64,7 @@ struct SettingsScreen: View {
                 }
                 Section("Cet iPhone") {
                     line("Application", "iphone", .application)
+                    line("Modèles", "cpu", .models)
                     line("Notifications", "bell", .notifications)
                     line("Autorisations", "hand.raised", .permissions)
                 }
@@ -114,6 +115,8 @@ struct SettingsScreen: View {
         case .usage: UsagePage()
         case .secrets: SecretsPage()
         case .secret(let name): SecretPage(name: name)
+        case .models: ModelsPage()
+        case .modelsOf(let engine): EngineModelsPage(name: engine)
         case .tools: ToolsPage()
         case .tool(let tool): ToolPage(tool: tool)
         case .memory: MemoryPage()

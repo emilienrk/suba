@@ -68,7 +68,7 @@ struct EnginePickers: View {
                 Text("Par défaut").tag(String?("default"))
             }
             if let id = choice.model ?? model.agentModel, !engine.models.contains(where: { $0.id == id }) { Text(id).tag(String?(id)) }
-            ForEach(engine.models.filter { $0.id != "default" }) { Text($0.label).tag(String?($0.id)) }
+            ModelRows(engine: engine, chosen: choice.model ?? model.agentModel)
         }
     }
 

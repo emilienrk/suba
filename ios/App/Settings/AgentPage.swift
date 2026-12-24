@@ -157,7 +157,7 @@ struct AgentPage: View {
             Picker("Modèle", selection: draft.model) {
                 Text("Par défaut").tag(String?.none)
                 if let model = draft.wrappedValue.model, backend?.models.contains(where: { $0.id == model }) != true { Text(model).tag(String?(model)) }
-                ForEach(backend?.models.filter { $0.id != "default" } ?? []) { Text($0.label).tag(String?($0.id)) }
+                if let backend { ModelRows(engine: backend, chosen: draft.wrappedValue.model) }
             }
             Picker("Effort", selection: draft.effort) {
                 Text("Par défaut").tag(String?.none)
