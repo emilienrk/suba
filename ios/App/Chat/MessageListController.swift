@@ -248,15 +248,17 @@ final class MessageListController: UIViewController {
 
     // For the menu of a message.
 
-    /// Not on a card, whose fields have a menu of their own.
+    /// Not on a card, whose fields have a menu of their own, nor on a wave, which says nothing of the message.
     func message(at point: CGPoint) -> String? {
         guard let id = list.visible.first(where: { list.rect(at: $0).contains(point) }).map({ list.ids[$0] }) else { return nil }
-        if case .block = id.part { return nil }
-        return id.message
+        switch id.part {
+        case .block, .wave: return nil
+        default: return id.message
+        }
     }
 
     func visibleCells(of message: String) -> [UIView] {
-        list.visible.map { list.ids[$0] }.filter { $0.message == message }.compactMap(list.cell)
+        list.visible.map { list.ids[$0] }.filter { $0.message == message && $0.part != .wave }.compactMap(list.cell)
     }
 
     /// Between the title and the field.
@@ -268,12 +270,12 @@ final class MessageListController: UIViewController {
     /// Puts the rows in line with the model.
     private func applyRows() {
         rowsChanged = false
-        list.keepingPlace(growing: Set(unfitted)) { list.set(model.rows.flatMap(\.ids), forgetting: Set(unfitted)) }
+        list.keepingPlace(growing: Set(unfitted)) { list.set(model.ids, forgetting: Set(unfitted)) }
     }
 
     /// Older rows go after the last one, out of sight: they can come during a scroll.
     private func applyOlderRows() {
-        let new = model.rows.flatMap(\.ids)
+        let new = model.ids
         if isHeld, !new.starts(with: list.ids) { rowsChanged = true } else { list.keepingPlace { list.set(new) } }
         resume()
     }

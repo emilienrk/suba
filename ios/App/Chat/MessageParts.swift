@@ -26,7 +26,7 @@ struct VoiceNoteRow: View {
             }
         }
         .modifier(DeliveryMark(row: row))
-        .padding(.top, row.ids.last?.part == .file(file.id) ? 0 : 8)
+        .padding(.top, row.beginning == .file(file.id) ? 0 : 8)
     }
 }
 
@@ -94,6 +94,64 @@ struct EventLine: View {
             .foregroundStyle(Palette.muted)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
+    }
+}
+
+/// Such as « Nouveau départ · hier 08:00 », in the middle of a thin wave.
+struct FreshStart: View {
+    let date: Date
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        HStack(spacing: 12) {
+            wave.scaleEffect(x: -1)  // both start from the words
+            Text("Nouveau départ\(typeSize.isAccessibilitySize ? "\n" : " · ")\(moment)")
+                .font(.footnote)
+                .multilineTextAlignment(.center)
+                .layoutPriority(1)
+            wave
+        }
+        .foregroundStyle(Palette.muted)
+        .padding(.top, 24)
+        .padding(.bottom, 8)
+        .padding(.horizontal, -MessageRowView.margin)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Nouveau départ, \(Self.spoken.string(from: date))")
+        .accessibilityIdentifier("wave")
+    }
+
+    private var wave: some View {
+        Wave().stroke(lineWidth: 1).opacity(0.6).frame(minWidth: 20, maxHeight: 4)
+    }
+
+    private var moment: String {
+        let time = date.formatted(date: .omitted, time: .shortened)
+        return date.short == time ? time : "\(date.short) \(time)"
+    }
+
+    /// « hier à 08:00 », « 12 décembre 2026 à 08:00 ».
+    private static let spoken = {
+        let formatter = DateFormatter()
+        (formatter.dateStyle, formatter.timeStyle) = (.long, .short)
+        formatter.doesRelativeDateFormatting = true
+        return formatter
+    }()
+}
+
+private struct Wave: Shape {
+    /// From one crossing of the middle to the next.
+    private static let half: CGFloat = 12
+
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            var x = rect.minX, height = rect.height
+            while x < rect.maxX {
+                // A curve only goes half as far as its control point.
+                path.addQuadCurve(to: CGPoint(x: x + Self.half, y: rect.midY), control: CGPoint(x: x + Self.half / 2, y: rect.midY - height))
+                (x, height) = (x + Self.half, -height)
+            }
+        }
     }
 }
 
