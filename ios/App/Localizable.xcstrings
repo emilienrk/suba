@@ -39,6 +39,9 @@
     "%@ est trop ancien : mets-le à jour sur le serveur." : {
 
     },
+    "%@ jetons" : {
+
+    },
     "%@ Le texte de ta question revient dans le champ." : {
 
     },
@@ -48,11 +51,24 @@
     "%@ n’est pas installé sur le serveur." : {
 
     },
+    "%@ n’est plus sur le serveur." : {
+
+    },
     "%@ ne sait pas s’en passer." : {
 
     },
     "%@ prépare sa page de connexion…" : {
 
+    },
+    "%@ sur %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ sur %2$@"
+          }
+        }
+      }
     },
     "%@ t’écoute" : {
 
@@ -93,6 +109,9 @@
 
     },
     "^[%lld action](inflect: true)" : {
+
+    },
+    "^[%lld fichier](inflect: true)" : {
 
     },
     "^[%lld message](inflect: true) à lire" : {
@@ -158,6 +177,9 @@
     "Adresse" : {
 
     },
+    "Affichage" : {
+
+    },
     "Agent" : {
 
     },
@@ -165,6 +187,9 @@
 
     },
     "Agents qui le reçoivent" : {
+
+    },
+    "Agents qui s’en servent" : {
 
     },
     "Agir sans me demander" : {
@@ -219,6 +244,9 @@
 
     },
     "Appuie encore pour envoyer" : {
+
+    },
+    "Archivée" : {
 
     },
     "Archivées" : {
@@ -284,6 +312,9 @@
     "Aucune tâche" : {
 
     },
+    "Aujourd’hui" : {
+
+    },
     "Automatiques" : {
 
     },
@@ -324,6 +355,9 @@
 
     },
     "Ça n’a pas marché" : {
+
+    },
+    "Ça n’a pas marché. Réessaie." : {
 
     },
     "Ça n’a pas marché. Un vocal déjà enregistré n’est pas perdu." : {
@@ -429,6 +463,9 @@
     "Chargement…" : {
 
     },
+    "Chercher des failles dans les changements d’un projet" : {
+
+    },
     "Choisis des photos, puis écris dans une nouvelle discussion où elles sont déjà jointes." : {
 
     },
@@ -471,6 +508,9 @@
     "Comment il parle, ce qu’il sait, ce qu’il ne fait jamais…" : {
 
     },
+    "Confier à un autre agent" : {
+
+    },
     "Connecté" : {
 
     },
@@ -493,6 +533,15 @@
 
     },
     "Consignes" : {
+
+    },
+    "Contexte" : {
+
+    },
+    "Contexte rempli à %@" : {
+
+    },
+    "Continuer" : {
 
     },
     "Continuer avec %@" : {
@@ -555,6 +604,9 @@
     "Délier cet iPhone ?" : {
 
     },
+    "Demande à un agent d’en créer un, ou dépose-le dans `workspace/skills`." : {
+
+    },
     "Demander une modification" : {
 
     },
@@ -570,6 +622,9 @@
     "Désépingler" : {
 
     },
+    "Détails" : {
+
+    },
     "Dicter" : {
 
     },
@@ -577,6 +632,9 @@
 
     },
     "Discussion" : {
+
+    },
+    "Discussion privée" : {
 
     },
     "Discussion verrouillée" : {
@@ -598,6 +656,9 @@
 
     },
     "Droits" : {
+
+    },
+    "Échec" : {
 
     },
     "Éclair" : {
@@ -644,6 +705,19 @@
     },
     "Enveloppe" : {
 
+    },
+    "environ %@ jetons" : {
+
+    },
+    "environ %@ sur %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "environ %1$@ sur %2$@"
+          }
+        }
+      }
     },
     "Envoi…" : {
 
@@ -714,16 +788,22 @@
     "Film" : {
 
     },
+    "Filtrer" : {
+
+    },
     "Flamme" : {
 
     },
-    "Garder" : {
+    "Garder cette discussion" : {
 
     },
     "GITHUB_TOKEN" : {
 
     },
     "Globe" : {
+
+    },
+    "Grille" : {
 
     },
     "Gris" : {
@@ -817,6 +897,9 @@
     "Il garderait cet iPhone parmi ses appareils : tu pourras l’y retirer plus tard, depuis un autre appareil." : {
 
     },
+    "Il lui faut « Terminal et fichiers »." : {
+
+    },
     "Il n’est plus dans `config.yaml`." : {
 
     },
@@ -898,10 +981,10 @@
     "L’appareil photo n’est pas disponible" : {
 
     },
-    "L’iPhone crée sa clé et la garde. Le serveur ne reconnaît plus que lui." : {
+    "L’iPhone n’a pas pu garder sa clé. Déverrouille-le, puis réessaie." : {
 
     },
-    "L’iPhone n’a pas pu garder sa clé. Déverrouille-le, puis réessaie." : {
+    "La clé reste sur ton iPhone." : {
 
     },
     "La dictée se télécharge, une seule fois" : {
@@ -914,6 +997,9 @@
 
     },
     "La valeur va droit sur le serveur. Elle n’est ni gardée sur cet iPhone, ni affichée ensuite." : {
+
+    },
+    "Lance `suba pair` sur ton serveur." : {
 
     },
     "Lancée %@" : {
@@ -1012,6 +1098,9 @@
     "Le son est déjà pris, par un appel ou par le micro." : {
 
     },
+    "Lecture seule" : {
+
+    },
     "Les choix se lisent avec une connexion." : {
 
     },
@@ -1027,6 +1116,9 @@
     "les serveurs MCP choisis sont dans `config.yaml`" : {
 
     },
+    "les skills choisis existent encore" : {
+
+    },
     "Les voix ne sont pas disponibles pour l’instant." : {
 
     },
@@ -1034,6 +1126,9 @@
 
     },
     "Lieu : %@" : {
+
+    },
+    "Liste" : {
 
     },
     "Liste à cocher" : {
@@ -1126,7 +1221,29 @@
     "Nom" : {
 
     },
+    "Non lu" : {
+
+    },
+    "Non lues" : {
+
+    },
     "Notifications" : {
+
+    },
+    "Nouveau départ, %@" : {
+
+    },
+    "Nouveau départ%@%@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Nouveau départ%1$@%2$@"
+          }
+        }
+      }
+    },
+    "Nouveau dossier" : {
 
     },
     "Nouveau fait" : {
@@ -1139,9 +1256,6 @@
 
     },
     "Nouvelle discussion" : {
-
-    },
-    "Nouvelle discussion incognito" : {
 
     },
     "Nouvelle valeur" : {
@@ -1159,13 +1273,22 @@
     "Olive" : {
 
     },
+    "Options" : {
+
+    },
     "Orange" : {
+
+    },
+    "Outils" : {
 
     },
     "Ouvre la discussion pour répondre à cette demande." : {
 
     },
     "Ouvre sa discussion" : {
+
+    },
+    "Ouvre ses discussions" : {
 
     },
     "Ouvre une nouvelle discussion avec un agent." : {
@@ -1204,19 +1327,19 @@
     "Partager" : {
 
     },
+    "Partager %lld" : {
+
+    },
+    "Partager le travail entre plusieurs agents" : {
+
+    },
     "Pas arrêté : le serveur est injoignable. L’agent travaille peut-être encore." : {
 
     },
     "Pas avec %@." : {
 
     },
-    "Pas d’historique, pas de mémoire. L’agent peut lire et chercher sur le web, mais il ne modifie rien." : {
-
-    },
     "Pas de connexion" : {
-
-    },
-    "Pas de mot de passe à retenir" : {
 
     },
     "Pas encore de discussion" : {
@@ -1348,10 +1471,16 @@
         }
       }
     },
+    "Qui se suivent" : {
+
+    },
     "Quotas" : {
 
     },
     "Rangement" : {
+
+    },
+    "Ranger" : {
 
     },
     "Ranger les résumés automatiques à part" : {
@@ -1399,6 +1528,9 @@
     "Réessayer" : {
 
     },
+    "Réfléchir davantage à la demande" : {
+
+    },
     "Refusé" : {
 
     },
@@ -1418,6 +1550,9 @@
 
     },
     "Relier cet iPhone à ton serveur" : {
+
+    },
+    "Relire les changements d’un projet, avant leur commit" : {
 
     },
     "Remplacée" : {
@@ -1453,6 +1588,9 @@
     "Reprendre le travail" : {
 
     },
+    "Résumer la discussion, pour libérer la mémoire de l’agent" : {
+
+    },
     "Retiré : %@" : {
 
     },
@@ -1463,6 +1601,9 @@
 
     },
     "Retirer %@" : {
+
+    },
+    "Retirer le filtre %@" : {
 
     },
     "Retirer le verrou" : {
@@ -1510,6 +1651,9 @@
     "Sans choix, l’agent par défaut." : {
 
     },
+    "Scanne le QR code, valable 5 minutes." : {
+
+    },
     "Scanner le QR code" : {
 
     },
@@ -1537,6 +1681,9 @@
     "Ses consignes sont effacées. Ses discussions et ses tâches passent à %@." : {
 
     },
+    "Ses discussions restent." : {
+
+    },
     "Ses messages et ses fichiers sont effacés du serveur et de tous tes appareils." : {
 
     },
@@ -1544,6 +1691,9 @@
 
     },
     "Sinon, elles sont allégées avant l’envoi : 2 048 pixels pour une photo, 1080p pour une vidéo." : {
+
+    },
+    "Skills" : {
 
     },
     "Soleil" : {
@@ -1559,6 +1709,9 @@
 
     },
     "Sons" : {
+
+    },
+    "Sortir du dossier" : {
 
     },
     "Stéthoscope" : {
@@ -1618,9 +1771,6 @@
     "Sur le point de partir" : {
 
     },
-    "Sur le serveur, tu tapes `suba pair`. Un QR code s’affiche." : {
-
-    },
     "Ta position est introuvable" : {
 
     },
@@ -1631,6 +1781,9 @@
 
     },
     "Tâches réussies" : {
+
+    },
+    "Taille" : {
 
     },
     "Terminal" : {
@@ -1669,6 +1822,9 @@
     "Toi" : {
 
     },
+    "Ton message" : {
+
+    },
     "Ton message est resté dans le champ. Libère de la place, puis envoie-le à nouveau." : {
 
     },
@@ -1678,7 +1834,16 @@
     "Ton serveur est trop ancien pour choisir une voix." : {
 
     },
+    "Ton serveur est trop ancien pour les lister." : {
+
+    },
     "Ton serveur ne sait pas lire à voix haute." : {
+
+    },
+    "Ton vocal n’est pas parti. En incognito, il n’est pas gardé." : {
+
+    },
+    "Ton vocal n’est pas parti. Ses mots sont dans le champ." : {
 
     },
     "Ton vocal part…" : {
@@ -1690,10 +1855,13 @@
     "Tous" : {
 
     },
-    "Tous ceux du serveur" : {
+    "Tous les agents" : {
 
     },
     "Tous les jours" : {
+
+    },
+    "Tous les moteurs" : {
 
     },
     "Tout" : {
@@ -1702,19 +1870,28 @@
     "Tout exporter" : {
 
     },
+    "Toutes" : {
+
+    },
+    "Toutes ensemble" : {
+
+    },
     "Toutes les" : {
 
     },
     "Travaille en ce moment" : {
 
     },
+    "Travailler jusqu’à atteindre un objectif" : {
+
+    },
+    "Trier par" : {
+
+    },
     "Trop ancien pour se mettre à jour seul" : {
 
     },
     "Trop ancien pour Suba" : {
-
-    },
-    "Tu le scannes ici. Il contient l’adresse du serveur et un code valable 5 minutes." : {
 
     },
     "Tu peux aussi ouvrir le lien sur un autre appareil. Ton mot de passe ne passe pas par Suba." : {
@@ -1724,6 +1901,9 @@
 
     },
     "Turquoise" : {
+
+    },
+    "Type" : {
 
     },
     "Un agent a échoué" : {
@@ -1756,6 +1936,9 @@
     "Une discussion sans message depuis ce délai quitte la liste, sauf si elle est épinglée. La recherche la trouve toujours, et elle revient dès que tu y écris.\n\nLes résumés automatiques sont les discussions nées d’une tâche ou d’un webhook." : {
 
     },
+    "Une par exécution" : {
+
+    },
     "Une phrase courte. Tes agents la liront au prochain message." : {
 
     },
@@ -1763,9 +1946,6 @@
 
     },
     "Une seule fois" : {
-
-    },
-    "Une seule fois, à la première ouverture." : {
 
     },
     "Une vibration légère marque la fin d’une réponse. La taille du texte suit celle de ton iPhone." : {
