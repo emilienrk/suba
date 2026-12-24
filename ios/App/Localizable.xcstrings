@@ -42,6 +42,9 @@
     "%@ jetons" : {
 
     },
+    "%@ l’oublie dès le prochain message." : {
+
+    },
     "%@ Le texte de ta question revient dans le champ." : {
 
     },
@@ -267,10 +270,10 @@
     "Arrêtée %@" : {
 
     },
-    "Arrêter" : {
+    "Arrêter l’agent" : {
 
     },
-    "Arrêter l’agent" : {
+    "Arrêter la réponse" : {
 
     },
     "Aucun" : {
@@ -363,9 +366,6 @@
     "Ça n’a pas marché. Un vocal déjà enregistré n’est pas perdu." : {
 
     },
-    "Cadré, redressé et envoyé en PDF" : {
-
-    },
     "Calendrier" : {
 
     },
@@ -402,9 +402,6 @@
           }
         }
       }
-    },
-    "Ce que tes agents savent de toi. Ils la partagent, si tu leur en donnes le droit." : {
-
     },
     "Ce que tu avais écrit" : {
 
@@ -494,9 +491,6 @@
 
     },
     "Colle-le ici" : {
-
-    },
-    "Coller l’image" : {
 
     },
     "Comme l’agent" : {
@@ -869,6 +863,9 @@
     "Histogramme" : {
 
     },
+    "Historique" : {
+
+    },
     "Horaire" : {
 
     },
@@ -1128,6 +1125,9 @@
     "Lieu : %@" : {
 
     },
+    "Lire la mémoire générale" : {
+
+    },
     "Liste" : {
 
     },
@@ -1195,9 +1195,6 @@
 
     },
     "Modèle" : {
-
-    },
-    "Modifications récentes" : {
 
     },
     "Mon iPhone" : {
@@ -1645,6 +1642,9 @@
     "Sa discussion reste." : {
 
     },
+    "Sa propre mémoire" : {
+
+    },
     "Sa valeur est effacée du serveur. Ce qui s’en sert ne marchera plus." : {
 
     },
@@ -1939,6 +1939,9 @@
     "Une par exécution" : {
 
     },
+    "Une phrase courte. %@ la lira au prochain message." : {
+
+    },
     "Une phrase courte. Tes agents la liront au prochain message." : {
 
     },
@@ -1997,6 +2000,9 @@
 
     },
     "Web" : {
+
+    },
+    "Y écrire" : {
 
     }
   },
