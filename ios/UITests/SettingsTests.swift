@@ -231,7 +231,7 @@ final class SettingsTests: TrialCase {
         try XCTSkipIf(skills == nil, "this server has no choice of skills")
         open("tools")
         if skills == [] { waitFor("Demande à un agent d’en créer un, ou dépose-le dans workspace/skills.") }
-        if servers == [] { waitFor("Les autres se déclarent sur le serveur, dans config.yaml.") }
+        if servers == [] { waitFor("Demande à un agent qui a Suba d’en ajouter un, ou déclare-le dans config.yaml.") }
         try shoot("tools-empty")
         _ = try addSkill(name, "Vérifie la sauvegarde de la nuit et dit ce qui manque, dossier par dossier")
         _ = try addSkill("notes-\(number)", "Range une note")

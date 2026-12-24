@@ -42,7 +42,7 @@ struct ToolsPage: View {
                 }
                 if let servers = listed.servers {
                     section("Serveurs MCP", (hasSuba ? [.suba] : []) + servers.map(Tool.server), hasNone: servers.isEmpty,
-                            none: hasSuba ? "Les autres se déclarent sur le serveur, dans `config.yaml`." : "Ils se déclarent sur le serveur, dans `config.yaml`.")
+                            none: hasSuba ? "Demande à un agent qui a Suba d’en ajouter un, ou déclare-le dans `config.yaml`." : "Ils se déclarent sur le serveur, dans `config.yaml`.")
                 }
                 if listed.skills == nil, listed.servers == nil { Text("Ton serveur est trop ancien pour les lister.").foregroundStyle(Palette.muted) }
             }

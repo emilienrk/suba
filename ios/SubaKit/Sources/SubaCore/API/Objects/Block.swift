@@ -108,6 +108,7 @@ public struct Block: Codable, Identifiable, Equatable, Sendable {
             case deleteConversations = "delete_conversations", deleteSecret = "delete_secret", changeSettings = "change_settings"
             case createAgent = "create_agent", changeAgent = "change_agent", deleteAgent = "delete_agent"
             case changeMemory = "change_memory", undoMemory = "undo_memory"
+            case addServer = "add_mcp_server", removeServer = "remove_mcp_server"
         }
 
         public struct Change: Codable, Equatable, Sendable {

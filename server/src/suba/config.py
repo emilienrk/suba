@@ -1,5 +1,6 @@
 """Settings: config.yaml and .env, validated against the dataclasses below. Unknown keys are errors."""
 
+import json
 import os
 import re
 from dataclasses import dataclass, field, replace
@@ -139,6 +140,7 @@ def load(paths: Paths) -> Config:
         config: Config = build(Config, raw)
     except ShapeError as error:
         raise ConfigError(str(error)) from error
+    config.mcp_servers = added_mcp_servers(paths) | config.mcp_servers
     config.timezone = config.timezone or _system_timezone()
     for name in BACKENDS:
         config.backends.setdefault(name, BackendConfig())
@@ -150,6 +152,15 @@ def load(paths: Paths) -> Config:
         raise ConfigError(f"api.headers: there is no {error.args[0]} in .env") from error
     _validate(config)
     return config
+
+
+def added_mcp_servers(paths: Paths) -> dict[str, McpServer]:
+    """Those that the user let an agent add. Raises ConfigError."""
+    try:
+        added: dict[str, McpServer] = build(dict[str, McpServer], json.loads(read_text(paths.mcp) or "{}"))
+    except ValueError as error:
+        raise ConfigError(f"mcp.json: {error}") from error
+    return added
 
 
 def load_env(path: Path) -> dict[str, str]:
@@ -188,7 +199,7 @@ def _validate(config: Config) -> None:
     if not 0.25 <= config.google_voice.speed <= 2:
         raise ConfigError("google_voice.speed: from 0.25 to 2")
     for name, server in config.mcp_servers.items():
-        _check_mcp_server(name, server)
+        check_mcp_server(name, server)
     try:
         cron.parse(config.updates.schedule)
     except ValueError as error:
@@ -200,7 +211,8 @@ def _check_backend(name: str, where: str) -> None:
         raise ConfigError(f"{where}: unknown backend {name!r} (known: {', '.join(BACKENDS)})")
 
 
-def _check_mcp_server(name: str, server: McpServer) -> None:
+def check_mcp_server(name: str, server: McpServer) -> None:
+    """Raises ConfigError."""
     where = f"mcp_servers.{name}"
     if name == "suba" or not MCP_NAME.fullmatch(name):
         raise ConfigError(f"{where}: this name is reserved or has characters other than letters, digits, _ and -")

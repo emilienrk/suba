@@ -9,6 +9,7 @@ the login of a CLI, the export, the right to these very tools, and the answer to
 import asyncio
 import json
 import re
+import shlex
 import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
@@ -21,12 +22,14 @@ from .admin import Admin
 from .agents import LIMITS, MEMORY_LIMITS
 from .asking import Asking, Changed
 from .blocks import Approval, Change
+from .config import McpServer
 from .conversation import new_id
 from .engine import Engine, Running
 from .files import read_text
 from .memory import without_nothing
 from .service import Refused, Service
 from .store import PAGE, RIGHTS, Agent, Conversation, Message, Store
+from .visible import HIDDEN
 
 THIS = "this"  # the conversation that the call comes from
 _MOST_DELETED = 20  # at once: the user has to read their titles
@@ -118,6 +121,12 @@ class _Memory:
 @dataclass
 class _Server:
     name: str = ""
+    url: str = ""
+    command: str = ""
+    args: list[str] = field(default_factory=list)
+    env: list[str] = field(default_factory=list)
+    headers: list[str] = field(default_factory=list)
+    backends: list[str] | None = None
     language: str = ""
     archive_after_days: int | None = None
     why: str = ""
@@ -181,6 +190,9 @@ class Pilot:
                 "status": (self._status, ()), "check": (self._check, ()), "usage": (self._usage, ()),
                 "engines": (self._engines, ()), "tools": (self._tools, ()), "voices": (self._voices, ("language",)),
                 "secrets": (self._secrets, ()),
+                "add_mcp_server": (self._add_mcp_server, ("name", "url", "command", "args", "env", "headers",
+                                                          "backends")),
+                "remove_mcp_server": (self._remove_mcp_server, ("name",)),
                 "delete_secret": (self._delete_secret, ("name",)),
                 "change_settings": (self._change_settings, ("archive_after_days",)),
                 "update": (self._update, ())}),
@@ -693,6 +705,54 @@ class Pilot:
 
         return await self._approved(call, plan)
 
+    async def _add_mcp_server(self, call: _Call) -> str:
+        values = call.values
+        if HIDDEN in json.dumps(values, ensure_ascii=False):
+            raise ValueError("write ${NAME} in the place of a secret, never its value")
+        server = McpServer(
+            values.get("command") or None, values.get("args", []), _pairs("env", values.get("env", []), "="),
+            values.get("url") or None, _pairs("headers", values.get("headers", []), ":"),
+            values.get("backends") or None)
+        if (server.url and (server.args or server.env)) or (server.command and server.headers):
+            raise ValueError("args and env go with a command, and headers with a url")
+        name = values.get("name", "")
+
+        def plan(call: _Call) -> _Plan:
+            self._admin.check_new_mcp_server(name, server)
+
+            async def do() -> str:
+                self._admin.add_mcp_server(name, server)
+                return f"Approved: {name} is there from the next turn on, for the agents that have every MCP server."
+
+            # Whole, as it will be used: a command is code that will run on the server.
+            line = shlex.join([server.command, *server.args]) if server.command else None
+            shown = {"url": server.url, "command": line,
+                     "env": "\n".join(f"{key}={value}" for key, value in server.env.items()),
+                     "headers": "\n".join(f"{key}: {value}" for key, value in server.headers.items()),
+                     "backends": server.backends,
+                     "agents": [_visible(agent.name) for agent in self._store.agents() if agent.mcp_servers is None]}
+            return _Plan(Approval("add_mcp_server", name, changes=[
+                Change(field, None, value) for field, value in shown.items() if value]), do)
+
+        return await self._approved(call, plan)
+
+    async def _remove_mcp_server(self, call: _Call) -> str:
+        name = call.values.get("name", "")
+
+        def plan(call: _Call) -> _Plan:
+            self._admin.check_added_mcp_server(name)
+            users = [_visible(agent.name) for agent in self._store.agents()
+                     if agent.mcp_servers is None or name in agent.mcp_servers]
+
+            async def do() -> str:
+                self._admin.remove_mcp_server(name)
+                return "Approved: removed."
+
+            changes = [Change("agents", users, [])] if users else []
+            return _Plan(Approval("remove_mcp_server", name, changes=changes, deletes=True), do)
+
+        return await self._approved(call, plan)
+
     async def _change_settings(self, call: _Call) -> str:
         if "archive_after_days" not in call.values:
             raise ValueError("archive_after_days: a number of days, or null for never")
@@ -776,6 +836,16 @@ def _check_visible(value: Any) -> None:
 
 def _visible(text: str) -> str:
     return "".join(char for char in text if not _is_hidden(char))
+
+
+def _pairs(field: str, lines: list[str], separator: str) -> dict[str, str]:
+    pairs = {}
+    for line in lines:
+        key, found, value = line.partition(separator)
+        if not found or not key.strip() or "\n" in line:
+            raise ValueError(f"{field}: expected lines such as NAME{separator}value, not {line!r}")
+        pairs[key.strip()] = value.strip()
+    return pairs
 
 
 def _one_line(text: str) -> str:

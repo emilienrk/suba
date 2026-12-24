@@ -28,6 +28,8 @@ extension Block.Approval {
         case .changeMemory where isAddition: String(localized: "Ajouter un fait à la mémoire", bundle: .module)
         case .changeMemory: String(localized: "Changer un fait de la mémoire", bundle: .module)
         case .undoMemory: String(localized: "Revenir sur un changement de la mémoire", bundle: .module)
+        case .addServer: String(localized: "Ajouter le serveur MCP \(name)", bundle: .module)
+        case .removeServer: String(localized: "Supprimer le serveur MCP \(name)", bundle: .module)
         case .deleteSecret: String(localized: "Supprimer le secret \(name)", bundle: .module)
         case .changeSettings: String(localized: "Changer les réglages du serveur", bundle: .module)
         case .update: String(localized: "Mettre à jour les moteurs et le serveur", bundle: .module)
@@ -42,6 +44,9 @@ extension Block.Approval {
         case .deleteAgent:
             String(localized: "Ses consignes et sa mémoire sont effacées. Ses discussions et ses tâches passent à \(heir).", bundle: .module)
         case .deleteSecret: String(localized: "Ce qui s’en sert ne marchera plus.", bundle: .module)
+        case .addServer where value(of: "command") != nil:
+            String(localized: "Cette commande tournera sur ton serveur, avec tous tes droits.", bundle: .module)
+        case .addServer: String(localized: "Les agents enverront à cette adresse ce qu’ils lui demandent.", bundle: .module)
         case .changeMemory, .undoMemory:
             switch name {
             case "USER.md": String(localized: "Mémoire générale, «\u{A0}Toi\u{A0}»", bundle: .module)
@@ -62,6 +67,7 @@ extension Block.Approval {
         case .stop: String(localized: "Arrêter", bundle: .module)
         case .resume: String(localized: "Relancer", bundle: .module)
         case .createAgent: String(localized: "Créer", bundle: .module)
+        case .addServer: String(localized: "Ajouter", bundle: .module)
         case .changeMemory where isAddition: String(localized: "Ajouter", bundle: .module)
         case .changeAgent, .changeMemory, .changeSettings: String(localized: "Modifier", bundle: .module)
         case .undoMemory: String(localized: "Rétablir", bundle: .module)
@@ -109,9 +115,11 @@ extension Block.Approval {
             } else if change.after?.array?.isEmpty == true {
                 after = [String(localized: "Aucun", bundle: .module)]
             }
-            return Line(label: Self.label(change.field), removed: before, added: after, isText: ["instructions", "text", "fact"].contains(change.field))
+            return Line(label: Self.label(change.field), removed: before, added: after, isText: Self.texts.contains(change.field))
         }
     }
+
+    private static let texts = ["instructions", "text", "fact", "url", "command", "env", "headers"]
 
     private func values(_ value: JSON?, of field: String) -> [String] {
         switch value {
@@ -156,7 +164,12 @@ extension Block.Approval {
         case "position": String(localized: "Place dans la liste", bundle: .module)
         case "to": String(localized: "Pour", bundle: .module)
         case "text": String(localized: "Message", bundle: .module)
-        case "agents": String(localized: "Agents qui l’ont", bundle: .module)
+        case "agents": String(localized: "Agents", bundle: .module)
+        case "url": String(localized: "Adresse", bundle: .module)
+        case "command": String(localized: "Commande", bundle: .module)
+        case "env": String(localized: "Variables", bundle: .module)
+        case "headers": String(localized: "En-têtes", bundle: .module)
+        case "backends": String(localized: "Moteurs", bundle: .module)
         case "version": String(localized: "Version", bundle: .module)
         case "archive_after_days": String(localized: "Archiver sans activité", bundle: .module)
         default: field
@@ -165,7 +178,7 @@ extension Block.Approval {
 
     private static func word(_ text: String, of field: String) -> String {
         switch field {
-        case "backend": Backend.name(text)
+        case "backend", "backends": Backend.name(text)
         case "model": Backend.modelName(text)
         case "effort": Backend.effortName(text)
         case "voice": ServerVoice.shortName(of: text)

@@ -239,6 +239,7 @@ _ACTIONS = {
     "create_agent": "Create the agent {name}", "change_agent": "Change the agent {name}",
     "delete_agent": "Delete the agent {name}, with its instructions and its own memory",
     "change_memory": "Change the memory, in {name}", "undo_memory": "Undo a change of the memory, in {name}",
+    "add_mcp_server": "Add the MCP server {name}", "remove_mcp_server": "Remove the MCP server {name}",
     "delete_secret": "Delete the secret {name}", "change_settings": "Change the settings of the server",
     "update": "Update the agents and the server",
 }

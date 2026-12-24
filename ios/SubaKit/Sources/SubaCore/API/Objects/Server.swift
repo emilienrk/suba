@@ -141,7 +141,7 @@ public struct Skill: Codable, Identifiable, Hashable, Sendable {
     public var id: String { name }
 }
 
-/// An MCP server of `config.yaml`: neither its address nor what opens it.
+/// An MCP server of `config.yaml`, or one that an agent added: neither its address nor what opens it.
 public struct MCPServer: Codable, Identifiable, Hashable, Sendable {
     public var name: String
     /// The CLIs that get it. Null: all of them.

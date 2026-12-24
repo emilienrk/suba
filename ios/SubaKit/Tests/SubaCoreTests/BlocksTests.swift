@@ -161,6 +161,13 @@ import Testing
         #expect(try plain(fact("null", #""x""#).consequence) == "Mémoire générale, « Toi »")
         let settings = try approval(#""action": "change_settings", "changes": [{"field": "archive_after_days", "before": 30, "after": null}]"#)
         #expect(lines(settings) == ["Archiver sans activité: -Après 30 jours +Jamais"])
+        let server = try approval(#"""
+            "action": "add_mcp_server", "name": "notes", "changes": [{"field": "command", "before": null, "after": "uvx notes-mcp --at 'my notes'"},
+            {"field": "env", "before": null, "after": "TOKEN=${MAIL}\nMODE=a"}, {"field": "backends", "before": null, "after": ["claude", "agy"]},
+            {"field": "agents", "before": null, "after": ["Assistant"]}]
+            """#)
+        #expect(server.heading("") == "Ajouter le serveur MCP notes" && server.verb == "Ajouter" && server.consequence.contains("tous tes droits"))
+        #expect(lines(server) == ["Commande: +uvx notes-mcp --at 'my notes'", "Variables: +TOKEN=${MAIL}\nMODE=a", "Moteurs: +Claude +Antigravity", "Agents: +Assistant"])
         // A newer server: its own words, and all that it says.
         let later = try approval(#""action": "sing", "changes": [{"field": "song", "before": null, "after": "La mer"}]"#)
         #expect(later.heading("Sing a song\nsong:") == "Sing a song" && lines(later) == ["song: +La mer"] && later.verb == "Autoriser")

@@ -647,6 +647,9 @@
     "Demande à un agent d’en créer un, ou dépose-le dans `workspace/skills`." : {
 
     },
+    "Demande à un agent qui a Suba d’en ajouter un, ou déclare-le dans `config.yaml`." : {
+
+    },
     "Demander une modification" : {
 
     },
@@ -958,7 +961,7 @@
     "Il lui faut « Terminal et fichiers »." : {
 
     },
-    "Il n’est plus dans `config.yaml`." : {
+    "Il n’est plus sur ton serveur." : {
 
     },
     "Il n’y a plus de place sur ton iPhone" : {
@@ -1157,9 +1160,6 @@
 
     },
     "Lecture seule" : {
-
-    },
-    "Les autres se déclarent sur le serveur, dans `config.yaml`." : {
 
     },
     "Les choix se lisent avec une connexion." : {

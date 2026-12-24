@@ -256,6 +256,7 @@ final class CardsTests: TrialCase {
             ("change", #"agents {"action": "change", "id": "assistant", "effort": "high", "web": false, "phone": true, "instructions": "Friendly, direct and concise.\nRéponds toujours en français."}"#),
             ("delete", #"conversations {"action": "delete", "ids": ["\#(ids.joined(separator: #"", ""#))"], "why": "Elles n’ont pas bougé depuis un mois"}"#),
             ("write", #"conversations {"action": "write", "ids": ["\#(ids[0])"], "text": "Ajoute le Tern GSD à la comparaison, et dis-moi lequel tient dans le garage."}"#),
+            ("server", #"server {"action": "add_mcp_server", "name": "notes", "command": "uvx", "args": ["notes-mcp", "--folder", "~/notes"], "env": ["MODE=lecture"], "why": "Tu voulais tes notes dans tes discussions"}"#),
             ("memory", #"memory {"action": "change", "file": "USER.md", "after": "A deux vélos"}"#),
         ]
         let looks = ["light": ["-theme", "light"], "dark": ["-theme", "dark"],

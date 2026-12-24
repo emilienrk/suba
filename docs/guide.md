@@ -170,7 +170,7 @@ another.
 | | |
 |---|---|
 | **By itself** | List, rename, pin, archive and hand over your conversations. Put the files in folders. Read the settings of the agents, the names of the secrets and of the tools, the quotas, the voices, and how the server is doing. |
-| **If you agree, each time** | Create, change or delete an agent. Delete conversations. Write in another one, open one with another agent, stop or resume its work. Change a fact of the memory, or undo a change. Delete a secret. Change the settings of the server, or update it. |
+| **If you agree, each time** | Create, change or delete an agent. Delete conversations. Write in another one, open one with another agent, stop or resume its work. Change a fact of the memory, or undo a change. Add or remove an MCP server. Delete a secret. Change the settings of the server, or update it. |
 | **Never** | See or touch a locked or incognito conversation, or lock one. Read a secret. Add or remove a device. Sign a CLI in. Export your data. |
 
 When it needs you, a card says exactly what will be done, and the server does that or nothing: if something changed meanwhile, it does
@@ -276,6 +276,10 @@ mcp_servers:
     headers: {Authorization: "Bearer ${MAIL_TOKEN}"}   # MAIL_TOKEN is in .env
 ```
 
+Or ask [an agent that runs Suba](#an-agent-that-runs-suba) to add it. You approve its address, or its whole command, and no restart is
+needed. These servers go in `~/.suba/mcp.json`: `config.yaml` stays yours, and wins when both have the same name. An agent can only
+remove those that were added this way.
+
 Skills are folders of `~/.suba/workspace/skills`, each with its `SKILL.md`. An agent makes one when you ask for it.
 
 Other programs can wake an agent, and you get its answer. Set a `WEBHOOK_SECRET` of at least 16 characters in `.env`, then:
@@ -289,7 +293,7 @@ curl -H "X-Webhook-Secret: $WEBHOOK_SECRET" -d '{"status": "down"}' http://127.0
 ## Backup
 
 - **Réglages › Rangement › Tout exporter** gives an archive with the conversations, the files, the memory, the skills, the
-  instructions of the agents and `config.yaml`. The secrets are not in it.
+  instructions of the agents, `config.yaml` and `mcp.json`. The secrets are not in it.
 - `sqlite3 ~/.suba/data.db ".backup copy.db"` copies the conversations, the tasks and the settings of the agents while the server
   runs. The files, the memory and the secrets are next to it, in `~/.suba`.
 

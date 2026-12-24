@@ -420,6 +420,59 @@ async def test_the_settings_and_the_secrets(suba: Harness, monkeypatch: pytest.M
     assert text.startswith("Update the agents and the server") and updates == [1]
 
 
+async def test_an_mcp_server_without_touching_the_configuration(suba: Harness) -> None:
+    suba.configure("MAIL=very-secret-value\nWEBHOOK_SECRET=another-secret-value\n", mcp_servers={"files": {"command": "npx"}})
+    suba.paths.config.write_text("# My own words.\n" + (config := suba.paths.config.read_text()))
+    client = await started(suba)
+    await client.call("POST", "/agents", {"name": "Second", "mcp_servers": []})
+    text, said = await approved(suba, client, "server", action="add_mcp_server", name="mail", url="https://mail.example/mcp",
+                                headers=["Authorization: Bearer ${MAIL}"], backends=["claude"])
+    assert text == ("Add the MCP server mail\nurl:\n+ https://mail.example/mcp\nheaders:\n+ Authorization: Bearer ${MAIL}\n"
+                    "backends:\n+ claude\nagents:\n+ Assistant")
+    generated = suba.paths.agent("assistant") / ".claude" / "suba-mcp.json"
+    assert "from the next turn on" in said and "mail.example" not in generated.read_text()
+    await suba.exchange("hello")  # without a restart
+    assert json.loads(generated.read_text())["mcpServers"]["mail"]["headers"] == {"Authorization": "Bearer very-secret-value"}
+    text, _ = await approved(suba, client, "server", action="add_mcp_server", name="notes", command="uvx", args=["notes-mcp", "--at", "my notes; rm -rf /"],
+                             env=["TOKEN=${MAIL}", "MODE=a=b"])
+    assert "command:\n+ uvx notes-mcp --at 'my notes; rm -rf /'\nenv:\n+ TOKEN=${MAIL}\n+ MODE=a=b" in text
+    assert suba.paths.config.read_text() == "# My own words.\n" + config
+    assert "very-secret" not in suba.paths.mcp.read_text() and suba.paths.mcp.stat().st_mode & 0o777 == 0o600
+    await client.call("PATCH", "/agents/second", {"mcp_servers": ["notes", "files"]})
+    await suba.restart()
+    assert {one["name"] for one in suba.service.mcp_servers()} == {"files", "mail", "notes"}
+    client = await suba.client()
+    text, _ = await approved(suba, client, "server", action="remove_mcp_server", name="notes")
+    assert text == "Remove the MCP server notes\nagents:\n- Assistant, Second\n+ (empty)"
+    assert agent_of(suba, "second").mcp_servers == ["files"] and "notes" not in suba.paths.mcp.read_text()
+    assert "notes" not in {one["name"] for one in suba.service.mcp_servers()}
+    await suba.stop()
+    suba.configure("MAIL=very-secret-value\n", mcp_servers={"mail": {"command": "mine"}})
+    await suba.start(suba=1)
+    assert "only the user can remove it" in await ask(suba, "server", action="remove_mcp_server", name="mail")
+    assert json.loads(await ask(suba, "server", action="tools"))["mcp_servers"][0]["name"] == "mail"
+
+
+@pytest.mark.parametrize(("arguments", "problem"), [
+    ({"name": "files", "url": "https://x.example"}, "already an MCP server 'files'"), ({"name": "suba", "url": "https://x.example"}, "reserved"),
+    ({"name": "a b", "url": "https://x.example"}, "characters other than"), ({"name": "x"}, "set either command or url"),
+    ({"name": "x", "url": "https://x.example", "command": "npx"}, "set either command or url"), ({"name": "x", "url": "file:///etc"}, "expected an address"),
+    ({"name": "x", "url": "https://m\u0430il.example"}, "expected an address"), ({"name": "x", "url": "https://mail.example@evil.example"}, "expected an address"),
+    ({"name": "x", "url": "https://x.example", "env": ["A=b"]}, "go with a command"), ({"name": "x", "command": "npx", "headers": ["A: b"]}, "go with a command"),
+    ({"name": "x", "url": "https://x.example", "headers": ["A: ${WEBHOOK_SECRET}"]}, "there is no secret 'WEBHOOK_SECRET'"),
+    ({"name": "x", "url": "https://x.example/${NOPE}"}, "there is no secret 'NOPE'"),
+    ({"name": "x", "url": "https://x.example", "headers": ["A: very-secret-value"]}, "never its value"),
+    ({"name": "x", "command": "npx", "env": ["TOKEN"]}, "expected lines such as NAME=value"),
+    ({"name": "x", "url": "https://x.example", "backends": ["gpt"]}, "unknown backend 'gpt'"),
+    ({"action": "remove_mcp_server", "name": "files"}, "only the user can remove it"),
+    ({"action": "remove_mcp_server", "name": "nope"}, "there is no MCP server 'nope'")])
+async def test_an_mcp_server_that_is_refused(suba: Harness, arguments: dict[str, Any], problem: str) -> None:
+    suba.configure("MAIL=very-secret-value\nWEBHOOK_SECRET=another-secret-value\n", mcp_servers={"files": {"command": "npx"}})
+    await started(suba)
+    assert problem in await ask(suba, "server", **{"action": "add_mcp_server", **arguments})
+    assert not suba.app.answers()[-1]["blocks"] and not suba.paths.mcp.exists()
+
+
 # ── what is not an approval ──
 
 

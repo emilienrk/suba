@@ -55,6 +55,7 @@ struct ApprovalView: View {
         case .stop: "stop.fill"
         case .resume: "arrow.clockwise"
         case .changeMemory, .undoMemory: "brain"
+        case .addServer: "wrench.and.screwdriver"
         case .update: "arrow.down.circle"
         default: "slider.horizontal.3"
         }

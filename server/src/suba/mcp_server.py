@@ -249,14 +249,25 @@ TOOLS: list[dict[str, Any]] = [
         "description": "The server of the app. status, check (what is wrong with it), usage (of the subscriptions), "
                        "engines (the CLIs and their models), tools (the MCP servers and the skills), voices, secrets "
                        "(their names, and who has them). These wait for the user's approval in the app, 10 minutes at "
-                       "most: delete_secret, change_settings, update (the CLIs and the server).",
+                       "most: add_mcp_server (by its url, or its command), remove_mcp_server, delete_secret, "
+                       "change_settings, update (the CLIs and the server).",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {"type": "string", "enum": ["status", "check", "usage", "engines", "tools", "voices",
-                                                       "secrets", "delete_secret", "change_settings", "update"]},
+                                                       "secrets", "add_mcp_server", "remove_mcp_server",
+                                                       "delete_secret", "change_settings", "update"]},
                 "language": {"type": "string", "description": "Such as fr (voices)"},
-                "name": {"type": "string", "description": "Of the secret (delete_secret)"},
+                "name": {"type": "string", "description": "Of the MCP server or of the secret"},
+                "url": {"type": "string", "description": "Such as https://mail.example/mcp (add_mcp_server)"},
+                "command": {"type": "string", "description": "Instead of a url: the program that the server starts, "
+                            "such as npx (add_mcp_server)"},
+                "args": {**_TEXTS, "description": "Of the command, one by one (add_mcp_server)"},
+                "env": {**_TEXTS, "description": "For the command: NAME=value, or NAME=${SECRET} for a secret, never "
+                        "its value (add_mcp_server)"},
+                "headers": {**_TEXTS, "description": "For the url: \"Authorization: Bearer ${SECRET}\" "
+                            "(add_mcp_server)"},
+                "backends": {**_TEXTS, "description": "The CLIs that get it, every one by default (add_mcp_server)"},
                 "archive_after_days": {"type": ["integer", "null"], "description": "When a conversation without "
                                        "activity is archived, null for never (change_settings)"},
                 "why": _WHY,

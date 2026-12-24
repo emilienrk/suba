@@ -18,6 +18,11 @@ class Paths:
         return self.home / "config.yaml"
 
     @property
+    def mcp(self) -> Path:
+        """The MCP servers that an agent added, for config.yaml is only written by the user."""
+        return self.home / "mcp.json"
+
+    @property
     def env(self) -> Path:
         return self.home / ".env"
 
@@ -37,8 +42,8 @@ class Paths:
     def data(self) -> tuple[Path, ...]:
         """Everything that suba writes in its home, its code excepted."""
         journal = (self.database.with_name("data.db-wal"), self.database.with_name("data.db-shm"))
-        return (self.config, self.env, self.database, *journal, self.socket, self.lock, self.workspace, self.agents,
-                self.files, self.incognito)
+        return (self.config, self.mcp, self.env, self.database, *journal, self.socket, self.lock, self.workspace,
+                self.agents, self.files, self.incognito)
 
     @property
     def files(self) -> Path:

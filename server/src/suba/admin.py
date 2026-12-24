@@ -2,6 +2,7 @@
 
 import asyncio
 import hmac
+import json
 import logging
 import re
 import shutil
@@ -10,13 +11,14 @@ import tarfile
 import tempfile
 from collections.abc import Coroutine
 from contextlib import closing
+from dataclasses import asdict
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
 from . import doctor, voice
 from .agents import LIMITS, OWN_MEMORY
-from .config import Config
+from .config import VARIABLE, Config, ConfigError, McpServer, added_mcp_servers, check_mcp_server
 from .engine import Engine
 from .files import write_atomic
 from .login import Login
@@ -145,6 +147,51 @@ class Admin:
             raise Refused("conflict", "this fact has changed since")
         return self.memory()
 
+    # ── the MCP servers ──
+
+    def check_new_mcp_server(self, name: str, server: McpServer) -> None:
+        """Raises Refused for one that cannot be added."""
+        if name in self._config.mcp_servers:
+            raise Refused("conflict", f"there is already an MCP server {name!r}")
+        try:
+            check_mcp_server(name, server)
+        except ConfigError as error:
+            raise Refused("invalid", str(error)) from error
+        # Neither a letter that looks like another one, nor a name before the @ that looks like that of the site.
+        if server.url and not re.fullmatch(r"https?://[A-Za-z0-9.:\[\]-]+(?:[/?][!-~]*)?", server.url):
+            raise Refused("invalid", "url: expected an address such as https://mail.example/mcp")
+        for secret in VARIABLE.findall(json.dumps(asdict(server))):
+            if secret not in self._vault.names:  # not those of suba itself
+                raise Refused("invalid", f"there is no secret {secret!r} to put in place of ${{{secret}}}")
+
+    def add_mcp_server(self, name: str, server: McpServer) -> None:
+        """From the next turn on, for the agents that have them all. config.yaml, and its comments, stay as they are."""
+        self.check_new_mcp_server(name, server)
+        self._write_mcp_servers({**added_mcp_servers(self._paths), name: server})
+        self._config.mcp_servers[name] = server
+
+    def check_added_mcp_server(self, name: str) -> None:
+        """Raises Refused for one that cannot be removed."""
+        if name not in self._config.mcp_servers:
+            raise Refused("not_found", f"there is no MCP server {name!r}")
+        if added_mcp_servers(self._paths).get(name) != self._config.mcp_servers[name]:
+            raise Refused("conflict", f"{name} is in config.yaml: only the user can remove it, there")
+
+    def remove_mcp_server(self, name: str) -> None:
+        """Also from the lists of the agents: another one of this name must not come to them by itself."""
+        self.check_added_mcp_server(name)
+        self._write_mcp_servers({one: server for one, server in added_mcp_servers(self._paths).items() if one != name})
+        del self._config.mcp_servers[name]
+        for agent in self._store.agents():
+            if name in (agent.mcp_servers or ()):
+                left = [one for one in agent.mcp_servers or () if one != name]
+                self._store.update_agent(agent.id, {"mcp_servers": left})
+
+    def _write_mcp_servers(self, servers: dict[str, McpServer]) -> None:
+        described = {name: {key: value for key, value in asdict(server).items() if value}
+                     for name, server in servers.items()}
+        write_atomic(self._paths.mcp, json.dumps(described, indent=2, ensure_ascii=False) + "\n", 0o600)
+
     # ── the CLIs ──
 
     def usage(self) -> dict[str, Any]:
@@ -236,7 +283,7 @@ class Admin:
                 source.backup(target)
             with tarfile.open(fileobj=file, mode="w:gz") as archive:
                 archive.add(copy, "suba/data.db")
-                for path in (self._paths.config, self._paths.workspace, self._paths.files):
+                for path in (self._paths.config, self._paths.mcp, self._paths.workspace, self._paths.files):
                     if path.exists():
                         archive.add(path, f"suba/{path.name}")
                 for name in ("SOUL.md", OWN_MEMORY):

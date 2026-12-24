@@ -282,7 +282,7 @@ struct AgentPage: View {
         } header: {
             Text("Serveurs MCP")
         } footer: {
-            Text(draft.wrappedValue.suba == nil ? "Ils se déclarent sur le serveur, dans `config.yaml`." : "Les autres se déclarent sur le serveur, dans `config.yaml`.")
+            Text(draft.wrappedValue.suba == nil ? "Ils se déclarent sur le serveur, dans `config.yaml`." : "Demande à un agent qui a Suba d’en ajouter un, ou déclare-le dans `config.yaml`.")
                 .foregroundStyle(Palette.muted)
         }
     }
@@ -314,7 +314,7 @@ struct AgentPage: View {
 
     private func remark(on name: String, among listed: [MCPServer]?) -> String? {
         guard let listed else { return nil }
-        guard let server = listed.first(where: { $0.name == name }) else { return String(localized: "Il n’est plus dans `config.yaml`.") }
+        guard let server = listed.first(where: { $0.name == name }) else { return String(localized: "Il n’est plus sur ton serveur.") }
         guard !server.works(with: draft?.backend ?? "") else { return nil }
         return String(localized: "Pas avec \(backendName).")
     }

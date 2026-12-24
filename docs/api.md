@@ -123,10 +123,12 @@ that, once. Only `why` comes from the agent: show it as its words.
 
 - `action` is `delete_conversations`, `write` (in the conversation `name`), `open` (a new one with the agent `name`),
   `stop`, `resume`, `create_agent`, `change_agent`, `delete_agent`, `change_memory`, `undo_memory` (`name` is the file),
-  `delete_secret`, `change_settings` or `update`. For another one, show `text`. `deletes`: something is lost for good.
+  `add_mcp_server`, `remove_mcp_server`, `delete_secret`, `change_settings` or `update`. For another one, show `text`.
+  `deletes`: something is lost for good.
 - `field` is a field of the agent, or `model`, `symbol`, `color`, `rights` (a list of their names), `heir`, `to`, `text`,
-  `fact`, `agents`, `version` or `archive_after_days`. `before` is null for something new, and `after` for what goes. `mcp_servers`
-  and `skills` are a list, or `"all"`. Of `instructions`, only the lines that differ.
+  `fact`, `agents`, `version`, `archive_after_days`, or `url`, `command`, `env`, `headers` and `backends` of an MCP server.
+  `before` is null for something new, and `after` for what goes. `mcp_servers` and `skills` are a list, or `"all"`. Of
+  `instructions`, only the lines that differ.
 - It is open only while the agent waits, 10 minutes at most. A message of the user, the end of the turn or a restart closes it
   with an empty `state`: that is a no. An answer that comes later gets `conflict`: never keep one to send it later.
 - `state` is then `{"refused": true}`, or `{"approved": true}`, followed at once by `"done": true`, or by `"problem"`:
@@ -207,7 +209,7 @@ conversation like the others. `DELETE /incognito/{id}` forgets it, as do 15 minu
 | `GET /backends` | The CLIs: `installed`, `version`, `problem` (`not_installed`, `outdated`, `login`), `models`, `efforts`, `withholds` (the rights that it can be deprived of), `accounts`. |
 | `POST /backends/{name}/login` | `{"account"}` → `{status, link, code, takes_code, problem}`. `GET` to follow it, `DELETE` to give up. |
 | `POST /backends/{name}/login/code` | `{"code"}`, when it `takes_code`. |
-| `GET /mcp-servers` | `{"servers": [{name, backends}]}`: the names that an agent's `mcp_servers` accepts, and the CLIs that each one is given to, installed or not. |
+| `GET /mcp-servers` | `{"servers": [{name, backends}]}`, those of `config.yaml` and those that an agent added: the names that an agent's `mcp_servers` accepts, and the CLIs that each one is given to, installed or not. |
 | `GET /skills` | `{"skills": [{name, description}]}`: the names that an agent's `skills` accepts. |
 | `GET /secrets`, `PUT`, `DELETE /secrets/{name}` | `{"value", "agents"}`. Values never come back. |
 | `PATCH`, `DELETE /tasks/{id}`, `POST /tasks/{id}/run` | `paused`, `ring`, `runs`, `name`, `schedule`, `prompt`, `command`, `agent`. |
