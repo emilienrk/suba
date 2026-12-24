@@ -90,10 +90,12 @@ extension Step {
 struct ActivityLine: View {
     let row: MessageRow
     let model: ChatModel
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 12) {
-            work
+            // Beside the largest « Arrêter », nothing else would fit.
+            work.dynamicTypeSize(...DynamicTypeSize.accessibility1)
             Button("Arrêter", action: model.stop)
                 .fontWeight(.semibold)
                 .foregroundStyle(Palette.danger)
@@ -111,7 +113,7 @@ struct ActivityLine: View {
     private var work: some View {
         HStack(spacing: 8) {
             Circle().fill(row.message.status == .queued ? Palette.muted : Palette.live).frame(width: 8, height: 8)
-            Text(label).lineLimit(1)
+            Text(label).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
             if let start = row.message.startedAt {
                 TimelineView(.periodic(from: start, by: 1)) { context in
                     Text(verbatim: "· \(WorkView.text(max(0, context.date.timeIntervalSince(start))))").monospacedDigit()

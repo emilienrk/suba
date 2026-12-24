@@ -6,6 +6,12 @@ import SwiftUI
 struct OutcomeView: View {
     let row: MessageRow
     let model: ChatModel
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The largest texts do not fit side by side.
+    private var line: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 24))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -13,15 +19,17 @@ struct OutcomeView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(row.message.status == .failed ? Palette.danger : Palette.muted)
             if let date = row.message.retryAt {
-                HStack(spacing: 24) {
+                line {
                     Text("Reprend à \(date, format: .dateTime.hour().minute())").font(.subheadline).foregroundStyle(Palette.muted)
                     button("Annuler", color: Palette.danger, action: model.stop)
                 }
                 .padding(.vertical, -10)
             }
             if row.message.status == .failed, let error = row.message.error, !error.isEmpty {
-                DisclosureGroup("Message du moteur") {
+                DisclosureGroup {
                     Text(error).font(.footnote.monospaced()).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                } label: {
+                    Text("Message du moteur").multilineTextAlignment(.leading)
                 }
                 .font(.footnote)
                 .tint(Palette.muted)
@@ -51,7 +59,7 @@ struct OutcomeView: View {
                 }
             }
         case .failed where message.failure == .login:
-            HStack(spacing: 24) {
+            line {
                 button("Reconnecter") { model.reconnecting = row }
                 // It may have been signed in from somewhere else.
                 button("Relancer") { model.retry(row) }
@@ -62,7 +70,7 @@ struct OutcomeView: View {
 
     private func button(_ title: LocalizedStringKey, color: Color = Palette.link, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(color).frame(minHeight: 44).contentShape(.rect)
+            Text(title).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).foregroundStyle(color).frame(minHeight: 44).contentShape(.rect)
         }
         .buttonStyle(.borderless)
         .disabled(model.errand.isRunning || model.client.isOffline || model.working != nil)
