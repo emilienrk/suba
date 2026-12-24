@@ -657,4 +657,49 @@ final class SettingsTests: TrialCase {
         open("secrets")
         XCTAssert(button("Ajouter un secret").waitForExistence(timeout: 15))
     }
+
+    /// Some MCP servers are not for every engine. The trial server needs one in its `config.yaml`: `backends: [claude]`.
+    func testAServerThatIsNotForEveryEngine() async throws {
+        try launchPaired()
+        let other = try await otherDevice(), name = "Ailleurs \(unique)"
+        guard let server = try await other.mcpServers()?.first(where: { $0.backends == ["claude"] }) else { throw XCTSkip("no such MCP server") }
+        var changes = AgentChanges()
+        (changes.name, changes.backend) = (name, "codex")
+        let id = try await other.addAgent(changes).id
+        addTeardownBlock { try? await other.deleteAgent(id) }
+        open("tools")
+        tap(button(server.name))
+        let toggle = app.switches.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+        reach(toggle, file: #filePath, line: #line)
+        XCTAssertFalse(toggle.isEnabled)
+        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssert(toggle.label.contains("Pas avec Codex."), toggle.label)
+        XCTAssert(app.switches.matching(NSPredicate(format: "label CONTAINS 'Assistant'")).firstMatch.isEnabled)
+        try shoot("tool-engine")
+    }
+
+    /// Erased from the server while its page is on the screen.
+    func testAToolThatIsGone() async throws {
+        try launchPaired()
+        let other = try await otherDevice(), number = unique, name = "parti-\(number)"
+        guard try await other.skills() != nil else { throw XCTSkip("this server has no choice of skills") }
+        let folder = try addSkill(name, "Ne sera bientôt plus là")
+        var changes = AgentChanges()
+        (changes.name, changes.terminal, changes.skills) = ("Doué \(number)", true, .some([]))
+        let id = try await other.addAgent(changes).id
+        addTeardownBlock { try? await other.deleteAgent(id) }
+        open("tools")
+        tap(button(name))
+        let toggle = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Doué \(number)")).firstMatch
+        reach(toggle, file: #filePath, line: #line)
+        XCTAssertEqual(toggle.value as? String, "0")
+        try FileManager.default.removeItem(at: folder)
+        toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+        let alert = app.alerts.firstMatch
+        XCTAssert(alert.waitForExistence(timeout: 10), "nothing says it")
+        XCTAssert(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "\(name) n’est plus sur le serveur.")).firstMatch.exists)
+        try shoot("tool-gone")
+        alert.buttons.firstMatch.tap()
+        try await eventually("it looks as if it had it") { toggle.value as? String == "0" && toggle.isEnabled }
+    }
 }

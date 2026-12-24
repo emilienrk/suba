@@ -149,19 +149,6 @@ final class ShareTests: OutsideCase {
         try await isThereOnce(other, conversation) { $0.files.map(\.name) == [name] }
     }
 
-    /// Where Fichiers keeps what is « Sur mon iPhone ».
-    private func onThisPhone() throws -> URL {
-        let device = try XCTUnwrap(ProcessInfo.processInfo.environment["SIMULATOR_SHARED_RESOURCES_DIRECTORY"])
-        let groups = URL(filePath: device).appending(path: "Containers/Shared/AppGroup")
-        for group in try FileManager.default.contentsOfDirectory(at: groups, includingPropertiesForKeys: nil) {
-            let about = group.appending(path: ".com.apple.mobile_container_manager.metadata.plist")
-            if NSDictionary(contentsOf: about)?["MCMMetadataIdentifier"] as? String == "group.com.apple.FileProvider.LocalStorage" {
-                return group.appending(path: "File Provider Storage")
-            }
-        }
-        throw Missing(description: "the folder of Fichiers")
-    }
-
     /// No two parts of it are the same.
     private static func fill(_ url: URL, megabytes: Int) throws -> SHA256Digest {
         try Data().write(to: url)

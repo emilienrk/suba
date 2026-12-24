@@ -223,4 +223,33 @@ final class NotificationTests: NoticeCase {
         app.buttons["Supprimer"].firstMatch.tap()
         XCTAssert(card.waitForNonExistence(timeout: 10))
     }
+
+    /// The app is not there any more: it opens on its first tab, with the run over the list.
+    func testTheAnswerOfATaskWithTheAppClosed() async throws {
+        let word = "mirabelle\(unique)", name = "Veille \(unique)"
+        app.navigationBars.buttons.firstMatch.tap()
+        _ = try await other.sendIncognito(OutgoingMessage(
+            text: #"TOOL task {"action": "create", "name": "\#(name)", "schedule": "0 8 * * 1-5", "prompt": "HOLD \#(word)", "ring": true}"#), to: newID())
+        app.tabBars.buttons["Tâches"].tap()
+        let card = app.buttons.matching(NSPredicate(format: "identifier == 'task' AND label CONTAINS %@", name)).firstMatch
+        try need(card, "the task").press(forDuration: 0.8)
+        try need(app.buttons["Lancer maintenant"].firstMatch, "the menu").tap()
+        leave(closed: true)
+        try server.release(word)
+        try need(banner(name), "the notification", 20)
+        try shoot("notice-run")
+        banner(name).tap()
+        XCTAssert(app.wait(for: .runningForeground, timeout: 10))
+        try need(field, "the conversation", 15)
+        waitFor("HELD \(word)")
+        try shoot("notice-run-open")
+        app.navigationBars.buttons.firstMatch.tap()
+        try need(app.buttons["Nouvelle discussion"], "the list")
+        app.tabBars.buttons["Tâches"].tap()
+        try need(card, "the tasks").press(forDuration: 0.8)
+        try need(app.buttons["Supprimer"].firstMatch, "the menu").tap()
+        try need(app.staticTexts["Ses discussions restent."], "the question")
+        app.buttons["Supprimer"].firstMatch.tap()
+        XCTAssert(card.waitForNonExistence(timeout: 10))
+    }
 }

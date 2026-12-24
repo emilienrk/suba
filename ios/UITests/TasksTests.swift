@@ -211,4 +211,35 @@ final class TasksTests: TrialCase {
         XCTAssert(app.staticTexts["Pas encore de discussion"].waitForExistence(timeout: 5))
         try shoot("tasks-without")
     }
+
+    /// A run is not in « Tous »: a dot says that there is one to read.
+    func testTheDotOfTheRuns() async throws {
+        let name = "Point \(unique)", other = try await otherDevice(), chip = app.buttons["Automatiques"].firstMatch
+        try launchPaired()
+        _ = try await other.sendIncognito(OutgoingMessage(
+            text: #"TOOL task {"action": "create", "name": "\#(name)", "schedule": "0 8 * * 1-5", "prompt": "SAY Trois sujets"}"#), to: newID())
+        app.tabBars.buttons["Discussions"].tap()
+        XCTAssert(chip.waitForExistence(timeout: 10))
+        for _ in 0..<4 where !chip.isHittable { app.scrollViews.firstMatch.swipeLeft() }
+        let before = chip.value as? String
+        try shoot("runs-no-dot")
+        app.tabBars.buttons["Tâches"].tap()
+        XCTAssert(card(name).waitForExistence(timeout: 15))
+        menu(name, "Lancer maintenant")
+        try await eventually("nothing to read") { card(name).label.contains("Non lu") }
+        app.tabBars.buttons["Discussions"].tap()
+        try await eventually("no dot") { chip.value as? String == "Non lues" }
+        try shoot("runs-dot")
+        chip.tap()
+        XCTAssert(discussion(name).waitForExistence(timeout: 5))
+        try shoot("runs-dot-on")
+        discussion(name).tap()
+        if runs.firstMatch.waitForExistence(timeout: 3) { runs.firstMatch.tap() }
+        waitFor("Trois sujets")
+        while !chip.exists { back() }
+        try await eventually("the dot stays") { chip.value as? String == before }
+        app.tabBars.buttons["Tâches"].tap()
+        menu(name, "Supprimer")
+        app.buttons["Supprimer"].firstMatch.tap()
+    }
 }
