@@ -21,12 +21,13 @@ Both are under the MIT license.
   a network leaves when it comes back. An incognito conversation leaves nothing on the iPhone.
 - **A conversation**: the answer as it is written, and the work behind it. An agent can also show a checklist, a form, a
   chart or a few buttons. If you let it use the iPhone, it reads your calendar and your reminders, and asks you before it adds
-  anything to them or gets your position.
+  anything to them or gets your position. The ring around the agent shows how full its context is: touch it for the engine,
+  the quotas and the rest.
 - **The voice**: dictate, on the iPhone itself, send a voice note, or have an answer read aloud.
-- **Tâches**: what the agents do at a given time, and how the last run went.
-- **Fichiers**: what you sent and what the agents made, photos, documents and web pages.
-- **Réglages**: the agents and what each one may do, the quotas of the subscriptions, the secrets, the memory, the paired
-  devices, and the updates of the server.
+- **Tâches**: what the agents do at a given time, and how the last run went. The runs each have a conversation, or share one.
+- **Fichiers**: what you sent and what the agents made, photos, documents and web pages, in folders if you like.
+- **Réglages**: the agents and what each one may do, their skills and MCP servers, the quotas of the subscriptions, the
+  secrets, the memory, the paired devices, and the updates of the server.
 - **Out of the app**: notifications that you answer in place, Live Activities, widgets, the Action button, and the share sheet.
 
 ## Try it
