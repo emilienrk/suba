@@ -25,8 +25,7 @@ struct AttachButton: View {
             Button("Fichier", systemImage: "folder") { isChoosingFiles = true }
             Button("Position", systemImage: "location") { attachments.addPlace() }
         } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 19, weight: .semibold))
+            Icon.plus.sized(24)
                 .foregroundStyle(Palette.text)
                 .frame(width: 44, height: 44)
                 .contentShape(.circle)

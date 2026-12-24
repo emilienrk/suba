@@ -54,12 +54,14 @@ struct TabsView: View {
             && router.shown == nil && router.settings != [.usage]
     }
 
+    private func label(_ name: LocalizedStringKey, _ icon: Icon) -> some View { Label { Text(name) } icon: { icon.image } }
+
     var body: some View {
         TabView(selection: $router.tab) {
-            Tab("Discussions", systemImage: "bubble", value: Router.Tab.discussions) { DiscussionsScreen() }.badge(unread)
-            Tab("Tâches", systemImage: "clock", value: Router.Tab.tasks) { TasksScreen() }
-            Tab("Fichiers", systemImage: "folder", value: Router.Tab.files) { FilesScreen() }
-            Tab("Réglages", systemImage: "slider.horizontal.3", value: Router.Tab.settings) { SettingsScreen() }
+            Tab(value: Router.Tab.discussions) { DiscussionsScreen() } label: { label("Discussions", .discussions) }.badge(unread)
+            Tab(value: Router.Tab.tasks) { TasksScreen() } label: { label("Tâches", .tasks) }
+            Tab(value: Router.Tab.files) { FilesScreen() } label: { label("Fichiers", .files) }
+            Tab(value: Router.Tab.settings) { SettingsScreen() } label: { label("Réglages", .settings) }
         }
         .tint(Palette.link)
         .task { do { for try await count in client.store.followingUnread() { unread = count } } catch {} }

@@ -23,13 +23,11 @@ public struct MicrophoneButton: View {
     }
 
     private var isHeld: Bool { gesture.phase == .holding }
-    private var symbol: String { gesture.isLocked ? "arrow.up" : isDictating ? "stop.fill" : "mic" }
     /// It stands out of its place, without pushing the rest.
     private var size: CGFloat { isHeld ? 58 : 44 }
 
     public var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: 19, weight: .semibold))
+        symbol
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .contentShape(.circle)
@@ -67,6 +65,14 @@ public struct MicrophoneButton: View {
                 }
             }
             .accessibilityIdentifier("microphone")
+    }
+
+    @ViewBuilder private var symbol: some View {
+        if isDictating, !gesture.isLocked {
+            Image(systemName: "stop.fill").font(.system(size: 17, weight: .semibold))
+        } else {
+            (gesture.isLocked ? Icon.send : .microphone).sized(24)
+        }
     }
 
     private var label: LocalizedStringKey {

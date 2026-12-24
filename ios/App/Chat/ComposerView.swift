@@ -119,8 +119,7 @@ struct ComposerView: View {
             if model.isIncognito { return model.sendIncognito() }
             if model.send(model.draft.text) { model.draft.text = "" } else { isFull = true }
         } label: {
-            Image(systemName: "arrow.up")
-                .font(.system(size: 19, weight: .semibold))
+            Icon.send.sized(24)
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
                 .contentShape(.circle)

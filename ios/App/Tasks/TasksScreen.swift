@@ -13,7 +13,7 @@ struct TasksScreen: View {
         NavigationStack(path: $router.tasks) {
             Group {
                 if client.tasks.isEmpty {
-                    ContentUnavailableView("Aucune tâche", systemImage: "clock", description: Text(Self.advice))
+                    ContentUnavailableView { Label { Text("Aucune tâche") } icon: { Icon.tasks.sized(56) } } description: { Text(Self.advice) }
                         .foregroundStyle(Palette.text, Palette.muted).frame(maxHeight: .infinity)
                 } else {
                     ScrollView {

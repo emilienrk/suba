@@ -192,8 +192,9 @@ private struct FileBrowser: View {
                 ContentUnavailableView("Pas de connexion", systemImage: "wifi.slash", description: Text(
                     "Tes fichiers sont sur ton serveur. Ils s’afficheront dès qu’il sera joint."))
             } else {
-                ContentUnavailableView("Aucun fichier", systemImage: "folder", description: Text(
-                    "Ce que tu envoies et ce que tes agents préparent se retrouvera ici."))
+                ContentUnavailableView { Label { Text("Aucun fichier") } icon: { Icon.files.sized(56) } } description: {
+                    Text("Ce que tu envoies et ce que tes agents préparent se retrouvera ici.")
+                }
             }
         }
         .foregroundStyle(Palette.text, Palette.muted)
