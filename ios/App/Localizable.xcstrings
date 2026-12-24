@@ -20,6 +20,16 @@
         }
       }
     },
+    "%@ %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
     "%@ en %@" : {
       "localizations" : {
         "fr" : {
@@ -92,6 +102,9 @@
     "%lld %% utilisés" : {
 
     },
+    "%lld cachés" : {
+
+    },
     "%lld caractères : l’agent ne lit que les %lld premiers." : {
       "localizations" : {
         "fr" : {
@@ -124,6 +137,9 @@
 
     },
     "0 8 * * 1-5" : {
+
+    },
+    "1 caché" : {
 
     },
     "1 message est effacé du serveur et de tous tes appareils, avec ses fichiers. Rien ne permet de le retrouver." : {
@@ -181,6 +197,12 @@
 
     },
     "Affichage" : {
+
+    },
+    "Afficher" : {
+
+    },
+    "Affichés" : {
 
     },
     "Agent" : {
@@ -366,6 +388,15 @@
     "Ça n’a pas marché. Un vocal déjà enregistré n’est pas perdu." : {
 
     },
+    "Cacher" : {
+
+    },
+    "Cacher les non épinglés" : {
+
+    },
+    "Cachés" : {
+
+    },
     "Calendrier" : {
 
     },
@@ -461,6 +492,9 @@
 
     },
     "Chercher des failles dans les changements d’un projet" : {
+
+    },
+    "Chercher un modèle" : {
 
     },
     "Choisis des photos, puis écris dans une nouvelle discussion où elles sont déjà jointes." : {
@@ -744,6 +778,9 @@
 
     },
     "Épingler" : {
+
+    },
+    "Épinglés" : {
 
     },
     "Étincelle" : {
@@ -1197,6 +1234,9 @@
     "Modèle" : {
 
     },
+    "Modèles" : {
+
+    },
     "Mon iPhone" : {
 
     },
@@ -1207,6 +1247,9 @@
 
     },
     "Musique" : {
+
+    },
+    "Ne plus épingler" : {
 
     },
     "Ne plus sonner" : {
@@ -1415,6 +1458,9 @@
 
     },
     "Place prise sur le serveur" : {
+
+    },
+    "Plus" : {
 
     },
     "Plus tard" : {
@@ -1865,6 +1911,9 @@
 
     },
     "Tout" : {
+
+    },
+    "Tout afficher" : {
 
     },
     "Tout exporter" : {

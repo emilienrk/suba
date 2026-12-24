@@ -14,7 +14,7 @@ struct ModelsPage: View {
                     let hidden = choices.hidden(of: engine).count
                     HStack {
                         Text(engine.label).frame(maxWidth: .infinity, alignment: .leading)
-                        if hidden > 0 { Text("\(hidden) cachés").foregroundStyle(Palette.muted) }
+                        if hidden > 0 { Text(hidden == 1 ? "1 caché" : "\(hidden) cachés").foregroundStyle(Palette.muted) }
                     }
                 }
             }
