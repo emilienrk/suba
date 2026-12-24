@@ -452,10 +452,13 @@ final class SettingsTests: TrialCase {
         XCTAssert(element("text").waitForExistence(timeout: 5))
         try shoot("memory-fact")
         app.buttons["Annuler"].firstMatch.tap()
+        XCTAssertFalse(app.buttons["undo"].exists)
+        tap(app.buttons["history"])
         tap(app.buttons["undo"].firstMatch)
         try await eventually("nothing was undone") {
             try await other.memory().files.first { $0.name == "MEMORY.md" }?.text.contains("Aime le café") == true
         }
+        app.navigationBars.buttons.firstMatch.tap()
         XCTAssert(row.waitForNonExistence(timeout: 5))
 
         tap(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Aime le café'")).firstMatch)
@@ -515,7 +518,7 @@ final class SettingsTests: TrialCase {
         try remember([["id": "c\(unique)", "agent": id, "date": "2026-12-24 18:05 CET", "file": "OWN_MEMORY.md", "before": fact, "after": better,
                        "quotes": "“80 kg”", "position": 0]])
         _ = try await other.changeFact(of: id, in: "OWN_MEMORY.md", from: fact, to: better)
-        open("memory")
+        open("memory-history")
         tap(app.buttons["undo"].firstMatch)
         try await eventually("nothing was undone") { try await other.memory().files(of: id).first?.known.map(\.text) == [fact] }
     }
@@ -538,7 +541,11 @@ final class SettingsTests: TrialCase {
         _ = try await other.changeMemory(file: "MEMORY.md", text: "Homelab sous Proxmox")
         _ = try await other.changeMemory(of: ids[0], file: "OWN_MEMORY.md", text: "Développé couché : 80 kg\nPas de course, genou fragile")
         try remember([["id": "c\(unique)", "agent": ids[0], "date": "2026-12-24 18:05 CET", "file": "OWN_MEMORY.md", "before": "Développé couché : 75 kg",
-                       "after": "Développé couché : 80 kg", "quotes": "“je suis passé à 80 kg au développé couché”", "position": 0]])
+                       "after": "Développé couché : 80 kg", "quotes": "“je suis passé à 80 kg au développé couché”", "position": 0],
+                      ["id": "d\(unique)", "date": "2026-12-24 03:00 CET", "file": "MEMORY.md", "before": "Homelab chez lui\nSon homelab tourne sous Proxmox",
+                       "after": "Homelab sous Proxmox", "quotes": "“j’ai un homelab”\n“il tourne sous Proxmox”", "position": 0],
+                      ["id": "e\(unique)", "date": "2026-12-23 03:00 CET", "file": "USER.md", "before": "Train pour Brest le 02/12/2026", "after": "",
+                       "quotes": "“je pars à Brest le 2”", "position": 0]])
         for (look, arguments) in ["light": ["-theme", "light"], "dark": ["-theme", "dark"],
                                   "large": ["-theme", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]] {
             func go(_ page: String) {
@@ -560,6 +567,9 @@ final class SettingsTests: TrialCase {
                 try shoot("memory-\(look)-\(part)")
                 app.swipeUp()
             }
+            tap(app.buttons["history"])
+            try await Task.sleep(for: .seconds(1))
+            try shoot("history-\(look)")
         }
     }
 
@@ -570,7 +580,12 @@ final class SettingsTests: TrialCase {
         defer { sqlite3_close(database) }
         sqlite3_busy_timeout(database, 5_000)
         let json = String(decoding: try JSONSerialization.data(withJSONObject: changes), as: UTF8.self).replacingOccurrences(of: "'", with: "''")
-        XCTAssertEqual(sqlite3_exec(database, "INSERT OR REPLACE INTO settings VALUES ('memory_changes', '\(json)')", nil, nil, nil), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(database, """
+            DELETE FROM memory_changes;
+            INSERT INTO memory_changes (id, agent_id, date, file, before, after, quotes, position)
+            SELECT value ->> 'id', value ->> 'agent', value ->> 'date', value ->> 'file', value ->> 'before', value ->> 'after',
+                   value ->> 'quotes', value ->> 'position' FROM json_each('\(json)')
+            """, nil, nil, nil), SQLITE_OK)
     }
 
     // MARK: Quotas and logins

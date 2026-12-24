@@ -5,7 +5,7 @@ import SwiftUI
 /// A page of the settings. Each one has its file in this folder.
 enum SettingsPage: Hashable {
     case agent(String), newAgent
-    case application, notifications, permissions, usage, secrets, memory, tidying, devices, server
+    case application, notifications, permissions, usage, secrets, memory, memoryHistory, tidying, devices, server
     case secret(String)
     case tools, tool(Tool)
 
@@ -13,7 +13,7 @@ enum SettingsPage: Hashable {
     init?(link: String) {
         let pages: [String: SettingsPage] = [
             "application": .application, "notifications": .notifications, "permissions": .permissions, "usage": .usage, "secrets": .secrets, "tools": .tools,
-            "memory": .memory, "tidying": .tidying, "devices": .devices, "server": .server,
+            "memory": .memory, "memory-history": .memoryHistory, "tidying": .tidying, "devices": .devices, "server": .server,
         ]
         guard let page = pages[link] else { return nil }
         self = page
@@ -117,6 +117,7 @@ struct SettingsScreen: View {
         case .tools: ToolsPage()
         case .tool(let tool): ToolPage(tool: tool)
         case .memory: MemoryPage()
+        case .memoryHistory: MemoryHistoryPage()
         case .tidying: TidyingPage()
         case .devices: DevicesPage()
         case .server: ServerPage()

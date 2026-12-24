@@ -139,6 +139,18 @@ import Testing
         #expect(two.text(replacing: "Aime le café", with: "x") == nil)
     }
 
+    @Test func everyChangeOfTheMemories() throws {
+        func changes(_ days: ClosedRange<Int>) -> String {
+            days.reversed().map { #"{"id": "\#($0)", "date": "2026-12-\#($0) 03:00 CET", "file": "x", "before": "a\nb", "after": "", "quotes": "", "position": 0}"# }
+                .joined(separator: ",")
+        }
+        let memory: Memory = try Wire.decode(from: Data("""
+            {"files": [], "changes": [\(changes(10...21))], "agents": [{"id": "coach", "files": [], "changes": [\(changes(22...23))]}]}
+            """.utf8))
+        #expect(memory.history.map(\.change.id) == (10...23).reversed().map(String.init))
+        #expect(memory.history.prefix(3).map(\.agent) == ["coach", "coach", nil])
+    }
+
     @Test(arguments: [
         ("5 h", "5 heures"), ("week", "Semaine"), ("Gemini: weekly", "Gemini, semaine"), ("Go · 5 h", "Go, 5 heures"),
         ("Go · month", "Go, mois"), ("seven_day_opus", "Semaine, opus"), ("300 min", "300 min"),

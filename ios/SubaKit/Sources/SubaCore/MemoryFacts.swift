@@ -28,10 +28,10 @@ extension Memory {
         return agents?.first { $0.id == agent }?.files ?? []
     }
 
-    /// What changed lately in all of them, with the agent whose memory it is.
-    public var recent: [(agent: String?, change: Change)] {
+    /// What the server changed in all of them, with the agent whose memory it is. The latest first.
+    public var history: [(agent: String?, change: Change)] {
         let own = (agents ?? []).flatMap { one in one.changes.map { (agent: Optional(one.id), change: $0) } }
-        return Array((changes.map { (agent: nil, change: $0) } + own).sorted { $0.change.date > $1.change.date }.prefix(10))
+        return (changes.map { (agent: nil, change: $0) } + own).sorted { $0.change.date > $1.change.date }
     }
 }
 
