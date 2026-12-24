@@ -20,6 +20,7 @@ public struct Block: Codable, Identifiable, Equatable, Sendable {
         case secret(Secret)
         case question(Question)
         case phone(PhoneRequest)
+        case approval(Approval)
         case unknown
     }
 
@@ -100,6 +101,42 @@ public struct Block: Codable, Identifiable, Equatable, Sendable {
         public var place: String
     }
 
+    /// What an agent wants to do to Suba itself. The server wrote all of it from what is true, but `why`.
+    public struct Approval: Codable, Equatable, Sendable {
+        public enum Action: String, Word {
+            case write, open, stop, resume, update, unknown
+            case deleteConversations = "delete_conversations", deleteSecret = "delete_secret", changeSettings = "change_settings"
+            case createAgent = "create_agent", changeAgent = "change_agent", deleteAgent = "delete_agent"
+            case changeMemory = "change_memory", undoMemory = "undo_memory"
+        }
+
+        public struct Change: Codable, Equatable, Sendable {
+            public var field: String
+            /// Null for what was not there.
+            public var before: JSON?
+            /// Null for what goes.
+            public var after: JSON?
+        }
+
+        public struct Subject: Codable, Identifiable, Equatable, Sendable {
+            public var id: String
+            public var title: String
+            public var messages: Int
+            public var activeAt: Date
+        }
+
+        public var action: Action
+        /// Of what it is about.
+        public var name: String
+        public var changes: [Change]
+        /// Those that go.
+        public var conversations: [Subject]
+        /// Something is lost for good.
+        public var deletes: Bool
+        /// In the words of the agent.
+        public var why: String
+    }
+
     /// Its data, typed. Decoded at each call: a view keeps the result.
     public var content: Content {
         func decoded<Data: Decodable>(_ make: (Data) -> Content) -> Content {
@@ -115,6 +152,7 @@ public struct Block: Codable, Identifiable, Equatable, Sendable {
         case "secret": decoded(Content.secret)
         case "question": decoded(Content.question)
         case "phone": decoded(Content.phone)
+        case "approval": decoded(Content.approval)
         default: .unknown
         }
     }
@@ -141,6 +179,8 @@ public enum BlockAnswer: Equatable, Sendable {
     /// Its value never goes to the disk: only `API.answer` takes it, never the outbox.
     case secret(String)
     case result([String: JSON])
+    /// Never kept to leave later, like the next one: only `API.answer` takes them, while the agent waits.
+    case approved
     case refused
     case error(String)
 
@@ -152,6 +192,7 @@ public enum BlockAnswer: Equatable, Sendable {
         case .values(let values): ["values": .object(values)]
         case .secret(let value): ["value": .string(value)]
         case .result(let result): ["result": .object(result)]
+        case .approved: ["approved": true]
         case .refused: ["refused": true]
         case .error(let error): ["error": .string(error)]
         }
@@ -172,6 +213,8 @@ public enum BlockAnswer: Equatable, Sendable {
             self = .values(values)
         } else if case .object(let result)? = state["result"] {
             self = .result(result)
+        } else if state["approved"]?.bool == true {
+            self = .approved
         } else if state["refused"]?.bool == true {
             self = .refused
         } else if let error = state["error"]?.string {

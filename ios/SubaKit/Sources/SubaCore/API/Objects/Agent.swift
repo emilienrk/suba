@@ -36,6 +36,8 @@ public struct Agent: Codable, Identifiable, Equatable, Sendable {
     public var ownMemory: Bool?
     public var phone: Bool
     public var autonomous: Bool
+    /// It acts on Suba itself. Null: the server is too old for that.
+    public var suba: Bool?
     public var secrets: [String]
     /// Null: all those of the server.
     public var mcpServers: [String]?
@@ -62,6 +64,7 @@ public struct AgentChanges: Encodable, Equatable, Sendable {
     public var ownMemory: Bool?
     public var phone: Bool?
     public var autonomous: Bool?
+    public var suba: Bool?
     public var secrets: [String]?
     public var mcpServers: [String]??
     /// Only names that `GET /skills` gives: the server refuses the others.

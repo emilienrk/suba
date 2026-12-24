@@ -638,7 +638,7 @@ final class ChatModel {
             drafts: isIncognito ? ownDrafts : Self.drafts,
             answer: { [client, id, isIncognito] block, answer in
                 switch answer {
-                case _ where isIncognito, .secret, .refused: _ = try await client.api.answer(block.id, answer)
+                case _ where isIncognito, .secret, .approved, .refused: _ = try await client.api.answer(block.id, answer)
                 default: try client.answer(block.id, in: id, answer)
                 }
             },

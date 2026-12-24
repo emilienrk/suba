@@ -4,10 +4,13 @@ import SwiftUI
 
 /// What the agents may be given, besides their rights.
 enum Tool: Hashable {
+    /// Suba itself, which is on every server.
+    case suba
     case skill(Skill), server(MCPServer)
 
     var name: String {
         switch self {
+        case .suba: "Suba"
         case .skill(let skill): skill.name
         case .server(let server): server.name
         }
@@ -15,6 +18,7 @@ enum Tool: Hashable {
 
     func isUsed(by agent: Agent) -> Bool {
         switch self {
+        case .suba: agent.suba == true
         case .skill(let skill): agent.uses(skill)
         case .server(let server): agent.uses(server)
         }
@@ -34,10 +38,11 @@ struct ToolsPage: View {
             RemoteRow(remote: listed, retry: load)
             if let listed = listed.value {
                 if let skills = listed.skills {
-                    section("Skills", skills.map(Tool.skill), none: "Demande à un agent d’en créer un, ou dépose-le dans `workspace/skills`.")
+                    section("Skills", skills.map(Tool.skill), hasNone: skills.isEmpty, none: "Demande à un agent d’en créer un, ou dépose-le dans `workspace/skills`.")
                 }
                 if let servers = listed.servers {
-                    section("Serveurs MCP", servers.map(Tool.server), none: "Ils se déclarent sur le serveur, dans `config.yaml`.")
+                    section("Serveurs MCP", (hasSuba ? [.suba] : []) + servers.map(Tool.server), hasNone: servers.isEmpty,
+                            none: hasSuba ? "Les autres se déclarent sur le serveur, dans `config.yaml`." : "Ils se déclarent sur le serveur, dans `config.yaml`.")
                 }
                 if listed.skills == nil, listed.servers == nil { Text("Ton serveur est trop ancien pour les lister.").foregroundStyle(Palette.muted) }
             }
@@ -48,17 +53,21 @@ struct ToolsPage: View {
         .task(id: client.isConnected) { await load() }
     }
 
-    private func section(_ title: LocalizedStringKey, _ tools: [Tool], none: LocalizedStringKey) -> some View {
+    /// An older server does not know this right.
+    private var hasSuba: Bool { client.agents.first?.suba != nil }
+
+    private func section(_ title: LocalizedStringKey, _ tools: [Tool], hasNone: Bool, none: LocalizedStringKey) -> some View {
         Section(title) {
             ForEach(tools, id: \.self) { tool in
                 NavigationLink(value: SettingsPage.tool(tool)) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(tool.name).font(.callout.monospaced())
+                        if tool == .suba { Text("Range tes discussions et règle l’app à ta place.").font(.subheadline) }
                         Text(users(tool)).font(.subheadline).foregroundStyle(Palette.muted)
                     }
                 }
             }
-            if tools.isEmpty { Text(none).foregroundStyle(Palette.muted) }
+            if hasNone { Text(none).foregroundStyle(Palette.muted) }
         }
     }
 
@@ -89,6 +98,14 @@ struct ToolPage: View {
     var body: some View {
         SettingsForm {
             if case .skill(let skill) = tool, !skill.description.isEmpty { Section { Text(skill.description) } }
+            if tool == .suba {
+                Section {
+                    Text("Un agent peut ranger tes discussions et tes fichiers, créer d’autres agents ou changer les réglages.")
+                } footer: {
+                    Text("Pour ce qui compte, il te demande chaque fois. Il ne voit ni tes discussions verrouillées, ni la valeur de tes secrets.")
+                        .foregroundStyle(Palette.muted)
+                }
+            }
             Section("Agents qui s’en servent") {
                 ForEach(client.agents) { agent in
                     let obstacle = obstacle(for: agent)
@@ -112,6 +129,7 @@ struct ToolPage: View {
     /// Why this agent cannot use it, whatever its list says.
     private func obstacle(for agent: Agent) -> String? {
         switch tool {
+        case .suba: nil
         case .skill: agent.terminal ? nil : String(localized: "Il lui faut « Terminal et fichiers ».")
         case .server(let server): server.works(with: agent.backend) ? nil : String(localized: "Pas avec \(Backend.name(agent.backend)).")
         }
@@ -120,6 +138,7 @@ struct ToolPage: View {
     private func give(to agent: Agent, _ isOn: Bool) async throws {
         var changes = AgentChanges()
         switch tool {
+        case .suba: changes.suba = isOn
         case .skill: changes.skills = .some(names(agent, agent.skills, isOn, try await client.api.skills()?.map(\.name)))
         case .server: changes.mcpServers = .some(names(agent, agent.mcpServers, isOn, try await client.api.mcpServers()?.map(\.name)))
         }

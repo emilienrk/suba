@@ -31,6 +31,7 @@ import Testing
         #expect(try Notice(category: "PHONE", notice(Self.phone).info) == notice(Self.phone))
         #expect(Notice(category: "QUESTION", question.info) == question)
         #expect(Notice(category: "QUESTION", ["conversation": "velos"]) == nil)
+        #expect(Notice(category: "APPROVAL", question.info)?.category == .approval)
         for button in [Notice.Button.reply, .read, .retry, .accept, .refuse, .open, .option(0), .option(7)] {
             #expect(Notice.Button(id: button.id) == button)
         }

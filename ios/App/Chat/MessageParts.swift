@@ -73,7 +73,7 @@ struct SharedTextView: View {
     let text: String
 
     var body: some View {
-        Text(text)
+        Text(text.inUserWords)
             .font(.subheadline)
             .foregroundStyle(Palette.muted)
             .lineLimit(6)

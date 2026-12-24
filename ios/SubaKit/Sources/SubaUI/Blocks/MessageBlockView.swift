@@ -15,8 +15,8 @@ public struct BlockActions {
     let discard: @MainActor (Block) -> Void
     let drafts: BlockDrafts
 
-    /// - `answer` puts the answer in the outbox, or sends it at once: a secret, whose value stays nowhere, and the refusal of
-    ///   what the iPhone was asked. It throws when the answer did not leave, and the block says so.
+    /// - `answer` puts the answer in the outbox, or sends it at once: a secret, whose value stays nowhere, the refusal of what
+    ///   the iPhone was asked, and an approval. It throws when the answer did not leave, and the block says so.
     /// - `perform` does what the user approved, then answers. After an error, the user may approve again.
     /// - `retry` and `discard` are for an answer that the server refused.
     public init(
@@ -115,6 +115,8 @@ private struct BlockRow: View {
         case .phone(let request) where request.action != .unknown:
             PhoneView(request: request, block: block, isConnected: isConnected, approve: { try await actions.perform(block, request) },
                       refuse: { try await actions.answer(block, .refused) })
+        case .approval(let approval):
+            ApprovalView(approval: approval, block: block, isConnected: isConnected) { try await actions.answer(block, $0) }
         default:
             WordsView(text: block.text)
         }

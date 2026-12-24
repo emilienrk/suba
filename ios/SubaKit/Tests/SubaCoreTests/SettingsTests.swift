@@ -77,6 +77,18 @@ import Testing
         #expect(changes.memoryWrite == true && changes.ownMemory == false)
     }
 
+    /// It has nothing to do with the list of the other servers, and an old server refuses it.
+    @Test func theRightToRunSuba() throws {
+        #expect(try agent().suba == nil && AgentDraft(agent()).suba == nil)
+        let base = try AgentDraft(agent(#", "suba": false"#))
+        var draft = base
+        #expect(base.suba == false && draft.mcpServers == nil)
+        draft.suba = true
+        #expect(try json(draft.changes(from: base)) == #"{"suba":true}"#)
+        #expect(AgentDraft(backend: "claude", splitsMemory: true).changes(from: nil).suba == nil)
+        #expect(AgentDraft(backend: "claude", splitsMemory: true, suba: false).changes(from: nil).suba == false)
+    }
+
     @Test func theInstructionsThatHaveNotComeAreNotErased() throws {
         var unknown = try agent()
         unknown.instructions = nil

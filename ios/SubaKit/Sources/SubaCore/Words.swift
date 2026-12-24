@@ -43,6 +43,11 @@ extension Usage.Window {
 }
 
 extension Backend {
+    /// Before the server gives its own words, with `GET /backends`.
+    public static func name(_ id: String) -> String {
+        ["claude": "Claude", "codex": "Codex", "agy": "Antigravity"][id] ?? id
+    }
+
     public static func effortName(_ effort: String) -> String {
         switch effort {
         case "none": String(localized: "Aucun", bundle: .module)
@@ -78,8 +83,8 @@ extension ServerVoice {
 }
 
 extension String {
-    /// What the server tells the agent when the user answers a card, and the file name that a conversation born of a voice note
-    /// has for a title.
+    /// What the server tells the agent when the user answers a card, or about a message that another agent wrote, and the file
+    /// name that a conversation born of a voice note has for a title.
     public var inUserWords: String {
         if let secret = prefixMatch(of: /\(The user gave the secret (\S+)\. It is in/) {
             return String(localized: "Secret \(String(secret.1)) enregistré", bundle: .module)
@@ -87,6 +92,9 @@ extension String {
         if self == "The user refused." { return String(localized: "Tu as refusé", bundle: .module) }
         if hasPrefix("The iPhone could not do it: ") { return String(localized: "L’iPhone n’a pas pu le faire", bundle: .module) }
         if hasPrefix("Done. The iPhone answered: ") { return String(localized: "L’iPhone a répondu", bundle: .module) }
+        if let written = wholeMatch(of: /The message below was written by the agent (.+), and approved by the user\./) {
+            return String(localized: "Écrit par \(String(written.1)), avec ton accord", bundle: .module)
+        }
         let form = "Form filled in:"
         if hasPrefix(form) { return String(localized: "Formulaire rempli :", bundle: .module) + dropFirst(form.count) }
         guard let voice = wholeMatch(of: /Vocal (\d{4})-(\d\d)-(\d\d) (\d\d)h(\d\d)\.aac/)?.output,

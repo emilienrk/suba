@@ -35,15 +35,18 @@ public struct AgentDraft: Equatable, Sendable {
     /// An older server has one right for the memory: to read it and to write in it.
     public let splitsMemory: Bool
     public var secrets: Set<String> = []
+    /// Null: the server is too old for it.
+    public var suba: Bool?
     /// Null: all those of the server.
     public var mcpServers: Set<String>?
     /// Null: all those of the server.
     public var skills: Set<String>?
 
     /// A new one.
-    public init(backend: String, splitsMemory: Bool) {
+    public init(backend: String, splitsMemory: Bool, suba: Bool? = nil) {
         self.backend = backend
         self.splitsMemory = splitsMemory
+        self.suba = suba
         instructions = ""
     }
 
@@ -61,6 +64,7 @@ public struct AgentDraft: Equatable, Sendable {
         rights = Set(Right.allCases.filter(agent.has))
         splitsMemory = agent.memoryWrite != nil
         secrets = Set(agent.secrets)
+        suba = agent.suba
         mcpServers = agent.mcpServers.map(Set.init)
         skills = agent.skills.map(Set.init)
     }
@@ -116,6 +120,7 @@ public struct AgentDraft: Equatable, Sendable {
         changes.memoryWrite = splitsMemory && (differs(\.writesMemory) || changes.memory != nil) ? writesMemory : nil
         if !splitsMemory { changes.ownMemory = nil }
         if differs(\.secrets) { changes.secrets = secrets.sorted() }
+        if differs(\.suba) { changes.suba = suba }
         if differs(\.mcpServers) { changes.mcpServers = .some(mcpServers?.sorted()) }
         // An old server refuses a field that it does not know.
         if differs(\.skills), base != nil || skills != nil {

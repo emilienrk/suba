@@ -169,10 +169,11 @@ final class Outside {
         }
 
         /// The same buttons again: nothing else remembers what was to be done.
-        var category: Notice.Category? {
+        func category(_ former: Notice.Category?) -> Notice.Category? {
             switch self {
             case .notRetried: .failure
-            case .notAdded, .notToldRefusal: .phone
+            case .notAdded: .phone
+            case .notToldRefusal: former
             default: nil
             }
         }
@@ -193,7 +194,7 @@ final class Outside {
         content.title = agent?.name ?? "Suba"
         content.body = problem.words
         content.threadIdentifier = notice.conversation
-        content.categoryIdentifier = problem.category?.rawValue ?? ""
+        content.categoryIdentifier = problem.category(notice.category)?.rawValue ?? ""
         content.sound = .default
         content.userInfo = notice.info.merging(["problem": problem.rawValue, "item": item].compactMapValues(\.self)) { $1 }
         let shown = agent.map { content.withFace(of: $0.id, $0.avatar, in: notice.conversation) } ?? content

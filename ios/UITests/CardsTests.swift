@@ -149,6 +149,137 @@ final class CardsTests: TrialCase {
         try shoot("album-grown")
     }
 
+    // MARK: Approvals
+
+    /// The agent may ask to run Suba, for as long as the test lasts.
+    private func allowSuba() async throws {
+        func right(_ isOn: Bool) -> AgentChanges {
+            var changes = AgentChanges()
+            changes.suba = isOn
+            return changes
+        }
+        try await other.changeAgent("assistant", right(true))
+        let off = right(false)
+        addTeardownBlock { [other] in _ = try? await other?.changeAgent("assistant", off) }
+    }
+
+    /// Conversations of the user, with a few words in each.
+    private func talk(_ titles: String...) async throws -> [String] {
+        var ids: [String] = []
+        for title in titles {
+            let id = newID()
+            _ = try await other.sendIncognito(OutgoingMessage(text: "SAY D’accord."), to: id)
+            try await rest(in: id)
+            try await other.changeConversations([id], ConversationChanges(title: title))
+            ids.append(id)
+        }
+        return ids
+    }
+
+    /// The agent is done: what is said before that would only join its work.
+    private func rest(in id: String) async throws {
+        try await eventually("the agent still works") {
+            try await other.messages(id, around: 100).allSatisfy { ![.waiting, .queued, .running].contains($0.status) }
+        }
+    }
+
+    private func delete(_ ids: [String], why: String = "") async throws {
+        try await rest(in: conversation)
+        try await say(#"TOOL conversations {"action": "delete", "ids": ["\#(ids.joined(separator: #"", ""#))"], "why": "\#(why)"}"#)
+    }
+
+    private func exists(_ id: String) async -> Bool { (try? await other.messages(id, around: 1)) != nil }
+
+    /// The last button of this kind: an older card may still be there.
+    private func press(_ id: String) {
+        let buttons = app.buttons.matching(identifier: id), list = app.scrollViews["messages"].firstMatch
+        XCTAssert(buttons.firstMatch.waitForExistence(timeout: 15))
+        for _ in 0..<4 where !buttons.firstMatch.isHittable { list.swipeUp() }
+        buttons.firstMatch.tap()
+    }
+
+    /// Read whole, then done, refused, or not true any more.
+    func testApprovals() async throws {
+        try await allowSuba()
+        let number = unique, name = "Coach \(number)", ids = try await talk("Vélos \(number)", "Vacances \(number)")
+        try await say(#"TOOL agents {"action": "create", "name": "\#(name)", "instructions": "Sois bref.", "why": "Pour le sport"}"#)
+        try launchPaired()
+        relaunch(page: "suba://conversation/\(conversation)")
+        waitFor("Créer l’agent \(name)")
+        XCTAssert(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Selon l’agent' AND label CONTAINS 'Pour le sport'")).firstMatch.exists)
+        press("approve")
+        waitFor("Fait.")
+        let made = try await other.agent("coach-\(number)")
+        XCTAssertEqual(made.name, name)
+        addTeardownBlock { [other] in try? await other?.deleteAgent(made.id) }
+
+        try await delete(ids)
+        waitFor("Supprimer 2 discussions")
+        try shoot("approval-arrives")
+        waitFor("Vélos \(number)")
+        press("refuse")
+        waitFor("Tu as refusé.")
+        for id in ids { let isThere = await exists(id); XCTAssert(isThere) }
+
+        try await delete(ids, why: "Elles sont vides")
+        XCTAssert(app.buttons["approve"].firstMatch.waitForExistence(timeout: 15))
+        try await other.changeConversations([ids[1]], ConversationChanges(title: "Impôts \(number)"))
+        press("approve")
+        waitFor("Rien n’a été fait : ça a changé entre-temps.")
+        for id in ids { let isThere = await exists(id); XCTAssert(isThere) }
+
+        try await delete(ids)
+        press("approve")
+        waitFor("Supprimé.")
+        for id in ids { let isThere = await exists(id); XCTAssertFalse(isThere) }
+
+        // Written instead of pressed: that is a no.
+        let kept = try await talk("Gardée \(number)")
+        try await delete(kept)
+        XCTAssert(app.buttons["approve"].firstMatch.waitForExistence(timeout: 15))
+        write("oui, vas-y")
+        waitFor("Sans réponse : rien n’a été fait.")
+        XCTAssert(app.buttons["approve"].firstMatch.waitForNonExistence(timeout: 5))
+        let isThere = await exists(kept[0])
+        XCTAssert(isThere)
+        try await other.deleteConversations(kept)
+    }
+
+    /// To look at: what is made, changed, deleted and written, in both themes and with the largest texts.
+    func testPicturesOfTheApprovals() async throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["SUBA_SHOTS"] == nil, "SUBA_SHOTS is not set")
+        try await allowSuba()
+        let ids = try await talk("Compare les vélos longtail", "Vacances en Bretagne", "Le résumé du matin et tout ce qu’il faut savoir avant de partir")
+        try launchPaired()
+        let asked = [
+            ("create", ##"agents {"action": "create", "name": "Coach", "description": "Prépare mes séances", "instructions": "Sois bref.\nCompte mes séries.", "symbol": "dumbbell", "color": "#0f766e", "effort": "high", "why": "Tu voulais un agent pour le sport"}"##),
+            ("change", #"agents {"action": "change", "id": "assistant", "effort": "high", "web": false, "phone": true, "instructions": "Friendly, direct and concise.\nRéponds toujours en français."}"#),
+            ("delete", #"conversations {"action": "delete", "ids": ["\#(ids.joined(separator: #"", ""#))"], "why": "Elles n’ont pas bougé depuis un mois"}"#),
+            ("write", #"conversations {"action": "write", "ids": ["\#(ids[0])"], "text": "Ajoute le Tern GSD à la comparaison, et dis-moi lequel tient dans le garage."}"#),
+            ("memory", #"memory {"action": "change", "file": "USER.md", "after": "A deux vélos"}"#),
+        ]
+        let looks = ["light": ["-theme", "light"], "dark": ["-theme", "dark"],
+                     "large": ["-theme", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]]
+        for (name, call) in asked {
+            if name != "create" { try await rest(in: conversation) }
+            try await say("TOOL \(call)")
+            for look in looks.keys {
+                app.terminate()
+                app.launchArguments = ["-open", "suba://conversation/\(conversation)"] + looks[look]!
+                app.launch()
+                let approve = app.buttons["approve"].firstMatch
+                XCTAssert(approve.waitForExistence(timeout: 15))
+                for _ in 0..<8 where !approve.isHittable { app.scrollViews["messages"].firstMatch.swipeUp() }
+                XCTAssert(approve.isHittable, "\(name), \(look)")
+                try await Task.sleep(for: .seconds(1))
+                try shoot("approval-\(name)-\(look)")
+            }
+            let asked = try await block("approval") { $0.open }
+            _ = try await other.answer(asked.id, .refused)
+        }
+        try await other.deleteConversations(ids)
+    }
+
     // MARK: What the server says
 
     private func say(_ text: String) async throws {

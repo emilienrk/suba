@@ -4,7 +4,7 @@ import Foundation
 public struct Notice: Equatable, Sendable {
     /// The `aps.category`.
     public enum Category: String, Sendable {
-        case answer = "ANSWER", failure = "FAILURE", question = "QUESTION", phone = "PHONE", hidden = "HIDDEN"
+        case answer = "ANSWER", failure = "FAILURE", question = "QUESTION", phone = "PHONE", approval = "APPROVAL", hidden = "HIDDEN"
     }
 
     public var category: Category?

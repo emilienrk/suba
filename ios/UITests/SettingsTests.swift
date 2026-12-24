@@ -231,7 +231,7 @@ final class SettingsTests: TrialCase {
         try XCTSkipIf(skills == nil, "this server has no choice of skills")
         open("tools")
         if skills == [] { waitFor("Demande à un agent d’en créer un, ou dépose-le dans workspace/skills.") }
-        if servers == [] { waitFor("Ils se déclarent sur le serveur, dans config.yaml.") }
+        if servers == [] { waitFor("Les autres se déclarent sur le serveur, dans config.yaml.") }
         try shoot("tools-empty")
         _ = try addSkill(name, "Vérifie la sauvegarde de la nuit et dit ce qui manque, dossier par dossier")
         _ = try addSkill("notes-\(number)", "Range une note")
@@ -266,6 +266,36 @@ final class SettingsTests: TrialCase {
         flip("Doué \(number)")
         try await eventually("it still has the server") { try await other.agent(able).mcpServers?.contains(server.name) == false }
         try shoot("tool-server")
+    }
+
+    /// The first of the servers, off for all until the user gives it, there or on the page of an agent.
+    func testSubaAmongTheTools() async throws {
+        try launchPaired()
+        let other = try await otherDevice(), name = "Majordome \(unique)"
+        var changes = AgentChanges()
+        changes.name = name
+        let id = try await other.addAgent(changes).id
+        addTeardownBlock { try? await other.deleteAgent(id) }
+        let isOff = try await other.agent(id).suba
+        XCTAssertEqual(isOff, false)
+        open("tools")
+        XCTAssert(button("Suba").waitForExistence(timeout: 10))
+        XCTAssert(button("Suba").label.contains("Range tes discussions") && !button("Suba").label.contains(name), button("Suba").label)
+        try shoot("tools-suba")
+        tap(button("Suba"))
+        flip(name)
+        try await eventually("it does not have it") { try await other.agent(id).suba == true }
+        try await eventually("its servers changed too") { try await other.agent(id).mcpServers == nil }
+        try shoot("tool-suba")
+
+        open("")
+        tap(button(name))
+        reach(toggle("suba"), file: #filePath, line: #line)
+        XCTAssertEqual(toggle("suba").value as? String, "1")
+        try shoot("agent-suba")
+        flip("suba")
+        app.buttons["Enregistrer"].tap()
+        try await eventually("it still has it") { try await other.agent(id).suba == false }
     }
 
     /// To look at: the skills of an agent, the tools, and one of them.
@@ -309,6 +339,10 @@ final class SettingsTests: TrialCase {
             tap(button("sauvegarde"))
             try await Task.sleep(for: .seconds(1))
             try shoot("tool-\(look)")
+            go("tools", look)
+            tap(button("Suba"))
+            try await Task.sleep(for: .seconds(1))
+            try shoot("tool-suba-\(look)")
         }
     }
 

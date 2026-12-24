@@ -131,13 +131,6 @@ struct ChatView: View {
     }
 }
 
-extension Backend {
-    /// Before the server gives its own words, with `GET /backends`.
-    static func name(_ id: String) -> String {
-        ["claude": "Claude", "codex": "Codex", "agy": "Antigravity"][id] ?? id
-    }
-}
-
 private struct OwnMenu: ViewModifier {
     let model: ChatModel
     @Environment(Router.self) private var router

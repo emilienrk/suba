@@ -104,6 +104,77 @@ import Testing
         #expect(refused.answer == .notAllowed)
     }
 
+    // MARK: Approvals
+
+    private func approval(_ data: String) throws -> Block.Approval {
+        var whole = try JSONSerialization.jsonObject(with: Data("{\(data)}".utf8)) as! [String: Any]
+        whole.merge(["name": "", "agent": NSNull(), "changes": [], "conversations": [], "deletes": false, "why": ""]) { given, _ in given }
+        let json = String(decoding: try JSONSerialization.data(withJSONObject: whole), as: UTF8.self)
+        guard case .approval(let approval) = try block("approval", json).content else { throw CocoaError(.coderInvalidValue) }
+        return approval
+    }
+
+    /// « label: -removed +added »
+    private func lines(_ approval: Block.Approval) -> [String] {
+        approval.lines.map { ([$0.label + ":"] + $0.removed.map { "-" + $0 } + $0.added.map { "+" + $0 }).joined(separator: " ") }
+    }
+
+    @Test func whatWouldBecomeOfAnAgent() throws {
+        let made = try approval(#"""
+            "action": "create_agent", "name": "Coach", "changes": [{"field": "backend", "before": null, "after": "claude"},
+            {"field": "instructions", "before": null, "after": "Bref.\nCompte."}, {"field": "model", "before": null, "after": "claude-opus-5-5"},
+            {"field": "symbol", "before": null, "after": "dumbbell"}, {"field": "color", "before": null, "after": "#0f766e"},
+            {"field": "mcp_servers", "before": null, "after": "all"}, {"field": "rights", "before": null, "after": ["web", "memory_write", "fly"]}]
+            """#)
+        #expect(made.heading("") == "Créer l’agent Coach" && made.verb == "Créer" && made.avatar == .init(symbol: "dumbbell", color: "#0f766e"))
+        #expect(lines(made) == ["Moteur: +Claude", "Consignes: +Bref.\nCompte.", "Modèle: +Opus 5.5", "Serveurs MCP: +Tous",
+                                "Droits: +Web +Écrire dans la mémoire générale +fly"])
+        #expect(made.lines.map(\.isText) == [false, true, false, false, false])
+
+        let changed = try approval(#"""
+            "action": "change_agent", "name": "Coach", "changes": [{"field": "model", "before": "opus", "after": null},
+            {"field": "folder", "before": null, "after": "~/projets"}, {"field": "position", "before": 2, "after": 0},
+            {"field": "mcp_servers", "before": "all", "after": []}, {"field": "secrets", "before": ["A", "B"], "after": ["B", "C"]},
+            {"field": "rights", "before": ["web"], "after": ["terminal"]}, {"field": "new_thing", "before": true, "after": false}]
+            """#)
+        #expect(changed.heading("") == "Modifier l’agent Coach" && changed.verb == "Modifier" && changed.avatar == nil)
+        #expect(lines(changed) == ["Modèle: -opus +Par défaut", "Dossier: -Aucun +~/projets", "Place dans la liste: -3 +1", "Serveurs MCP: -Tous +Aucun",
+                                   "Secrets: -A +C", "Droits: -Web +Terminal et fichiers", "new_thing: -Oui +Non"])
+        let gone = try approval(#""action": "delete_agent", "name": "Coach", "deletes": true, "changes": [{"field": "heir", "before": null, "after": "Assistant"}]"#)
+        #expect(gone.heading("") == "Supprimer l’agent Coach" && gone.verb == "Supprimer" && gone.lines.isEmpty)
+        #expect(gone.consequence.hasSuffix("passent à Assistant."))
+    }
+
+    @Test func whatElseAnAgentMayAsk() throws {
+        let some = #"{"id": "a", "title": "Vélos", "agent": "x", "messages": 12, "active_at": 1797946500}, {"id": "b", "title": "Vacances", "agent": "x", "messages": 1, "active_at": 1797946500}"#
+        let two = try approval(#""action": "delete_conversations", "deletes": true, "conversations": [\#(some)], "why": "Vides""#)
+        #expect(two.heading("") == "Supprimer 2 discussions" && two.verb == "Supprimer" && two.conversations.map(\.words) == ["Vélos", "Vacances"])
+        #expect(two.conversations[0].size.hasPrefix("12 messages, ") && two.conversations[1].size.hasPrefix("1 message, ") && two.why == "Vides")
+        let sent = try approval(#""action": "write", "name": "Vélos", "changes": [{"field": "to", "before": null, "after": "Coach"}, {"field": "text", "before": null, "after": "Salut\nToi"}]"#)
+        #expect(plain(sent.heading("")) == "Écrire dans « Vélos »" && lines(sent) == ["Pour: +Coach", "Message: +Salut\nToi"] && sent.verb == "Envoyer")
+        func fact(_ before: String, _ after: String, deletes: Bool = false) throws -> Block.Approval {
+            try approval(#""action": "change_memory", "name": "USER.md", "deletes": \#(deletes), "changes": [{"field": "fact", "before": \#(before), "after": \#(after)}]"#)
+        }
+        #expect(try fact("null", #""Un chat""#).heading("") == "Ajouter un fait à la mémoire" && fact("null", #""Un chat""#).verb == "Ajouter")
+        #expect(try fact(#""Un chat""#, "null", deletes: true).heading("") == "Retirer un fait de la mémoire")
+        #expect(try lines(fact(#""Un chat""#, #""Deux chats""#)) == [": -Un chat +Deux chats"])
+        #expect(try plain(fact("null", #""x""#).consequence) == "Mémoire générale, « Toi »")
+        let settings = try approval(#""action": "change_settings", "changes": [{"field": "archive_after_days", "before": 30, "after": null}]"#)
+        #expect(lines(settings) == ["Archiver sans activité: -Après 30 jours +Jamais"])
+        // A newer server: its own words, and all that it says.
+        let later = try approval(#""action": "sing", "changes": [{"field": "song", "before": null, "after": "La mer"}]"#)
+        #expect(later.heading("Sing a song\nsong:") == "Sing a song" && lines(later) == ["song: +La mer"] && later.verb == "Autoriser")
+    }
+
+    @Test func howAnApprovalEnds() throws {
+        let change = try approval(#""action": "update""#), deletion = try approval(#""action": "delete_secret", "name": "A", "deletes": true"#)
+        #expect(change.outcome(["approved": true, "done": true]) == ("Fait.", false) && deletion.outcome(["approved": true, "done": true]) == ("Supprimé.", false))
+        #expect(change.outcome(["approved": true]) == ("En cours…", false) && change.outcome(["refused": true]) == ("Tu as refusé.", false))
+        #expect(change.outcome([:]) == ("Sans réponse : rien n’a été fait.", false))
+        #expect(change.outcome(["approved": true, "problem": "changed"]) == ("Rien n’a été fait : ça a changé entre-temps.", true))
+        #expect(change.outcome(["approved": true, "problem": "failed"]) == ("Ça n’a pas marché.", true))
+    }
+
     // MARK: Forms
 
     private func form(_ fields: String) throws -> Block.Form {

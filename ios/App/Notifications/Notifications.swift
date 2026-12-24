@@ -47,6 +47,7 @@ final class Notifications: NSObject {
             category(.answer, [.reply, .read]), category(.failure, [.retry]), category(.hidden, []),
             // `NotificationContent` replaces these two: the options of the question, or « Ouvrir » for what needs the app.
             category(.question, [.reply]), category(.phone, [.accept, .refuse]),
+            category(.approval, [.refuse]),  // to approve it, it has to be read whole
         ]
     }
 

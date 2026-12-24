@@ -258,8 +258,17 @@ struct AgentPage: View {
     private func mcpServers(_ draft: Binding<AgentDraft>) -> some View {
         let listed = servers.value ?? nil, isOld = servers.value == .some(nil)
         return Section {
+            if let suba = Binding(draft.suba) {
+                Toggle(isOn: suba) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: "Suba").font(.callout.monospaced())
+                        Text("Range tes discussions et règle l’app à ta place. Il te demande avant ce qui compte.").font(.subheadline).foregroundStyle(Palette.muted)
+                    }
+                }
+                .accessibilityIdentifier("suba")
+            }
             // One that was chosen stays there, to be taken off, even when the server does not have it any more.
-            choice("all-servers", draft.mcpServers, from: base?.mcpServers, among: listed?.map(\.name), keepingOthers: true, saysNone: !isOld) {
+            choice("all-servers", all: draft.wrappedValue.suba == nil ? "Tous" : "Tous les autres", draft.mcpServers, from: base?.mcpServers, among: listed?.map(\.name), keepingOthers: true, saysNone: !isOld) {
                 remark(on: $0, among: listed)
             }
             if isOld, let chosen = Binding(draft.mcpServers) {
@@ -273,16 +282,17 @@ struct AgentPage: View {
         } header: {
             Text("Serveurs MCP")
         } footer: {
-            Text("Ils se déclarent sur le serveur, dans `config.yaml`.").foregroundStyle(Palette.muted)
+            Text(draft.wrappedValue.suba == nil ? "Ils se déclarent sur le serveur, dans `config.yaml`." : "Les autres se déclarent sur le serveur, dans `config.yaml`.")
+                .foregroundStyle(Palette.muted)
         }
     }
 
     /// Null: all of them, and those to come. Otherwise, one switch for each. `listed` is null as long as the server has not said them.
     @ViewBuilder private func choice(
-        _ id: String, _ chosen: Binding<Set<String>?>, from former: Set<String>?, among listed: [String]?, keepingOthers: Bool,
+        _ id: String, all: LocalizedStringKey = "Tous", _ chosen: Binding<Set<String>?>, from former: Set<String>?, among listed: [String]?, keepingOthers: Bool,
         lines: Int? = nil, saysNone: Bool = true, remark: @escaping (String) -> String?
     ) -> some View {
-        Toggle("Tous", isOn: Binding { chosen.wrappedValue == nil } set: { chosen.wrappedValue = $0 ? nil : former ?? Set(listed ?? []) })
+        Toggle(all, isOn: Binding { chosen.wrappedValue == nil } set: { chosen.wrappedValue = $0 ? nil : former ?? Set(listed ?? []) })
             .accessibilityIdentifier(id)
         if let ticked = Binding(chosen) {
             let others = keepingOthers ? ticked.wrappedValue.union(former ?? []) : []
@@ -324,7 +334,8 @@ struct AgentPage: View {
         if let id {
             base = client.agent(id).map(AgentDraft.init)
         } else {
-            base = AgentDraft(backend: client.agents.first?.backend ?? "claude", splitsMemory: client.agents.first?.memoryWrite != nil)
+            let first = client.agents.first
+            base = AgentDraft(backend: first?.backend ?? "claude", splitsMemory: first?.memoryWrite != nil, suba: first?.suba.map { _ in false })
         }
         draft = base
     }

@@ -105,6 +105,34 @@ import Testing
         }
     }
 
+    /// The agent asks, the server writes, and only the button does it.
+    @Test func whatAnAgentDoesToSuba() async throws {
+        let launched = try await launch()
+        let talk = Talk(api: API(try await pair(launched.server), shelf: .none))
+        var right = AgentChanges()
+        right.suba = true
+        #expect(try await talk.api.changeAgent("assistant", right).suba == true)
+        let (_, refused) = try await talk.shows("agents", ["action": "create", "name": "Coach", "why": "Pour le sport"])
+        guard case .approval(let creation) = refused.content else { return #expect(Bool(false)) }
+        #expect(creation.action == .createAgent && creation.name == "Coach" && creation.why == "Pour le sport" && !creation.deletes)
+        #expect(creation.lines.map(\.label) == ["Moteur", "Droits"])
+        #expect(try await talk.answer(refused, .refused).answer == .refused)
+        let (_, asked) = try await talk.shows("agents", ["action": "create", "name": "Coach", "terminal": true])
+        let given = try await talk.answer(asked, .approved)
+        #expect(!given.open && given.answer == .approved)
+        let done = try #require(try await talk.last()?.1)
+        #expect(creation.outcome(done.state) == ("Fait.", false))
+        let coach = try await talk.api.agent("coach")
+        #expect(coach.name == "Coach" && coach.terminal && coach.suba == false)
+        await #expect(throws: APIError.self) { try await talk.api.answer(asked.id, .approved) }
+
+        let (_, deletion) = try await talk.shows("agents", ["action": "delete", "id": "coach"])
+        guard case .approval(let gone) = deletion.content else { return #expect(Bool(false)) }
+        #expect(gone.deletes && gone.consequence.hasSuffix("passent à Assistant."))
+        _ = try await talk.answer(deletion, .approved)
+        await #expect(throws: APIError.self) { try await talk.api.agent("coach") }
+    }
+
     @Test func whatOnlyHasToBeLookedAt() async throws {
         let launched = try await launch()
         let talk = Talk(api: API(try await pair(launched.server), shelf: .none))

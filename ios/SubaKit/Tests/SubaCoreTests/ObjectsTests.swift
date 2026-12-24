@@ -76,6 +76,10 @@ import Testing
                               state: #"{"refused": true}"#)
         guard case .phone(let request) = phone.content else { return #expect(Bool(false)) }
         #expect(request.action == .addReminder && phone.answer == .refused)
+        let approval = try block("approval", #"{"action": "update", "name": "", "agent": null, "changes": [], "conversations": [], "deletes": false, "why": ""}"#,
+                                 state: #"{"approved": true, "done": true}"#)
+        guard case .approval(let update) = approval.content else { return #expect(Bool(false)) }
+        #expect(update.action == .update && approval.answer == .approved)
         #expect(try block("question", #"{"question": "Quand ?", "options": []}"#, state: #"{"text": "Demain"}"#).answer == .text("Demain"))
         #expect(try block("checklist", #"{"items": 3}"#).content == .unknown)
     }
@@ -90,6 +94,7 @@ import Testing
         #expect(try answered(secret, kind: "event") == "Secret MAIL_PASSWORD enregistré")
         #expect(try answered("Done. The iPhone answered: {}", kind: "event") == "L’iPhone a répondu")
         #expect(try answered("Form filled in:\n- Nom : Camille", kind: "chat") == "Formulaire rempli :\n- Nom : Camille")
+        #expect("The message below was written by the agent Coach, and approved by the user.".inUserWords == "Écrit par Coach, avec ton accord")
         #expect(try answered("The user refused.", kind: "chat", id: "m") == "The user refused.", "the user wrote it")
 
         func name(_ title: String) -> String { Conversation(id: "c", choice: .init(agent: "a"), title: title, at: .now).name }
@@ -103,6 +108,7 @@ import Testing
         #expect(try json(BlockAnswer.done([0, 2]).body) == #"{"done":[0,2]}"#)
         #expect(try json(BlockAnswer.values(["maxHeart_rate": 180, "ok": true]).body) == #"{"values":{"maxHeart_rate":180,"ok":true}}"#)
         #expect(BlockAnswer.secret("hunter2").state == ["saved": true])
+        #expect(try json(BlockAnswer.approved.body) == #"{"approved":true}"# && json(BlockAnswer.refused.body) == #"{"refused":true}"#)
     }
 
     /// A model belongs to its CLI, and what was chosen belongs to its agent.
