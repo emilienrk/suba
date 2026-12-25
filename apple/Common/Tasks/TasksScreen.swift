@@ -26,21 +26,8 @@ struct TasksScreen: View {
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 10) {
-                            Picker("Tâches", selection: Binding { kind } set: { chosen = $0 }) {
-                                Text("À venir").tag(Kind.upcoming)
-                                Text("Récurrent").tag(Kind.recurring)
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                            .padding(.bottom, 6)
-                            switch kind {
-                            case .upcoming:
-                                if !client.tasks.over.isEmpty { over }
-                                cards(client.tasks.upcoming)
-                                if !client.tasks.done.isEmpty { history }
-                            case .recurring: cards(client.tasks.recurring)
-                            }
-                            Text(kind == .upcoming ? Self.adviceOnce : Self.advice).font(.subheadline).foregroundStyle(Palette.muted).padding(.horizontal, 4).padding(.top, 8)
+                            if Self.showsAll { all } else { one }
+                            Text(kind == .upcoming && !Self.showsAll ? Self.adviceOnce : Self.advice).font(.subheadline).foregroundStyle(Palette.muted).padding(.horizontal, 4).padding(.top, 8)
                         }
                         .padding(16)
                         .frame(maxWidth: 760)
@@ -56,6 +43,41 @@ struct TasksScreen: View {
             .navigationDestination(for: Router.Chat.self) { $0.screen }
         }
         .task { do { for try await found in client.store.unreadTasks() { unread = found } } catch {} }
+    }
+
+    @ViewBuilder private var one: some View {
+        Picker("Tâches", selection: Binding { kind } set: { chosen = $0 }) {
+            Text("À venir").tag(Kind.upcoming)
+            Text("Récurrent").tag(Kind.recurring)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(.bottom, 6)
+        switch kind {
+        case .upcoming: upcoming
+        case .recurring: cards(client.tasks.recurring)
+        }
+    }
+
+    @ViewBuilder private var all: some View {
+        if client.tasks.contains(where: \.once) {
+            header("À venir")
+            upcoming
+        }
+        if !client.tasks.recurring.isEmpty {
+            header("Récurrent").padding(.top, client.tasks.contains(where: \.once) ? 18 : 0)
+            cards(client.tasks.recurring)
+        }
+    }
+
+    @ViewBuilder private var upcoming: some View {
+        if !client.tasks.over.isEmpty { over }
+        cards(client.tasks.upcoming)
+        if !client.tasks.done.isEmpty { history }
+    }
+
+    private func header(_ name: LocalizedStringKey) -> some View {
+        Text(name).font(.headline).foregroundStyle(Palette.text).padding(.horizontal, 4).accessibilityAddTraits(.isHeader)
     }
 
     private func cards(_ tasks: [ScheduledTask]) -> some View {

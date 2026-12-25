@@ -432,8 +432,6 @@ enum WindowTrial {
         try touch("À traiter")
         try await pause(1)
         shoot("tasks-over")
-        try touch("Récurrent")
-        try await pause(1)
         try await inBothThemes("tasks-recurring")
         WindowState.shared.filter = .automatic
         try await pause()
@@ -442,8 +440,6 @@ enum WindowTrial {
         try Trial.check("not its runs: \(app.router.discussions)", app.router.discussions.first?.isTask == true)
         shoot("sidebar-automatic")
         (WindowState.shared.filter, app.router.tab) = (.all, .tasks)
-        try await pause()
-        try touch("Récurrent")
         try await pause()
         try touch("Résumé du matin")
         try await pause(1)
