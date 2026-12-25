@@ -1,5 +1,6 @@
 """The parts of a message that the user can act on: what an agent may put in them, and what an answer means."""
 
+import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
@@ -7,6 +8,10 @@ from .shapes import ShapeError, build
 
 MAX_OPTIONS = 8
 _TEXT_CHARS = 4000
+# What the iPhone takes of an iCalendar rule.
+_RULE = re.compile(r"FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;INTERVAL=[1-9]\d{0,2})?"
+                   r"(;BYDAY=(MO|TU|WE|TH|FR|SA|SU)(,(MO|TU|WE|TH|FR|SA|SU))*)?(;UNTIL=\d{8})?")
+_KNOWN_REMINDER = ("change_reminder", "complete_reminder", "delete_reminder")
 
 
 @dataclass
@@ -72,13 +77,17 @@ class Question:
 
 @dataclass
 class Phone:
-    action: Literal["add_reminder", "list_reminders", "add_event", "list_events", "location"]
+    action: Literal["add_reminder", "change_reminder", "complete_reminder", "delete_reminder", "list_reminders",
+                    "add_event", "list_events", "location"]
     title: str = ""
     notes: str = ""
     list: str = ""
     start: str = ""
     end: str = ""
     place: str = ""
+    repeat: str = ""
+    id: str = ""  # of a reminder that is already there. The iPhone checks that `title` is its own: the user reads that
+    new_title: str = ""
 
 
 @dataclass
@@ -121,6 +130,8 @@ def check(kind: str, raw: dict[str, Any]) -> dict[str, Any]:
     for name in needed.get(kind, ()):
         if not data[name]:
             raise ShapeError(f"{name}: at least one")
+    if kind == "phone":
+        _check_phone(data)
     if kind == "chart":
         for series in data["series"]:
             if len(series["values"]) != len(data["x"]):
@@ -132,6 +143,21 @@ def check(kind: str, raw: dict[str, Any]) -> dict[str, Any]:
             if (one["type"] in ("choice", "choices")) != bool(one["options"]):
                 raise ShapeError(f"fields: {one['id']}: options go with the types choice and choices")
     return data
+
+
+def _check_phone(data: dict[str, Any]) -> None:
+    action, rule = data["action"], data["repeat"]
+    if action in _KNOWN_REMINDER and not (data["id"] and data["title"]):
+        raise ShapeError(f"{action}: give the id and the title of the reminder, from list_reminders")
+    changes = ("start", "notes", "list", "repeat", "new_title")
+    if action == "change_reminder" and not any(data[name] for name in changes):
+        raise ShapeError("change_reminder: give what changes: start, notes, list, repeat or new_title")
+    if rule and action not in ("add_reminder", "change_reminder"):
+        raise ShapeError("repeat: only for add_reminder and change_reminder")
+    if rule and not (_RULE.fullmatch(rule) or (rule == "none" and action == "change_reminder")):
+        raise ShapeError("repeat: expected a rule such as FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;UNTIL=20270131")
+    if rule and action == "add_reminder" and not data["start"]:
+        raise ShapeError("repeat: give start too, the first time")
 
 
 @dataclass(frozen=True)

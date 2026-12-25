@@ -115,9 +115,14 @@ running answer moves after the messages that join it.
 | `chart` | `title`, `kind`, `unit`, `x`, `series: [{name, values}]` | |
 | `secret` | `name`, `why` | `{"value": "…"}` |
 | `question` | `question`, `options` | `{"option": 1}` or `{"text": "…"}` |
-| `phone` | `action`, `title`, `notes`, `list`, `start`, `end`, `place` | `{"result": {…}}`, `{"refused": true}`, `{"error": "…"}` |
+| `phone` | `action`, `title`, `notes`, `list`, `start`, `end`, `place`, `repeat`, `id`, `new_title` | `{"result": {…}}`, `{"refused": true}`, `{"error": "…"}` |
 | `reminder` | `title`, `text`, `at` (when it was due) | |
 | `approval` | `action`, `name`, `agent`, `changes: [{field, before, after}]`, `conversations: [{id, title, agent, messages, active_at}]`, `deletes`, `why` | `{"approved": true}`, `{"refused": true}` |
+
+Of a `phone`, `action` is `add_reminder`, `change_reminder`, `complete_reminder`, `delete_reminder`, `list_reminders`,
+`add_event`, `list_events` or `location`. `repeat` is `FREQ`, `INTERVAL`, `BYDAY` and `UNTIL` of iCalendar, or `none`. `id` is
+that of a reminder, from an earlier `list_reminders`, and `title` is then its present title: check it before doing anything,
+since it is what the user reads. Blocks from before these fields do not have them.
 
 A `reminder` is alone in a message of the kind `task`, whose `text` is the same as its own. No agent wrote it: the one of
 the conversation hears of it with the user's next message.

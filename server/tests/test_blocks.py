@@ -203,3 +203,22 @@ async def test_the_iphone_as_a_tool(suba: Harness) -> None:
     suba.store._db.execute("UPDATE agents SET phone = 0")
     assert "unknown tool" in await suba.exchange(ask)
     await asyncio.sleep(0)
+
+
+@pytest.mark.parametrize(("data", "problem"), [
+    ({"action": "add_reminder", "title": "Pills", "start": "2027-01-04T20:00", "repeat": "FREQ=DAILY"}, ""),
+    ({"action": "add_reminder", "title": "Bins", "start": "2027-01-04", "repeat": "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;UNTIL=20271231"}, ""),
+    ({"action": "change_reminder", "id": "r", "title": "Pills", "repeat": "none"}, ""),
+    ({"action": "complete_reminder", "id": "r", "title": "Pills"}, ""),
+    ({"action": "add_reminder", "title": "Pills", "repeat": "FREQ=DAILY"}, "give start too"),
+    ({"action": "add_reminder", "title": "Pills", "start": "2027-01-04", "repeat": "every day"}, "expected a rule"),
+    ({"action": "add_reminder", "title": "Pills", "start": "2027-01-04", "repeat": "none"}, "expected a rule"),
+    ({"action": "add_event", "title": "Gym", "start": "2027-01-04", "repeat": "FREQ=DAILY"}, "only for add_reminder"),
+    ({"action": "delete_reminder", "id": "r"}, "the id and the title"), ({"action": "complete_reminder", "title": "Pills"}, "the id and the title"),
+    ({"action": "change_reminder", "id": "r", "title": "Pills"}, "give what changes")])
+def test_what_is_asked_of_the_reminders(data: dict[str, str], problem: str) -> None:
+    if not problem:
+        assert blocks.check("phone", data) == {**blocks.check("phone", {"action": "location"}), **data}
+        return
+    with pytest.raises(ValueError, match=problem):
+        blocks.check("phone", data)

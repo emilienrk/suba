@@ -118,13 +118,22 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "iphone",
-        "description": "Act on the user's iPhone: their reminders, their calendar, their location. Additions and the "
-                       "location wait for their approval, 10 minutes at most.",
+        "description": "Act on the user's iPhone: their reminders, in Apple's Reminders app, their calendar, "
+                       "their location. What changes anything, and the location, wait for their approval, 10 minutes "
+                       "at most.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "action": {"type": "string", "enum": ["add_reminder", "list_reminders", "add_event", "list_events",
+                "action": {"type": "string", "enum": ["add_reminder", "change_reminder", "complete_reminder",
+                                                      "delete_reminder", "list_reminders", "add_event", "list_events",
                                                       "location"]},
+                "id": {"type": "string", "description": "Of a reminder, from list_reminders (change_reminder, "
+                       "complete_reminder, delete_reminder), with its present title in `title`"},
+                "new_title": {"type": "string", "description": "change_reminder only. Of the others, give only what "
+                              "changes"},
+                "repeat": {"type": "string", "description": "add_reminder and change_reminder: FREQ, INTERVAL, BYDAY "
+                           "and UNTIL of iCalendar, in this order, such as \"FREQ=DAILY\" or "
+                           "\"FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH\". \"none\" stops it (change_reminder)"},
                 "title": {"type": "string"}, "notes": {"type": "string"},
                 "list": {"type": "string", "description": "The list of reminders, or the calendar"},
                 "start": {"type": "string", "description": "ISO date and time: when a reminder is due, when an event "
