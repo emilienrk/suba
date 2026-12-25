@@ -28,7 +28,7 @@ struct MessageMenu {
     private var select: UIAction? {
         guard !row.words.isEmpty else { return nil }
         return UIAction(title: String(localized: "Sélectionner le texte"), image: UIImage(systemName: "text.cursor")) { [row, model] _ in
-            UIApplication.shared.closeKeyboard()
+            closeKeyboard()
             model.selecting = row
         }
     }
@@ -59,7 +59,7 @@ struct MessageMenu {
     private var goBack: UIAction? {
         guard !isUntouched, !row.message.isUnderWay, model.rewind(to: row) != nil else { return nil }
         return UIAction(title: String(localized: "Revenir à ce message"), image: UIImage(systemName: "arrow.uturn.backward")) { [row, model] _ in
-            UIApplication.shared.closeKeyboard()
+            closeKeyboard()
             model.rewinding = model.rewind(to: row)  // counted now: the menu may have been open for a while
         }
     }

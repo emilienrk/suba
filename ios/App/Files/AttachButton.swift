@@ -23,7 +23,7 @@ struct AttachButton: View {
             Button("Appareil photo", systemImage: "camera") { opened = .camera }.disabled(!CameraView.isThere)
             Button("Scanner un document", systemImage: "document.viewfinder") { opened = .scanner }.disabled(!ScannerView.isThere)
             Button("Fichier", systemImage: "folder") { isChoosingFiles = true }
-            Button("Position", systemImage: "location") { attachments.addPlace() }
+            Button("Position", systemImage: "location") { attachments.addPlace(Place.current) }
         } label: {
             Icon.plus.sized(24)
                 .foregroundStyle(Palette.text)
@@ -35,7 +35,7 @@ struct AttachButton: View {
         .accessibilityLabel("Joindre une photo, une vidéo ou un fichier")
         .accessibilityIdentifier("attach")
         // It would come back over the field as they close.
-        .onChange(of: opened != nil || isChoosingPhotos || isChoosingFiles) { if $1 { UIApplication.shared.closeKeyboard() } }
+        .onChange(of: opened != nil || isChoosingPhotos || isChoosingFiles) { if $1 { closeKeyboard() } }
         .photosPicker(isPresented: $isChoosingPhotos, selection: $photos, maxSelectionCount: 20, matching: .any(of: [.images, .videos]),
                       preferredItemEncoding: .current)
         .onChange(of: photos) {

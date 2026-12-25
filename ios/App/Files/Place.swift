@@ -3,8 +3,6 @@ import MapKit
 
 /// Where the iPhone is, in the words that an agent reads.
 enum Place {
-    enum Problem: Error { case refused, unknown }
-
     /// Close enough to find a street. After a few seconds, the best that came will do.
     private static let precision: CLLocationAccuracy = 40, patience: Duration = .seconds(6)
 
@@ -23,14 +21,14 @@ enum Place {
         let start = ContinuousClock.now
         var best: CLLocation?
         for try await update in CLLocationUpdate.liveUpdates() {
-            if update.locationUnavailable, best == nil { throw Problem.unknown }
-            if update.authorizationDenied || update.authorizationDeniedGlobally || update.authorizationRestricted { throw Problem.refused }
+            if update.locationUnavailable, best == nil { throw PlaceProblem.unknown }
+            if update.authorizationDenied || update.authorizationDeniedGlobally || update.authorizationRestricted { throw PlaceProblem.refused }
             if let location = update.location, location.horizontalAccuracy >= 0, location.horizontalAccuracy <= best?.horizontalAccuracy ?? .infinity {
                 best = location
             }
             if let best, best.horizontalAccuracy <= precision || ContinuousClock.now - start > patience { return best }
         }
-        throw Problem.unknown
+        throw PlaceProblem.unknown
     }
 
     private static func address(_ location: CLLocation) async -> String? {

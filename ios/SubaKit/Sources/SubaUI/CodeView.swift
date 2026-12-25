@@ -112,9 +112,7 @@ private struct CopyButton: View {
 
     var body: some View {
         Button {
-            #if os(iOS)
-            UIPasteboard.general.string = text
-            #endif
+            Clipboard.copy(text)
             isDone = true
         } label: {
             HStack(spacing: 6) {

@@ -62,11 +62,11 @@ private struct OpeningFiles: ViewModifier {
     func body(content: Content) -> some View {
         content
             .quickLookPreview($opener.shown)
-            .fullScreenCover(item: $opener.page) { page in
+            .covers(item: $opener.page) { page in
                 PageScreen(file: page.file, url: page.url, onReply: { reply(page.file, $0) }, onChange: { change(page.file) })
             }
             .alert(opener.problem?.words ?? "", isPresented: Binding { opener.problem != nil } set: { if !$0 { opener.problem = nil } }) {} message: {
-                if opener.problem == .network { Text("Ce fichier n’est pas encore sur ton iPhone. Il s’ouvrira une fois le serveur joint.") }
+                if opener.problem == .network { Text("Ce fichier n’est pas encore sur \(ThisDevice.yours). Il s’ouvrira une fois le serveur joint.") }
             }
     }
 }

@@ -11,7 +11,7 @@ struct DetailsButton: View {
 
     var body: some View {
         Button {
-            UIApplication.shared.closeKeyboard()
+            closeKeyboard()
             model.isDetailed = true
         } label: {
             Group { if model.isIncognito, !model.isNew { IncognitoAvatar() } else { AvatarView(model.agent?.avatar, size: 36) } }
@@ -61,10 +61,10 @@ struct DetailsSheet: View {
                 if let windows, !windows.isEmpty { Section("Quotas") { ForEach(windows, id: \.label) { WindowRow(window: $0) } } }
                 actions
             }
-            .listSectionSpacing(.compact)
+            .compactSections()
             .contentMargins(.top, 0, for: .scrollContent)
             .navigationTitle("Détails")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() }.tint(Palette.text) } }
             .renaming($renamed)
             .deleting($deleted) { leave() }

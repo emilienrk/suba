@@ -2,24 +2,6 @@ import SubaCore
 import SubaUI
 import SwiftUI
 
-/// A page of the settings. Each one has its file in this folder.
-enum SettingsPage: Hashable {
-    case agent(String), newAgent
-    case application, models, modelsOf(String), notifications, permissions, usage, secrets, memory, memoryHistory, tidying, devices, server
-    case secret(String)
-    case tools, tool(Tool)
-
-    /// `suba://settings/<name>`.
-    init?(link: String) {
-        let pages: [String: SettingsPage] = [
-            "application": .application, "models": .models, "notifications": .notifications, "permissions": .permissions, "usage": .usage, "secrets": .secrets, "tools": .tools,
-            "memory": .memory, "memory-history": .memoryHistory, "tidying": .tidying, "devices": .devices, "server": .server,
-        ]
-        guard let page = pages[link] else { return nil }
-        self = page
-    }
-}
-
 struct SettingsScreen: View {
     @Environment(Client.self) private var client
     @Environment(Router.self) private var router
@@ -126,24 +108,4 @@ struct SettingsScreen: View {
         case .server: ServerPage()
         }
     }
-}
-
-/// A page of settings, with the cards of the mockup.
-struct SettingsForm<Content: View>: View {
-    @ViewBuilder let content: Content
-    @Environment(Client.self) private var client
-
-    var body: some View {
-        Form { Group { content }.listRowBackground(Palette.card) }
-            .foregroundStyle(Palette.text, Palette.muted)  // the grey of iOS is too light on white: 3.4 to 1
-            .scrollContentBackground(.hidden)
-            .background { Palette.background.ignoresSafeArea() }  // behind the keyboard too
-            .switches()
-            .offlineBanner(client)
-    }
-}
-
-extension View {
-    /// The green of the mockup: the blue of the buttons is too close to white in the dark theme.
-    func switches() -> some View { toggleStyle(SwitchToggleStyle(tint: Color(hex: "#1f8a4c") ?? Palette.accent)) }
 }

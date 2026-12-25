@@ -4,7 +4,6 @@ import SubaCore
 import SubaUI
 import SwiftUI
 import UniformTypeIdentifiers
-import VisionKit
 
 /// What waits above the field of a conversation: files, and where the user is. It survives the app, but for what is still
 /// being prepared, and leaves with `send`.
@@ -36,7 +35,7 @@ final class Attachments {
     let conversation: String
     let isIncognito: Bool
     let client: Client
-    @ObservationIgnored private let drafts: AttachmentDrafts
+    @ObservationIgnored let drafts: AttachmentDrafts
     @ObservationIgnored private var works: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var locating: Task<Void, Never>?
 
@@ -128,7 +127,7 @@ final class Attachments {
     // MARK: Coming
 
     /// `load` gives the file, wherever it comes from, and `progress` goes from 0 to 1.
-    private func add(_ name: String, _ load: @escaping (_ progress: @escaping @Sendable (Double) -> Void) async throws -> Attachment) {
+    func add(_ name: String, _ load: @escaping (_ progress: @escaping @Sendable (Double) -> Void) async throws -> Attachment) {
         let item = Item(id: UUID(), name: name, state: .preparing(0))
         items.append(item)
         works[item.id] = Task {
@@ -184,14 +183,6 @@ final class Attachments {
         }
     }
 
-    func add(_ scan: VNDocumentCameraScan) {
-        let day = Date.now.formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))h\(minute: .twoDigits)", timeZone: .current, calendar: .current))
-        let name = String(localized: "Document scanné \(day)") + ".pdf"
-        add(name) { [drafts] _ in
-            try await Preparation.scan(scan.pageCount, name: name, in: drafts.folder) { @MainActor number in scan.imageOfPage(at: number).cgImage }
-        }
-    }
-
     /// By the menu of the field.
     func add(pasted files: [PickedFile]) {
         for file in files { add(File.Kind.image.name) { [self] progress in try await prepare(file, progress) } }
@@ -208,16 +199,19 @@ final class Attachments {
         items.append(Self.item(.known(file)))
     }
 
-    func addPlace() {
+    /// `find` says where the user is, in words.
+    func addPlace(_ find: @escaping () async throws -> String) {
         guard !isLocating else { return }
         isLocating = true
         locating = Task {
             var words: String?, problem: (any Error)?
-            do { words = try await Place.current() } catch { problem = error }
+            do { words = try await find() } catch { problem = error }
             guard !Task.isCancelled else { return }
             (isLocating, place) = (false, words)
             guard let problem else { return }
-            if case Place.Problem.refused = problem { isLocationRefused = true } else { isLocationUnknown = true }
+            if case PlaceProblem.refused = problem { isLocationRefused = true } else { isLocationUnknown = true }
         }
     }
 }
+
+enum PlaceProblem: Error { case refused, unknown }

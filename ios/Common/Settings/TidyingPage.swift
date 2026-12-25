@@ -54,7 +54,7 @@ struct TidyingPage: View {
             }
         }
         .navigationTitle("Rangement")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .task(id: client.isConnected) { await load() }
         .onChange(of: client.settings) { wanted = nil }
         .sheet(item: $archive, onDismiss: Self.clean) { ShareSheet(urls: [$0.url]) }
@@ -88,11 +88,4 @@ struct TidyingPage: View {
             archive = Archive(url: url)
         }
     }
-}
-
-struct ShareSheet: UIViewControllerRepresentable {
-    let urls: [URL]
-
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: urls, applicationActivities: nil) }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

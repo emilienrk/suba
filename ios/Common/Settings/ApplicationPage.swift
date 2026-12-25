@@ -19,13 +19,15 @@ struct ApplicationPage: View {
                 Picker("Thème", selection: $theme) {
                     ForEach(Preferences.Theme.allCases, id: \.self) { Text($0.name).tag($0) }
                 }
-                Toggle("Vibrations", isOn: $haptics)
+                if Preferences.canVibrate { Toggle("Vibrations", isOn: $haptics) }
             } footer: {
-                Text("Une vibration légère marque la fin d’une réponse. La taille du texte suit celle de ton iPhone.").foregroundStyle(Palette.muted)
+                if Preferences.canVibrate {
+                    Text("Une vibration légère marque la fin d’une réponse. La taille du texte suit celle de ton iPhone.").foregroundStyle(Palette.muted)
+                }
             }
             Section("Voix") {
                 Picker("Langue de la dictée", selection: $language) {
-                    Text("iPhone").tag("")
+                    Text(ThisDevice.name).tag("")
                     ForEach(languages, id: \.identifier) { Text(Self.name($0)).tag($0.identifier) }
                 }
                 Picker("Vitesse de lecture", selection: $rate) {
@@ -39,7 +41,7 @@ struct ApplicationPage: View {
             }
         }
         .navigationTitle("Application")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .task {
             var known = await SpeechTranscriber.supportedLocales
             // Its choice stays in the list, even when iOS does not give it any more.

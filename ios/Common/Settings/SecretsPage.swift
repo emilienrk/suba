@@ -30,7 +30,7 @@ struct SecretsPage: View {
             }
         }
         .navigationTitle("Secrets")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .refreshable { await load() }
         .task(id: client.isConnected) { await load() }
         .sheet(isPresented: $isAdding) { NewSecretSheet(known: secrets.value?.map(\.name) ?? []) { await load() } }
@@ -87,7 +87,7 @@ struct SecretPage: View {
             }
         }
         .navigationTitle(name)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .onDisappear { value = "" }
         .onChange(of: value) { if !value.isEmpty { isReplaced = false } }
         .alert(errand)
@@ -128,8 +128,8 @@ private struct NewSecretSheet: View {
         NavigationStack {
             SettingsForm {
                 Section {
-                    TextField("GITHUB_TOKEN", text: $name).font(.body.monospaced()).textInputAutocapitalization(.characters)
-                        .autocorrectionDisabled().accessibilityIdentifier("name")
+                    TextField("GITHUB_TOKEN", text: $name).font(.body.monospaced()).typing(.capitals)
+                        .accessibilityIdentifier("name")
                     SecureField("Valeur", text: $value).accessibilityIdentifier("value")
                 } footer: {
                     if !name.isEmpty, !SecretRules.isName(name) {
@@ -137,7 +137,7 @@ private struct NewSecretSheet: View {
                     } else if known.contains(name) {
                         Text("Ce secret existe déjà : sa valeur sera remplacée.").foregroundStyle(Palette.danger)
                     } else {
-                        Text("La valeur va droit sur le serveur. Elle n’est ni gardée sur cet iPhone, ni affichée ensuite.").foregroundStyle(Palette.muted)
+                        Text("La valeur va droit sur le serveur. Elle n’est ni gardée sur \(ThisDevice.this), ni affichée ensuite.").foregroundStyle(Palette.muted)
                     }
                 }
                 Section("Agents qui le reçoivent") {
@@ -149,7 +149,7 @@ private struct NewSecretSheet: View {
                 }
             }
             .navigationTitle("Nouveau secret")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .saves(with: errand, isReady: SecretRules.isName(name) && !value.isEmpty, save) { dismiss() }
         }
         .onDisappear { value = "" }

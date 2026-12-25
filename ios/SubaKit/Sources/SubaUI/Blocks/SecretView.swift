@@ -26,7 +26,7 @@ struct SecretView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     SteadyText(texts: [
                         Text("Sa valeur va droit dans le .env du serveur, jamais dans la discussion.", bundle: .module),
-                        Text("Il faut une connexion : sa valeur n'est jamais gardée sur l'iPhone.", bundle: .module),
+                        Text("Il faut une connexion : sa valeur n'est jamais gardée sur \(ThisDevice.the).", bundle: .module),
                         Text("Pas enregistrée. Colle-la encore une fois.", bundle: .module).foregroundStyle(Palette.danger),
                     ], shown: !isConnected ? 1 : hasFailed ? 2 : 0)
                 }

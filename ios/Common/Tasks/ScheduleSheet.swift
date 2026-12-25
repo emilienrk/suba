@@ -34,8 +34,8 @@ struct ScheduleSheet: View {
                     case .hourly:
                         Picker("Toutes les", selection: $form.every) { ForEach(Self.hours, id: \.self) { Text("\($0) h").tag($0) } }
                     case .cron:
-                        TextField("0 8 * * 1-5", text: $form.cron).font(.body.monospaced()).keyboardType(.numbersAndPunctuation)
-                            .autocorrectionDisabled().textInputAutocapitalization(.never).accessibilityIdentifier("cron")
+                        TextField("0 8 * * 1-5", text: $form.cron).font(.body.monospaced()).typing(.symbols)
+                            .accessibilityIdentifier("cron")
                     }
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
@@ -51,7 +51,7 @@ struct ScheduleSheet: View {
             }
             .navigationTitle("Horaire")
             .navigationSubtitle(task.name)
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .saves(with: errand, isReady: form.isComplete, save) { dismiss() }
         }
         .alert(errand)

@@ -25,8 +25,8 @@ struct UsagePage: View {
             }
         }
         .navigationTitle("Quotas")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if isRefreshing { ToolbarItem(placement: .topBarTrailing) { ProgressView().accessibilityLabel("Relevé en cours") } } }
+        .inlineTitle()
+        .toolbar { if isRefreshing { ToolbarItem(placement: .trailing) { ProgressView().accessibilityLabel("Relevé en cours") } } }
         .refreshable { await load() }
         .task(id: client.isConnected) { await load() }
         .task(id: client.isConnected) { await backends.load(client.api.backends) }

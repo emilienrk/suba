@@ -48,7 +48,7 @@ struct ToolsPage: View {
             }
         }
         .navigationTitle("Outils")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .refreshable { await load() }
         .task(id: client.isConnected) { await load() }
     }
@@ -123,7 +123,7 @@ struct ToolPage: View {
             }
         }
         .navigationTitle(tool.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
     }
 
     /// Why this agent cannot use it, whatever its list says.

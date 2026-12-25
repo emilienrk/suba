@@ -1,3 +1,4 @@
+import SubaCore
 import SwiftUI
 import UniformTypeIdentifiers
 import VisionKit
@@ -72,5 +73,15 @@ struct ScannerView: UIViewControllerRepresentable {
 
         func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) { view.dismiss() }
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: any Error) { view.dismiss() }
+    }
+}
+
+extension Attachments {
+    func add(_ scan: VNDocumentCameraScan) {
+        let day = Date.now.formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))h\(minute: .twoDigits)", timeZone: .current, calendar: .current))
+        let name = String(localized: "Document scanné \(day)") + ".pdf"
+        add(name) { [drafts] _ in
+            try await Preparation.scan(scan.pageCount, name: name, in: drafts.folder) { @MainActor number in scan.imageOfPage(at: number).cgImage }
+        }
     }
 }

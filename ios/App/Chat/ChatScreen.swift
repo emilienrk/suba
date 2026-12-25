@@ -40,7 +40,6 @@ struct ChatView: View {
     @Environment(\.scenePhase) private var phase
     @Environment(Router.self) private var router
     @State private var isShown = false
-    @State private var hasQuoted = false
 
     var body: some View {
         MessageList(model: model)
@@ -67,37 +66,13 @@ struct ChatView: View {
             .onChange(of: isShown && phase == .active, initial: true) { model.setVisible($1) }
             .task(id: reveal) { if let reveal { await model.reveal(reveal) } }
             .task(id: model.client.isConnected) { if model.client.isConnected { await model.client.loadBackends() } }
-            .alert(model.errand, isElsewhere: model.isDetailed)
             .opensFiles(with: model.opener, onReply: { model.propose($1) }, onChange: { model.attachments.add($0) })
             .onChange(of: router.proposed, initial: true) {
                 guard let proposed = router.proposed, proposed.conversation == model.id else { return }
                 model.propose(proposed.text)
                 router.proposed = nil
             }
-            .alert("Ce fichier n’est pas parti", isPresented: Binding { model.stuck != nil } set: { if !$0 { model.stuck = nil } }, presenting: model.stuck) { file in
-                Button("Réessayer") { model.client.retryUploads() }
-                Button("Supprimer le message", role: .destructive) { model.takeBack(file) }
-                Button("Annuler", role: .cancel) {}
-            } message: { file in
-                Text("Son message attend « \(file.name) » pour partir.")
-            }
-            .alert("Revenir à ce message ?", isPresented: Binding { model.rewinding != nil } set: { if !$0 { model.rewinding = nil } }, presenting: model.rewinding) { rewind in
-                Button("Annuler", role: .cancel) {}
-                Button("Supprimer", role: .destructive) { model.goBack(rewind) }
-            } message: { rewind in
-                let erased = Text(rewind.gone.count == 1
-                    ? "1 message est effacé du serveur et de tous tes appareils, avec ses fichiers. Rien ne permet de le retrouver."
-                    : "\(rewind.gone.count) messages sont effacés du serveur et de tous tes appareils, avec leurs fichiers. Rien ne permet de les retrouver.")
-                rewind.text.isEmpty ? erased : Text("\(erased) Le texte de ta question revient dans le champ.")
-            }
-            .sheet(item: $model.selecting, onDismiss: { (model.isAsking, hasQuoted) = (hasQuoted, false) }) { row in
-                SelectionSheet(text: row.words) { quote in
-                    model.propose(quote)
-                    hasQuoted = true
-                }
-            }
-            .sheet(isPresented: $model.isSearching) { ChatSearch(model: model) }
-            .sheet(isPresented: $model.isDetailed) { DetailsSheet(model: model) }
+            .modifier(ChatDialogs(model: model))
             .onChange(of: model.next) {
                 guard let next = model.next else { return }
                 (model.next, model.isDetailed) = (nil, false)
@@ -105,13 +80,6 @@ struct ChatView: View {
                 router.discussions = [next]
             }
             .onChange(of: model.isOver) { if model.isOver { router.leave(model.id) } }
-            // Here and not in the row, which may leave the screen while the page of the CLI is open.
-            .sheet(item: $model.reconnecting) { row in
-                LoginSheet(backend: row.message.backend ?? model.backend) {
-                    model.retry(row)
-                    Task { await model.client.loadBackends(again: true) }
-                }
-            }
     }
 
     private func turn() {
@@ -144,7 +112,7 @@ private struct OwnMenu: ViewModifier {
         } else {
             content.toolbarTitleMenu {
                 Button("Rechercher dans la discussion", systemImage: "magnifyingglass") {
-                    UIApplication.shared.closeKeyboard()
+                    closeKeyboard()
                     model.isSearching = true
                 }
                 .disabled(model.isEmpty)

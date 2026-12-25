@@ -38,7 +38,7 @@ struct RenameButton: View {
 
     var body: some View {
         Button("Renommer", systemImage: "pencil") {
-            UIApplication.shared.closeKeyboard()
+            closeKeyboard()
             renamed = conversation
         }
         .disabled(conversation == nil)

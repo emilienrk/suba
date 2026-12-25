@@ -17,7 +17,7 @@ struct DevicesPage: View {
                     let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())
                     layout {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(isThisOne ? "Cet iPhone" : device.name)
+                            Text(isThisOne ? ThisDevice.this.capitalizedFirst : device.name)
                             Text("Relié le \(device.createdAt, format: .dateTime.day().month(.wide).year())")
                                 .font(.subheadline)
                                 .foregroundStyle(Palette.muted)
@@ -36,7 +36,7 @@ struct DevicesPage: View {
                     }
                 }
             } footer: {
-                Text("Chaque appareil a sa propre clé. Retirer un appareil lui coupe l’accès tout de suite. Cet iPhone se délie dans Réglages, Serveur.").foregroundStyle(Palette.muted)
+                Text("Chaque appareil a sa propre clé. Retirer un appareil lui coupe l’accès tout de suite. \(ThisDevice.this.capitalizedFirst) se délie dans Réglages, Serveur.").foregroundStyle(Palette.muted)
             }
             Section {
                 DisclosureGroup("Ajouter un appareil", isExpanded: $isAdding) {
@@ -53,7 +53,7 @@ struct DevicesPage: View {
             }
         }
         .navigationTitle("Appareils")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .confirmationDialog(
             "Retirer « \(leaving?.name ?? "") » ?", isPresented: Binding { leaving != nil } set: { if !$0 { leaving = nil } },
             titleVisibility: .visible, presenting: leaving

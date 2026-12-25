@@ -138,7 +138,7 @@ private struct TaskCard: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
         .background(Palette.card, in: .rect(cornerRadius: 20))
-        .contentShape(.contextMenuPreview, .rect(cornerRadius: 20))
+        .menuShape(.rect(cornerRadius: 20))
         .contextMenu { menu }
         .sheet(isPresented: $isScheduling) { ScheduleSheet(task: task) }
         .confirmationDialog("Supprimer « \(task.title) » ?", isPresented: $isDeleting, titleVisibility: .visible) {

@@ -23,7 +23,7 @@ struct ModelsPage: View {
             }
         }
         .navigationTitle("Modèles")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
     }
 }
 
@@ -43,11 +43,10 @@ struct EngineModelsPage: View {
                 section("Cachés", choices.hidden(of: engine), engine)
             }
         }
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Chercher un modèle")
-        .autocorrectionDisabled()
-        .textInputAutocapitalization(.never)
+        .searchable(text: $search, placement: .underTitle, prompt: "Chercher un modèle")
+        .typing(.name)
         .navigationTitle(Backend.name(name))
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .toolbar {
             if let engine = client.backends.first(where: { $0.name == name }) {
                 Menu("Plus", systemImage: "ellipsis") {

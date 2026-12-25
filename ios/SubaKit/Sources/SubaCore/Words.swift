@@ -12,11 +12,11 @@ extension APIError {
         case .unavailable: String(localized: "Il manque une partie facultative au serveur.", bundle: .module)
         case .unreachable: String(localized: "Le service que ton serveur interroge ne répond pas. Réessaie plus tard.", bundle: .module)
         case .noSpace: String(localized: "Le serveur n’a plus de place.", bundle: .module)
-        case .intercepted: String(localized: "Quelque chose, entre l’iPhone et ton serveur, a répondu à sa place. Réessaie plus tard.", bundle: .module)
+        case .intercepted: String(localized: "Quelque chose, entre \(ThisDevice.the) et ton serveur, a répondu à sa place. Réessaie plus tard.", bundle: .module)
         case .busy: String(localized: "Le serveur a trop à faire. Réessaie dans un instant.", bundle: .module)
-        case .clock: String(localized: "L’iPhone et le serveur n’ont pas la même heure. Règle celle qui est fausse.", bundle: .module)
+        case .clock: String(localized: "\(ThisDevice.the.capitalizedFirst) et le serveur n’ont pas la même heure. Règle celle qui est fausse.", bundle: .module)
         case .unauthorized, .signature, .expired, .unknownDevice:
-            String(localized: "Le serveur ne reconnaît pas cet iPhone. S’il a été retiré, relie-le de nouveau.", bundle: .module)
+            String(localized: "Le serveur ne reconnaît pas \(ThisDevice.this). S’il a été retiré, relie-le de nouveau.", bundle: .module)
         case .invalid: String(localized: "Le serveur n’accepte pas cette demande.", bundle: .module)
         case .unknown: String(localized: "Le serveur a eu un problème. Son journal dit lequel.", bundle: .module)
         }

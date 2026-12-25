@@ -50,7 +50,7 @@ struct AvatarSheet: View {
             .foregroundStyle(Palette.text)
             .background(Palette.background)
             .navigationTitle("Avatar")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
         }
     }
@@ -89,7 +89,7 @@ struct VoiceSheet: View {
             .overlay { if !query.isEmpty, groups.isEmpty { ContentUnavailableView.search(text: query) } }
             .searchable(text: $query, prompt: "Langue ou prénom")
             .navigationTitle("Voix")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer", systemImage: "xmark") { dismiss() } } }
         }
     }

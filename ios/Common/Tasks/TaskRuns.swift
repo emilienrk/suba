@@ -24,7 +24,7 @@ struct TaskRuns: View {
         .background { Palette.background.ignoresSafeArea() }
         .offlineBanner(client)
         .navigationTitle(client.tasks.first { $0.id == task }?.title ?? rows?.first?.conversation.name ?? "")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .task { do { for try await found in client.store.following(.runs(of: task)) { rows = found } } catch {} }
     }
 }

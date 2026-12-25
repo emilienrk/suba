@@ -37,7 +37,7 @@ struct MemoryPage: View {
         }
         .buttonStyle(.plain)
         .navigationTitle("Mémoire")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .refreshable { await load() }
         .task(id: client.isConnected) { await load() }
         .sheet(item: $edited) { FactSheet(edited: $0) { memory.show($0) } }
@@ -80,7 +80,7 @@ struct MemoryHistoryPage: View {
         }
         .buttonStyle(.plain)
         .navigationTitle("Historique")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .refreshable { await load() }
         .task(id: client.isConnected) { await load() }
         .alert(errand)
@@ -169,7 +169,7 @@ private struct FactSheet: View {
                 }
             }
             .navigationTitle(edited.fact == nil ? "Nouveau fait" : "Un fait")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .saves(with: errand, isReady: !isBlank && text != edited.fact?.text) { change(to: text) } cancel: { dismiss() }
         }
         .onAppear { text = edited.fact?.text ?? "" }

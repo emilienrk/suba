@@ -29,14 +29,14 @@ struct ServerPage: View {
             update
             diagnostic
             Section {
-                Button("Délier cet iPhone", role: .destructive) { isAsking = true }.foregroundStyle(Palette.danger)
-                    .confirmationDialog("Délier cet iPhone ?", isPresented: $isAsking, titleVisibility: .visible) {
+                Button("Délier \(ThisDevice.this)", role: .destructive) { isAsking = true }.foregroundStyle(Palette.danger)
+                    .confirmationDialog("Délier \(ThisDevice.this) ?", isPresented: $isAsking, titleVisibility: .visible) {
                         Button("Délier", role: .destructive) { Task { await unpair() } }
                     } message: {
                         Text("Ce qui n’est pas encore parti sera perdu.")
                     }
             } footer: {
-                Text("Tes discussions restent sur le serveur. Elles sont effacées de cet iPhone.").foregroundStyle(Palette.muted)
+                Text("Tes discussions restent sur le serveur. Elles sont effacées de \(ThisDevice.this).").foregroundStyle(Palette.muted)
             }
             Section {
             } footer: {
@@ -46,7 +46,7 @@ struct ServerPage: View {
             }
         }
         .navigationTitle("Serveur")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .task(id: client.isConnected) { await load() }
         .task(id: isUpdating) { await followUpdate() }
         .task(id: isChecking) {
@@ -59,7 +59,7 @@ struct ServerPage: View {
             Button("Effacer quand même", role: .destructive) { Task { await app.unpair(.asked) } }
             Button("Annuler", role: .cancel) {}
         } message: {
-            Text("Il garderait cet iPhone parmi ses appareils : tu pourras l’y retirer plus tard, depuis un autre appareil.")
+            Text("Il garderait \(ThisDevice.this) parmi ses appareils : tu pourras l’y retirer plus tard, depuis un autre appareil.")
         }
     }
 

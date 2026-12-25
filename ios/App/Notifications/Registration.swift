@@ -51,8 +51,3 @@ final class Registration {
         _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
     }
 }
-
-extension Client {
-    /// This iPhone, as the server knows it.
-    var device: Device? { devices.first { $0.id == api.pairing.device } }
-}

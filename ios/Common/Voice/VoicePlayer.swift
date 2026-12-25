@@ -3,7 +3,6 @@ import NaturalLanguage
 import NowPlaying
 import Observation
 import SubaCore
-import UIKit
 
 /// Reads aloud, one thing at a time: a voice note, or an answer. It goes on when the iPhone is locked, which then shows it.
 @MainActor @Observable
@@ -71,8 +70,10 @@ final class VoicePlayer {
         (self.item, state) = (item, .loading)
         // Locking the iPhone while the server writes the sound would suspend the app. The session is opened now for the same
         // reason: iOS refuses that in the background.
-        let background = UIApplication.shared.beginBackgroundTask()
-        defer { UIApplication.shared.endBackgroundTask(background) }
+        try await stayingAwake { try await load(item, source) }
+    }
+
+    private func load(_ item: Item, _ source: Source) async throws {
         do {
             try await open()
             let reading = try await load(source, for: item)

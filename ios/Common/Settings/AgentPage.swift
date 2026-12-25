@@ -40,7 +40,7 @@ struct AgentPage: View {
             }
         }
         .navigationTitle(id == nil ? "Nouvel agent" : "")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .navigationBarBackButtonHidden(isChanged)
         .toolbar {
             if isChanged {
@@ -165,8 +165,7 @@ struct AgentPage: View {
                 ForEach(backend?.efforts ?? [], id: \.self) { Text(Backend.effortName($0)).tag(String?($0)) }
             }
             LabeledContent("Dossier") {
-                TextField("Aucun", text: draft.folder).multilineTextAlignment(.trailing).textInputAutocapitalization(.never)
-                    .autocorrectionDisabled().keyboardType(.URL).accessibilityIdentifier("folder")
+                TextField("Aucun", text: draft.folder).multilineTextAlignment(.trailing).typing(.address).accessibilityIdentifier("folder")
             }
             Button { sheet = .voice } label: {
                 LabeledContent("Voix") {
@@ -273,7 +272,7 @@ struct AgentPage: View {
             }
             if isOld, let chosen = Binding(draft.mcpServers) {
                 HStack {
-                    TextField("Ajouter par son nom", text: $server).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Ajouter par son nom", text: $server).typing(.name)
                         .onSubmit { add(to: chosen) }
                     Button("Ajouter", systemImage: "plus.circle.fill") { add(to: chosen) }
                         .labelStyle(.iconOnly).disabled(server.trimmingCharacters(in: .whitespaces).isEmpty)

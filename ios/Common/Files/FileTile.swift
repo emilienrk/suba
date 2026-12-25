@@ -133,7 +133,8 @@ extension View {
             .background(Palette.card)
             .clipShape(.rect(cornerRadius: 20))
             .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Palette.line) }  // a white document on white
-            .contentShape([.interaction, .contextMenuPreview], .rect(cornerRadius: 20))
+            .contentShape(.rect(cornerRadius: 20))
+            .menuShape(.rect(cornerRadius: 20))
     }
 
     fileprivate func line() -> some View {
@@ -141,7 +142,8 @@ extension View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .background(Palette.background)
-            .contentShape([.interaction, .contextMenuPreview], .rect)
+            .contentShape(.rect)
+            .menuShape(.rect)
     }
 
     fileprivate func describes(_ file: File, _ about: String, _ isChosen: Bool?) -> some View {

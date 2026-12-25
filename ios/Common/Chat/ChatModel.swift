@@ -42,7 +42,7 @@ final class ChatModel {
     var reconnecting: MessageRow? {
         didSet {
             // A keyboard that comes back as the sheet closes hides the field: `keyboardLayoutGuide` does not see it.
-            if reconnecting != nil { UIApplication.shared.closeKeyboard() }
+            if reconnecting != nil { closeKeyboard() }
         }
     }
     private(set) var isEmpty = true
@@ -471,7 +471,7 @@ final class ChatModel {
 
     func open(_ file: File) {
         if !file.complete, case .failed = files.transfer(file.id).state { return stuck = file }
-        UIApplication.shared.closeKeyboard()
+        closeKeyboard()
         opener.open(file, in: files)
     }
 
@@ -719,13 +719,6 @@ final class ChatModel {
             usualModels[engine] = model
             UserDefaults.standard.set(usualModels, forKey: Preferences.usualModels)
         }
-    }
-}
-
-extension UIApplication {
-    /// Before something covers a conversation.
-    func closeKeyboard() {
-        sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 }
 

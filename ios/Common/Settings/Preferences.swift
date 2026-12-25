@@ -1,3 +1,4 @@
+import SubaCore
 import SwiftUI
 
 /// The choices that stay on this iPhone. A view reads one with `@AppStorage(Preferences.…)`.
@@ -29,22 +30,14 @@ enum Preferences {
 
         var name: LocalizedStringKey {
             switch self {
-            case .system: "iPhone"
+            case .system: "\(ThisDevice.name)"
             case .light: "Clair"
             case .dark: "Sombre"
             }
         }
-
-        var style: UIUserInterfaceStyle {
-            switch self {
-            case .system: .unspecified
-            case .light: .light
-            case .dark: .dark
-            }
-        }
     }
 
-    static var hasHaptics: Bool { UserDefaults.standard.object(forKey: haptics) as? Bool ?? true }
+    static var hasHaptics: Bool { canVibrate && (UserDefaults.standard.object(forKey: haptics) as? Bool ?? true) }
     static var speed: Double { UserDefaults.standard.object(forKey: speechRate) as? Double ?? 1 }
     static var dictationLocale: Locale {
         let chosen = UserDefaults.standard.string(forKey: dictationLanguage) ?? ""

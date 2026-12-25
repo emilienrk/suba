@@ -1,3 +1,4 @@
+import ImageIO
 import SubaCore
 import SubaUI
 import SwiftUI
@@ -105,16 +106,24 @@ private struct Chip: View {
 /// Drawn once, at the size of a chip.
 private struct Preview: View {
     let url: URL?
-    @State private var image: UIImage?
+    @State private var image: CGImage?
 
     var body: some View {
         ZStack {
-            if let image { Image(uiImage: image).resizable().scaledToFill() }
+            if let image { Image(decorative: image, scale: 1).resizable().scaledToFill() }
         }
         .task(id: url) {
             guard let url else { return }
-            image = await UIImage(contentsOfFile: url.path(percentEncoded: false))?.byPreparingThumbnail(ofSize: CGSize(width: 330, height: 330))
+            image = await Self.draw(url)
         }
+    }
+
+    @concurrent private nonisolated static func draw(_ url: URL) async -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: 660,
+        ] as CFDictionary)
     }
 }
 

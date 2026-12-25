@@ -36,8 +36,8 @@ struct ChatSearch: View {
             .scrollContentBackground(.hidden)
             .background(Palette.background)
             .navigationTitle("Rechercher")
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: .always),
+            .inlineTitle()
+            .searchable(text: $query, isPresented: $isSearching, placement: .underTitle,
                         prompt: "Rechercher dans la discussion")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() } }
@@ -50,7 +50,7 @@ struct ChatSearch: View {
         switch end {
         case .none: nil
         case .beginning: found.isEmpty ? "Aucun message ne contient « \(query) »." : nil
-        case .noNetwork: "Les messages plus anciens ne sont pas sur cet iPhone, et le serveur est injoignable."
+        case .noNetwork: "Les messages plus anciens ne sont pas sur \(ThisDevice.this), et le serveur est injoignable."
         }
     }
 
@@ -72,7 +72,7 @@ struct ChatSearch: View {
     }
 
     private func show(_ result: Found) {
-        UIApplication.shared.closeKeyboard()
+        closeKeyboard()
         dismiss()
         guard let message = result.message else { return }
         Task { await model.reveal(message) }

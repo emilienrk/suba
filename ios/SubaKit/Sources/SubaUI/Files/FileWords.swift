@@ -48,7 +48,7 @@ extension FileProblem {
     /// Short: it takes the place of the size of a file.
     public var words: String {
         switch self {
-        case .noRoom: String(localized: "Plus de place sur ton iPhone", bundle: .module)
+        case .noRoom: String(localized: "Plus de place sur \(ThisDevice.yours)", bundle: .module)
         case .gone: String(localized: "Ce fichier n’existe plus", bundle: .module)
         case .unreadable: String(localized: "Fichier illisible", bundle: .module)
         case .refused: String(localized: "Refusé par le serveur", bundle: .module)

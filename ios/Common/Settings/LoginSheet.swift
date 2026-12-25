@@ -1,4 +1,3 @@
-import SafariServices
 import SubaCore
 import SubaUI
 import SwiftUI
@@ -18,7 +17,7 @@ struct LoginSheet: View {
     /// Not a `.task`: the page of the provider covers this view, which would end it.
     @State private var work: Task<Void, Never>?
     @State private var code = ""
-    @State private var page: SFSafariViewController?
+    @State private var page = SignInPage()
     @State private var errand = Errand()
 
     private var name: String { Backend.name(backend) }
@@ -36,7 +35,7 @@ struct LoginSheet: View {
                 }
             }
             .navigationTitle("Connecter \(name)")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Fermer", systemImage: "xmark", action: close) }
             }
@@ -45,7 +44,7 @@ struct LoginSheet: View {
         .onAppear { if attempt == nil { begin() } }
         .onChange(of: attempt?.stage == .done) {
             guard attempt?.stage == .done else { return }
-            page?.dismiss(animated: true)
+            page.close()
             onDone()
         }
         .alert(errand)
@@ -84,15 +83,9 @@ struct LoginSheet: View {
         dismiss()
     }
 
-    /// In the app: iOS could give the link to the app of the provider, which would not know what to do with it.
     private func open(_ link: String) {
         guard let url = URL(string: link), url.scheme == "https" else { return }
-        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
-        var top = window?.rootViewController
-        while let next = top?.presentedViewController { top = next }
-        let page = SFSafariViewController(url: url)
-        self.page = page
-        top?.present(page, animated: true)
+        page.open(url)
     }
 
     // MARK: Its stages
@@ -129,7 +122,7 @@ struct LoginSheet: View {
         }
         Section {
             Button("Ouvrir la page", systemImage: "safari") {
-                if !login.code.isEmpty { UIPasteboard.general.string = login.code }
+                if !login.code.isEmpty { Clipboard.copy(login.code) }
                 open(login.link)
             }
             .accessibilityIdentifier("open")
@@ -145,7 +138,7 @@ struct LoginSheet: View {
         }
         if login.takesCode {
             Section("2. Le code que la page te donne") {
-                TextField("Colle-le ici", text: $code).font(.body.monospaced()).textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Colle-le ici", text: $code).font(.body.monospaced()).typing(.name)
                     .textContentType(.oneTimeCode).onSubmit(give).accessibilityIdentifier("answer")
                 Button("Valider", action: give).disabled(code.trimmingCharacters(in: .whitespaces).isEmpty || errand.isRunning)
             }
@@ -181,7 +174,7 @@ private struct CopyButton: View {
 
     var body: some View {
         Button(isCopied ? "Copié" : "Copier", systemImage: isCopied ? "checkmark" : "square.on.square") {
-            UIPasteboard.general.string = text
+            Clipboard.copy(text)
             isCopied = true
         }
         .labelStyle(.iconOnly)

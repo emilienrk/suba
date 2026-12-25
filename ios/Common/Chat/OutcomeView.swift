@@ -108,7 +108,7 @@ struct AnswerActions: View {
     var body: some View {
         HStack(spacing: 0) {
             Button {
-                UIPasteboard.general.string = row.message.text
+                Clipboard.copy(row.message.text)
                 isCopied = true
             } label: {
                 icon(isCopied ? "checkmark" : "square.on.square").contentTransition(.symbolEffect(.replace))
