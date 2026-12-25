@@ -151,7 +151,7 @@ private struct AttachMenu: View {
             Button("Fichier…", systemImage: "folder") { isChoosingFiles = true }
             Button("Photos…", systemImage: "photo") { isChoosingPhotos = true }
         } label: {
-            Image(systemName: "plus").font(.system(size: 15, weight: .medium)).frame(width: 24, height: 28).contentShape(.rect)
+            Image(systemName: "plus").font(.system(size: 15, weight: .medium)).frame(width: 15, height: 28).contentShape(.rect.inset(by: -6))
         }
         .menuStyle(.button)
         .buttonStyle(.plain)

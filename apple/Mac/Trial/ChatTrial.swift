@@ -8,7 +8,7 @@ import SwiftUI
 @MainActor
 enum ChatTrial {
     static let scenarios: [String: Trial.Scenario] = [
-        "write": write, "commands": commands, "cards": cards, "files": files, "incognito": incognito, "back": goBack,
+        "write": write, "commands": commands, "cards": cards, "files": files, "incognito": incognito, "back": goBack, "panel": panel,
     ]
 
     private static func open(_ client: Client, _ chat: Router.Chat? = nil, width: CGFloat = 900, isDark: Bool = false) throws -> ChatStage {
@@ -173,6 +173,30 @@ enum ChatTrial {
         try Trial.check("cannot go on elsewhere", model.canBranch(from: model.rows[0]))
         model.branch(from: model.rows[0])
         try await stage.wait("no other conversation: \(model.errand.problem ?? "")") { stage.router.discussions.last?.id != model.id }
+        stage.close()
+    }
+
+    /// What is beside the conversation, and the field alone.
+    private static func panel(_ app: AppModel) async throws {
+        let client = try await Trial.pair(app), stage = try open(client), model = stage.controller.model
+        try Trial.check("not sent", model.send("SAY une phrase à retrouver"))
+        try await stage.wait("no answer") { ended(stage, 2) }
+        await client.loadBackends()
+        for isDark in [false, true] {
+            let name = isDark ? "dark" : "light"
+            func shoot(_ view: some View, _ what: String, _ size: CGSize) async {
+                await Trial.shoot(view.environment(client).environment(stage.router).environment(app), "\(what)-\(name)", size, isDark: isDark)
+            }
+            await shoot(ChatPanel(model: model), "panel", CGSize(width: 300, height: 620))
+            model.draft.text = "Une première ligne\net une seconde, plus longue, qui dépasse la largeur du champ pour aller à la ligne toute seule, comme il se doit."
+            await shoot(Composer(model: model).background(Palette.background), "composer", CGSize(width: 700, height: 160))
+            model.draft.text = "/"
+            await shoot(Composer(model: model).background(Palette.background), "commands", CGSize(width: 700, height: 340))
+            model.draft.text = ""
+            await shoot(SelectionSheet(text: model.rows[0].words) { _ in }, "selection", CGSize(width: 460, height: 300))
+        }
+        model.isSearching = true
+        await Trial.shoot(ChatPanel(model: model).environment(client).environment(stage.router), "search", CGSize(width: 300, height: 400))
         stage.close()
     }
 
