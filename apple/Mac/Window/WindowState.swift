@@ -10,6 +10,8 @@ final class WindowState {
     enum Field { case everywhere, files }
 
     var columns = NavigationSplitViewVisibility.automatic
+    /// Which conversations the sidebar shows.
+    var filter = ConversationFilter.all
     /// What is looked for in every conversation.
     var query = ""
     /// The search field where the cursor goes. It takes it, then forgets this.

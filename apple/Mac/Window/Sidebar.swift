@@ -7,7 +7,6 @@ struct Sidebar: View {
     @Bindable var window: WindowState
     @Environment(Client.self) private var client
     @Environment(Router.self) private var router
-    @State private var filter = ConversationFilter.all
     @State private var rows: [ConversationRow]?
     /// Null: nothing is being looked for.
     @State private var found: [Found]?
@@ -18,7 +17,7 @@ struct Sidebar: View {
     @FocusState private var isSearching: Bool
     @AppStorage(Preferences.automaticApart) private var automaticApart = true
 
-    private var shown: ConversationFilter { filter == .all && automaticApart ? .personal : filter }
+    private var shown: ConversationFilter { window.filter == .all && automaticApart ? .personal : window.filter }
 
     var body: some View {
         List(selection: Binding(get: { several.isEmpty ? here : several }, set: choose)) {
@@ -53,8 +52,10 @@ struct Sidebar: View {
             do { for try await found in client.store.following(shown) { rows = found } } catch {}
         }
         .task(id: window.query) { await search(window.query) }
-        .onChange(of: automaticApart) { if filter == .automatic { filter = .all } }
+        .onChange(of: automaticApart) { if window.filter == .automatic { window.filter = .all } }
         .onChange(of: router.place) { several = [] }
+        // One of them was archived or deleted.
+        .onChange(of: rows?.map(\.id)) { if !several.isSubset(of: [.tasks, .files] + (rows ?? []).map(place)) { several = [] } }
     }
 
     // MARK: Where the user is
@@ -92,10 +93,10 @@ struct Sidebar: View {
         Section {
             ForEach(rows ?? []) { row in SidebarRow(row: row).tag(place(of: row)).modifier(Swipes(row: row)) }
             if rows?.isEmpty == true {
-                Text(filter == .all ? "Écris à un agent pour commencer." : "Rien ici pour l’instant.").foregroundStyle(.secondary).selectionDisabled()
+                Text(window.filter == .all ? "Écris à un agent pour commencer." : "Rien ici pour l’instant.").foregroundStyle(.secondary).selectionDisabled()
             }
         } header: {
-            FilterHeader(filter: $filter, automaticApart: automaticApart)
+            FilterHeader(filter: $window.filter, automaticApart: automaticApart)
         }
     }
 
@@ -251,7 +252,7 @@ private struct FilterHeader: View {
         }
         .padding(.trailing, 10)
         .task { do { for try await count in client.store.followingUnread(isAutomatic: true) { hasUnreadApart = count > 0 } } catch {} }
-        .onChange(of: client.agents.map(\.id)) { if case .agent(let id) = filter, client.agent(id) == nil { filter = .all } }
+        .onChange(of: client.agents.map(\.id), initial: true) { if case .agent(let id) = filter, client.agent(id) == nil { filter = .all } }
     }
 
     private var hasDot: Bool { automaticApart && hasUnreadApart && filter != .automatic }

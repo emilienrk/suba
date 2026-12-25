@@ -12,6 +12,7 @@ struct Menus: Commands {
     private var router: Router { app.router }
 
     var body: some Commands {
+        SidebarCommands()
         CommandGroup(replacing: .newItem) {
             Button("Nouvelle discussion", systemImage: "square.and.pencil") {
                 if let client = app.client { inWindow { window.startConversation(client, router) } }
@@ -21,14 +22,14 @@ struct Menus: Commands {
         }
         CommandGroup(after: .pasteboard) {
             Section {
-                Button("Rechercher partout", systemImage: "magnifyingglass") { inWindow { window.look(in: .everywhere) } }
-                    .keyboardShortcut("f", modifiers: [.command, .shift])
-                    .disabled(app.client == nil)
                 if router.tab == .files {
                     Button("Rechercher un fichier") { inWindow { window.look(in: .files) } }.keyboardShortcut("f").disabled(app.client == nil)
                 } else {
                     Button("Rechercher dans la discussion") { chat?.isSearching = true }.keyboardShortcut("f").disabled(chat == nil || chat?.isEmpty == true)
                 }
+                Button("Rechercher partout", systemImage: "magnifyingglass") { inWindow { window.look(in: .everywhere) } }
+                    .keyboardShortcut("f", modifiers: [.command, .shift])
+                    .disabled(app.client == nil)
             }
         }
         CommandGroup(before: .sidebar) {

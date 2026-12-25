@@ -45,8 +45,15 @@ struct MainView: View {
         .deleting($window.deleted) { window.leaveDeleted(router) }
         .asksForLostVoice()
         .task(id: client.isConnected) { if client.isConnected { await client.loadBackends() } }
-        // Its screen is gone, and the server forgets it.
-        .onChange(of: router.tab) { if router.discussions.last?.isIncognito == true { router.discussions = [] } }
+        .onChange(of: router.tab) { if router.tab != .discussions { forgetIncognito() } }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) {
+            if ($0.object as? NSWindow)?.identifier?.rawValue == SubaMacApp.window { forgetIncognito() }
+        }
+    }
+
+    /// The user leaves it: the server forgets it, once its screen is gone.
+    private func forgetIncognito() {
+        if router.discussions.last?.isIncognito == true { router.discussions = [] }
     }
 
     @ViewBuilder private var detail: some View {
