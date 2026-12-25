@@ -296,8 +296,14 @@ async def test_updates_of_the_clis(suba: Harness, monkeypatch: pytest.MonkeyPatc
     text = await suba.suba.admin._updates.nightly()
     found = {one["name"]: one for one in suba.suba.admin._updates.view()["results"]}
     assert (found["claude"]["before"], found["claude"]["after"], found["claude"]["problem"]) == ("2.1.351", "2.1.352", "")
-    assert suba.calls()[0]["prompt"] == "Reply with OK" and found["opencode"]["problem"] == "outdated"
+    assert "your tool `task`" in suba.calls()[0]["prompt"] and found["opencode"]["problem"] == "outdated"
     assert found["codex"]["problem"] == "failed" and text.startswith("codex") and "opencode" not in text
+    (suba.fakes / "claude-updated").unlink()
+    suba.mode("claude", "updated-odd")
+    assert "claude 2.1.351 → 2.1.352: broken. It sent events" in await suba.suba.admin._updates.nightly()
+    (suba.fakes / "claude-updated").unlink()
+    suba.mode("claude", "updated-no-tool")
+    assert "claude 2.1.351 → 2.1.352: broken. No tool call" in await suba.suba.admin._updates.nightly()
     suba.suba.admin.run_task("updates")
     await suba.until(lambda: not suba.suba.admin._scheduler._running)
     message = await suba.until(lambda: next((row for row in suba.app.rows["messages"].values() if row["error"]), None))

@@ -8,7 +8,7 @@ from typing import Any, ClassVar
 from ..process import ANSI
 from ..run import Failure, Run
 from ..usage import Context, Window, count
-from .base import Backend, describe
+from .base import Backend, describe, text_of
 
 _MAX_ARGUMENT = 100_000  # bytes: Linux limits one argument to 128 KiB
 
@@ -132,6 +132,7 @@ class Agy(Backend):
         if result.get("status") != "SUCCESS" and not answered:
             run.finish(False, error=error or str(result.get("status")))
             return
+        text = text if run.compacted else text_of(result, "response")
         if _THOUGHT.match(text):
             steps = [step for _, step in sorted(run.texts.items()) if step.strip()]
             if steps and not _THOUGHT.match(steps[-1]):  # the reasoning has a step of its own: drop it

@@ -5,8 +5,10 @@ import contextlib
 import logging
 import math
 import os
+import re
 import signal
 import time
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum, auto
@@ -29,6 +31,9 @@ GRACE_S = 3.0
 COMMANDS_S = 600.0
 _MAX_LINE = 64 * 1024 * 1024  # an event can carry a whole file
 _NOISE_LINES = 40
+_SHAPE = (AttributeError, LookupError, TypeError, ValueError)  # what reading an event of another shape raises
+_KIND = re.compile(r"[\w./-]{1,60}")
+_UNREADABLE = "suba could not read some of what it sent: its format may have changed"
 
 
 class Failure(Enum):
@@ -123,6 +128,7 @@ class Run:
     context: Context = field(default_factory=Context)
     compacted: bool = False  # the CLI summarized its session
     noise: list[str] = field(default_factory=list)
+    unreadable: set[str] = field(default_factory=set)  # the types of the events that were skipped
 
     pause_requested: bool = False  # pause between two actions, to hand over a new message
     at_boundary: bool = False  # an action just ended, none is running
@@ -136,6 +142,7 @@ class Run:
     def finish(self, ok: bool, text: str = "", error: str = "") -> None:
         if ok and self.compacted and not text.strip():
             text = "Conversation compacted."
+        ok = ok and bool(text.strip() or not self.unreadable)  # rather a failure than an answer without its text
         self.result = Result(ok, text.strip(), error.strip())
         self.settled = True
         self.answered_at = time.time()
@@ -181,9 +188,10 @@ class Run:
 
     @property
     def error(self) -> str:
+        unreadable = [_UNREADABLE] if self.unreadable else []
         if self.result is not None:
-            return self.result.error
-        return "\n".join(self.noise) or "it exited without an answer"
+            return self.result.error or "".join(unreadable)
+        return "\n".join([*unreadable, *self.noise]) or "it exited without an answer"
 
     @property
     def takes_input(self) -> bool:
@@ -280,11 +288,28 @@ def _handle_line(run: Run, backend: Backend, line: str) -> None:
         event = None
     if isinstance(event, dict):
         known = run.session_id
-        backend.on_event(run, event)
+        try:
+            backend.on_event(run, event)
+        except _SHAPE as problem:
+            _skip(run, backend, event, problem)
         if run.session_id and run.session_id != known and run.on_session:
             run.on_session(run.session_id)
     elif line:
         run.noise = [*run.noise, line][-_NOISE_LINES:]
+
+
+def _skip(run: Run, backend: Backend, event: dict[str, Any], problem: Exception) -> None:
+    """One event that cannot be read costs that event, not the answer. The log tells nothing of what it holds, and the
+    message of the error may quote it."""
+    name = str(event.get("type") or event.get("event"))
+    kind = name if _KIND.fullmatch(name) else "?"
+    if kind not in run.unreadable:
+        run.unreadable.add(kind)
+        place = traceback.extract_tb(problem.__traceback__)[-1]
+        logger.warning("%s: skipped an event of type %s that cannot be read (%s at %s:%s)", backend.name, kind,
+                       type(problem).__name__, Path(place.filename).name, place.lineno)
+    if kind == backend.last_event:
+        run.finish(False)
 
 
 async def _end(run: Run, process: asyncio.subprocess.Process) -> None:

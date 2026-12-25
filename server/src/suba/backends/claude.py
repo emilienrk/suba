@@ -12,7 +12,7 @@ from ..agents import claude_mcp_config, claude_settings
 from ..files import remove_all
 from ..run import Access, Failure, Run
 from ..usage import Context, Window, count
-from .base import Backend, describe
+from .base import Backend, describe, text_of
 
 # Tools that need a person in front of the terminal, or that die with the process.
 _DISALLOWED = ("AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "CronCreate", "CronDelete", "CronList",
@@ -25,6 +25,7 @@ class Claude(Backend):
     name = "claude"
     label = "Claude"
     live_input = True
+    last_event = "result"
     can_fork = True
     expands_commands = True
     installer = "https://claude.ai/install.sh"
@@ -107,14 +108,13 @@ class Claude(Backend):
             model = models.get(run.context.model)
             if isinstance(model, dict):
                 run.context.limit = count(model.get("contextWindow"))
-        text = str(event.get("result") or "")
         if event.get("is_error") or event.get("subtype") != "success":
             errors = "; ".join(str(error) for error in event.get("errors") or ())
-            run.finish(False, error=errors or text or str(event.get("subtype")))
+            run.finish(False, error=errors or str(event.get("result") or event.get("subtype")))
         elif run.result is not None and run.result.ok and run.result.text:
-            run.finish(True, f"{run.result.text}\n\n{text}")
+            run.finish(True, f"{run.result.text}\n\n{text_of(event, 'result')}")
         else:
-            run.finish(True, text)
+            run.finish(True, text_of(event, "result"))
 
     async def login_problem(self) -> str:
         if os.geteuid() == 0:

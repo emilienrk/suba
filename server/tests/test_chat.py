@@ -406,6 +406,23 @@ async def test_opencode_does_not_wait_for_a_background_shell(suba: Harness) -> N
     await suba.until(lambda: "ECHO hello" in suba.app.texts(), timeout=5)
 
 
+@AGENTS
+async def test_an_event_of_another_shape_is_skipped(suba: Harness, agent: str, caplog: pytest.LogCaptureFixture) -> None:
+    suba.mode(agent, "odd")
+    await suba.start(agent)
+    assert await suba.exchange("hello") == "ECHO hello"
+    assert f"{agent}: skipped an event" in caplog.text and "hunter2" not in caplog.text
+
+
+@AGENTS
+async def test_an_answer_that_cannot_be_read_is_a_failure(suba: Harness, agent: str) -> None:
+    suba.mode(agent, "odd-end")
+    await suba.start(agent)
+    suba.app.say("hello")
+    failed = await suba.ends("failed")
+    assert failed["failure"] == "other" and "could not read" in failed["error"] and "was" not in failed["text"]
+
+
 @pytest.mark.parametrize("kind", ["local_agent", "local_bash"])
 async def test_claude_reports_on_what_it_left_at_work(suba: Harness, kind: str) -> None:
     suba.mode("claude", kind)

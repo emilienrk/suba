@@ -76,6 +76,8 @@ def main() -> None:
         sys.exit(1)
     event("step_start", part={"type": "step-start"})
     event("text", part={"type": "text", "text": "Looking."})
+    if current == "odd":
+        event("text", part="hunter2")
     work(current)
     event("tool_use", part={"type": "tool", "id": "call_1", "tool": "shell", "state": {
         "status": "completed", "input": {"command": "ls projects"}, "output": "x"}})
@@ -85,7 +87,7 @@ def main() -> None:
     server = json.loads(Path(".opencode/opencode.json").read_text())["mcp"]["servers"]["suba"]["command"]
     event("step_start", part={"type": "step-start"})
     text = answer(prompt, {"command": server[0], "args": server[1:]})
-    event("text", part={"type": "text", "text": text})
+    event("text", part={"type": "text", "text": {"was": text} if current == "odd-end" else text})
     finish("stop")
     if current == "background":
         event("background_wait", jobs=[{"id": "j1", "kind": "shell", "title": "server"}])
