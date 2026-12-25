@@ -78,7 +78,7 @@ final class PhoneTool {
     private func answer(_ request: Block.PhoneRequest, _ block: String) async throws -> BlockAnswer {
         do {
             switch request.action {
-            case .addReminder, .addEvent: return try await errands.add(request, for: block)
+            case .addReminder, .changeReminder, .completeReminder, .deleteReminder, .addEvent: return try await errands.add(request, for: block)
             case .listReminders, .listEvents: return .result(try await organizer.read(request))
             case .location: return .result(try await Locator().position())
             case .unknown: return .error("This version of the app does not know this action.")

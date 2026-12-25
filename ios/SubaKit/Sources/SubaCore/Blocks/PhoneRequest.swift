@@ -13,6 +13,15 @@ extension Block.PhoneRequest {
 
     public var starts: Moment? { Moment(start) }
 
+    public var stopsRepeating: Bool { `repeat` == "none" }
+
+    /// As it was written, when it is not a rule: the user has to see what would be tried.
+    func repetition(_ words: DateWords = DateWords()) -> String? {
+        guard let rule = `repeat`, !rule.isEmpty else { return nil }
+        if stopsRepeating { return String(localized: "ne se répète plus", bundle: .module) }
+        return Repetition(rule)?.words(words) ?? "«\u{A0}\(rule)\u{A0}»"
+    }
+
     /// An event without an end lasts an hour, or its whole day.
     public var ends: Moment? {
         guard let starts else { return Moment(end) }
@@ -32,8 +41,17 @@ extension Block.PhoneRequest {
         case .addReminder:
             lines.append(when(words).map { String(localized: "Rappel, \($0)", bundle: .module) }
                 ?? String(localized: "Rappel sans date", bundle: .module))
+            if let repetition = repetition(words) { lines.append(repetition.capitalizedFirst) }
             lines.append(list.isEmpty ? String(localized: "Dans ta liste par défaut", bundle: .module)
                 : String(localized: "Dans la liste «\u{A0}\(list)\u{A0}»", bundle: .module))
+        case .changeReminder:
+            if let newTitle, !newTitle.isEmpty { lines.append(String(localized: "Nouveau titre\u{A0}: \(newTitle)", bundle: .module)) }
+            if let when = when(words) { lines.append(String(localized: "Rappel, \(when)", bundle: .module)) }
+            if let repetition = repetition(words) { lines.append(repetition.capitalizedFirst) }
+            if !list.isEmpty { lines.append(String(localized: "Dans la liste «\u{A0}\(list)\u{A0}»", bundle: .module)) }
+        case .completeReminder, .deleteReminder:
+            lines.append(String(localized: "Dans l'app Rappels", bundle: .module))
+            return lines  // the rest would not be done
         case .addEvent:
             lines.append(when(words).map { String(localized: "Événement, \($0)", bundle: .module) }
                 ?? String(localized: "Événement sans date", bundle: .module))
@@ -88,6 +106,9 @@ extension Block.PhoneRequest {
             case .addReminder:
                 return name.isEmpty ? String(localized: "Ajouté dans Rappels.", bundle: .module)
                     : String(localized: "Ajouté dans Rappels, liste «\u{A0}\(name)\u{A0}».", bundle: .module)
+            case .changeReminder: return String(localized: "Modifié dans Rappels.", bundle: .module)
+            case .completeReminder: return String(localized: "Coché dans Rappels.", bundle: .module)
+            case .deleteReminder: return String(localized: "Supprimé de Rappels.", bundle: .module)
             case .addEvent:
                 return name.isEmpty ? String(localized: "Ajouté dans Calendrier.", bundle: .module)
                     : String(localized: "Ajouté dans Calendrier, «\u{A0}\(name)\u{A0}».", bundle: .module)
@@ -100,12 +121,13 @@ extension Block.PhoneRequest {
         case .refused:
             return switch action {
             case .addReminder: String(localized: "Pas de rappel.", bundle: .module)
+            case .changeReminder, .completeReminder, .deleteReminder: String(localized: "Rien n'a changé.", bundle: .module)
             case .addEvent: String(localized: "Pas d'événement.", bundle: .module)
             default: String(localized: "Position gardée pour toi.", bundle: .module)
             }
         case .notAllowed:
             return switch action {
-            case .addReminder, .listReminders: String(localized: "iOS n'autorise pas Suba à utiliser Rappels.", bundle: .module)
+            case .addReminder, .changeReminder, .completeReminder, .deleteReminder, .listReminders: String(localized: "iOS n'autorise pas Suba à utiliser Rappels.", bundle: .module)
             case .addEvent, .listEvents: String(localized: "iOS n'autorise pas Suba à utiliser Calendrier.", bundle: .module)
             default: String(localized: "iOS n'autorise pas Suba à connaître ta position.", bundle: .module)
             }

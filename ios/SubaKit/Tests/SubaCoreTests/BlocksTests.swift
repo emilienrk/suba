@@ -83,6 +83,24 @@ import Testing
         #expect(try phone("add_reminder").heading == "Sans titre" && phone("location", title: "x").heading == "Ta position")
     }
 
+    @Test func aReminderThatRepeats() throws {
+        for rule in ["FREQ=DAILY", "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH", "FREQ=YEARLY;UNTIL=20270131"] { #expect(Repetition(rule)?.rule == rule) }
+        for rule in ["", "none", "FREQ=HOURLY", "FREQ=DAILY;COUNT=3", "FREQ=WEEKLY;BYDAY=2MO", "FREQ=DAILY;INTERVAL=0", "FREQ=DAILY;UNTIL=2027"] {
+            #expect(Repetition(rule) == nil, "\(rule)")
+        }
+        func words(_ rule: String) -> String? { Repetition(rule)?.words(here) }
+        #expect(words("FREQ=DAILY") == "tous les jours" && words("FREQ=MONTHLY;INTERVAL=3") == "tous les 3 mois")
+        #expect(words("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;UNTIL=20261231") == "toutes les 2 semaines, lundi et jeudi, jusqu'au 31 décembre")
+        func details(_ action: Block.PhoneRequest.Action, start: String = "", _ rule: String? = nil, newTitle: String? = nil) -> [String] {
+            Block.PhoneRequest(action: action, title: "Pilule", notes: "", list: "", start: start, end: "", place: "", repeat: rule, id: "r", newTitle: newTitle)
+                .details(here).map(plain)
+        }
+        #expect(details(.addReminder, start: "2026-12-23T20:00", "FREQ=DAILY") == ["Rappel, demain à 20 h", "Tous les jours", "Dans ta liste par défaut"])
+        #expect(details(.addReminder, start: "2026-12-23T20:00", "FREQ=HOURLY")[1] == "« FREQ=HOURLY »")
+        #expect(details(.changeReminder, "none", newTitle: "Vitamine") == ["Nouveau titre : Vitamine", "Ne se répète plus"])
+        #expect(details(.deleteReminder, start: "2026-12-23") == ["Dans l'app Rappels"])
+    }
+
     @Test func whatTheIPhoneDid() throws {
         let week = try phone("list_events", start: "2026-12-22", end: "2026-12-29")
         #expect(week.isReading && week.reading(.result(["events": []]), isOpen: false, here) == "A lu ton calendrier, du 22 au 29 décembre")

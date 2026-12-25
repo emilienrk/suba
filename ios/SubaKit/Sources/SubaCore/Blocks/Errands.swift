@@ -1,10 +1,10 @@
 import Foundation
 
-/// What adds to the calendar and to the reminders. The app has the real ones.
+/// What adds to the calendar and to the reminders, and changes them. The app has the real ones.
 public protocol Organizing: Sendable {
     /// Returns once it is there for good, with what the agent is told.
     func add(_ request: Block.PhoneRequest) async throws -> [String: JSON]
-    /// The same thing, if it was added since then.
+    /// The same thing, if it was done since then.
     func added(_ request: Block.PhoneRequest, since: Date) async throws -> [String: JSON]?
 }
 
@@ -17,7 +17,7 @@ public struct PhoneProblem: Error {
     public static func impossible(_ why: String) -> PhoneProblem { PhoneProblem(answer: .error(why)) }
 }
 
-/// Adds what the user approved, once. A reminder that is there twice is worse than one that is missing, and iOS may stop the app
+/// Does what the user approved, once. A reminder that is there twice is worse than one that is missing, and iOS may stop the app
 /// between the adding and the answer: the request is then still open, and the user approves it again. So each request is written
 /// down before anything is added for it.
 @MainActor

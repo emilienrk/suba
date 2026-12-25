@@ -131,6 +131,54 @@ final class PhoneTests: NoticeCase {
         XCTAssert(XCUIApplication(bundleIdentifier: "com.apple.Preferences").wait(for: .runningForeground, timeout: 10))
     }
 
+    /// Everything that can be done to a reminder that is there, each time with an agreement.
+    func testAReminderThatRepeatsThenChanges() async throws {
+        app.resetAuthorizationStatus(for: .reminders)
+        func ask(_ request: String, _ button: String, isFirst: Bool = false) async throws -> [String: JSON] {
+            let conversation = try await say("TOOL iphone \(request)", in: button)
+            open(conversation)
+            try need(app.buttons[button].firstMatch, "the card").tap()
+            if isFirst { try allow("Autoriser") }
+            guard case .result(let result) = try await done(conversation).blocks.first?.answer else { throw Missing(description: "« \(button) » was not done") }
+            return result
+        }
+        func listed() async throws -> [JSON] {
+            let conversation = try await say(#"TOOL iphone {"action": "list_reminders"}"#, in: "Mes rappels")
+            open(conversation)
+            guard case .result(let result) = try await done(conversation).blocks.first?.answer else { return [] }
+            return (result["not_done"]?.array ?? []).filter { $0["title"]?.string?.hasPrefix(title) == true }
+        }
+        let start = "\(Self.tomorrow)T18:00"
+        _ = try await ask(#"{"action": "add_reminder", "title": "\#(title)", "start": "\#(start)", "repeat": "FREQ=DAILY"}"#, "Ajouter le rappel", isFirst: true)
+        try shoot("repeats")
+        let added = try await listed()
+        XCTAssertEqual(added.map { $0["repeat"]?.string }, ["FREQ=DAILY"])
+        let id = try XCTUnwrap(added.first?["id"]?.string)
+
+        // The title that the user reads has to be the right one.
+        let wrong = try await say(#"TOOL iphone {"action": "delete_reminder", "id": "\#(id)", "title": "Autre chose"}"#, in: "Le mauvais")
+        open(wrong)
+        try need(app.buttons["Supprimer le rappel"].firstMatch, "the card").tap()
+        guard case .error = try await done(wrong).blocks.first?.answer else { return XCTFail("it was deleted under another name") }
+
+        _ = try await ask(#"{"action": "change_reminder", "id": "\#(id)", "title": "\#(title)", "new_title": "\#(title) bis", "repeat": "FREQ=WEEKLY;BYDAY=MO"}"#, "Modifier le rappel")
+        try shoot("changed")
+        let changed = try await listed()
+        XCTAssertEqual(changed.map { $0["title"]?.string }, ["\(title) bis"])
+        XCTAssertEqual(changed.map { $0["repeat"]?.string }, ["FREQ=WEEKLY;BYDAY=MO"])
+        XCTAssertEqual(changed.map { $0["due"]?.string }, [start])
+
+        _ = try await ask(#"{"action": "complete_reminder", "id": "\#(id)", "title": "\#(title) bis"}"#, "Cocher le rappel")
+        // It repeats: the next one is there.
+        let next = try await listed()
+        XCTAssertEqual(next.count, 1, "\(next)")
+        XCTAssertNotEqual(next.first?["due"]?.string, start)
+        let left = try XCTUnwrap(next.first?["id"]?.string)
+        _ = try await ask(#"{"action": "delete_reminder", "id": "\#(left)", "title": "\#(title) bis"}"#, "Supprimer le rappel")
+        let end = try await listed()
+        XCTAssertEqual(end, [])
+    }
+
     func testNo() async throws {
         let conversation = try await say(reminder(), in: "Courses de Noël")
         open(conversation)

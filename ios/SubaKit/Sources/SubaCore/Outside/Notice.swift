@@ -29,7 +29,8 @@ public struct Notice: Equatable, Sendable {
             func words(_ key: String) -> String { request[key] as? String ?? "" }  // the server leaves the empty ones out
             return Block.PhoneRequest(
                 action: .init(rawValue: words("action")) ?? .unknown, title: words("title"), notes: words("notes"), list: words("list"),
-                start: words("start"), end: words("end"), place: words("place"))
+                start: words("start"), end: words("end"), place: words("place"), repeat: words("repeat"), id: words("id"),
+                newTitle: words("new_title"))
         }
     }
 
@@ -39,7 +40,8 @@ public struct Notice: Equatable, Sendable {
         (info["agent"], info["block"]) = (agent, block)
         info["phone"] = phone.map { request in
             ["action": request.action.rawValue, "title": request.title, "notes": request.notes, "list": request.list,
-             "start": request.start, "end": request.end, "place": request.place]
+             "start": request.start, "end": request.end, "place": request.place, "repeat": request.repeat ?? "",
+             "id": request.id ?? "", "new_title": request.newTitle ?? ""]
         }
         return info
     }

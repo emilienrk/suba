@@ -4,11 +4,14 @@ import Foundation
 extension Block.PhoneRequest {
     /// A button of the notification is enough. iOS gives the position, the reminders and the calendar to read to the app on the
     /// screen.
-    public var isDoneWithoutOpening: Bool { action == .addReminder || action == .addEvent }
+    public var isDoneWithoutOpening: Bool { !isReading && action != .location && action != .unknown }
 
     public var summary: String {
         switch action {
         case .addReminder: String(localized: "Ajouter le rappel « \(title) » ?", bundle: .module)
+        case .changeReminder: String(localized: "Modifier le rappel « \(title) » ?", bundle: .module)
+        case .completeReminder: String(localized: "Cocher le rappel « \(title) » ?", bundle: .module)
+        case .deleteReminder: String(localized: "Supprimer le rappel « \(title) » ?", bundle: .module)
         case .addEvent: String(localized: "Ajouter « \(title) » à ton calendrier ?", bundle: .module)
         case .listReminders: String(localized: "Lire tes rappels", bundle: .module)
         case .listEvents: String(localized: "Lire ton calendrier", bundle: .module)
@@ -19,7 +22,7 @@ extension Block.PhoneRequest {
 
     /// « jeudi 24 décembre à 18:00 · Courses ». Empty when there is nothing to add.
     public var line: String {
-        [when, list, place, notes].filter { !$0.isEmpty }.joined(separator: " · ")
+        [newTitle ?? "", when, repetition() ?? "", list, place, notes].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private var when: String {

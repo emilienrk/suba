@@ -71,6 +71,9 @@ struct PhoneView: View {
     private var yes: Text {
         switch request.action {
         case .addReminder: Text("Ajouter le rappel", bundle: .module)
+        case .changeReminder: Text("Modifier le rappel", bundle: .module)
+        case .completeReminder: Text("Cocher le rappel", bundle: .module)
+        case .deleteReminder: Text("Supprimer le rappel", bundle: .module)
         case .addEvent: Text("Ajouter l'événement", bundle: .module)
         default: Text("Donner ma position", bundle: .module)
         }
@@ -105,7 +108,9 @@ struct PhoneView: View {
 
     private var symbol: String {
         switch request.action {
-        case .addReminder: "bell"
+        case .addReminder, .changeReminder: "bell"
+        case .completeReminder: "checkmark.circle"
+        case .deleteReminder: "trash"
         case .addEvent, .listEvents: "calendar"
         case .listReminders: "checklist"
         default: "location"

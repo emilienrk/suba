@@ -90,6 +90,7 @@ public struct Block: Codable, Identifiable, Equatable, Sendable {
     public struct PhoneRequest: Codable, Equatable, Sendable {
         public enum Action: String, Word {
             case location, unknown
+            case changeReminder = "change_reminder", completeReminder = "complete_reminder", deleteReminder = "delete_reminder"
             case addReminder = "add_reminder", listReminders = "list_reminders", addEvent = "add_event", listEvents = "list_events"
         }
 
@@ -100,6 +101,12 @@ public struct Block: Codable, Identifiable, Equatable, Sendable {
         public var start: String
         public var end: String
         public var place: String
+        // Null in what was asked before the server had them.
+        /// A `Repetition`, or `none` to stop it.
+        public var `repeat`: String?
+        /// Of a reminder that is already there. `title` is then the one that it must have.
+        public var id: String?
+        public var newTitle: String?
     }
 
     /// What an agent wants to do to Suba itself. The server wrote all of it from what is true, but `why`.
