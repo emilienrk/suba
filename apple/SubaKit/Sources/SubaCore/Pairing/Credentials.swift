@@ -37,10 +37,23 @@ enum Keychain {
     private static func query(_ name: String) -> [CFString: Any] {
         var query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "suba", kSecAttrAccount: name]
         if let group { query[kSecAttrAccessGroup] = group }
+        #if os(macOS)
+        // Without it, a Mac takes its old keychain, which ignores the group and may ask for a password. The tests are not signed,
+        // and have no group.
+        if group != nil { query[kSecUseDataProtectionKeychain] = true }
+        #endif
         return query
     }
 
+    #if DEBUG && os(macOS)
+    /// A trial of the Mac app is signed for nobody, and must not reach what the real one keeps: its secrets are files.
+    private static let trial = ProcessInfo.processInfo.environment["SUBA_TRIAL_HOME"].map { URL(filePath: $0, directoryHint: .isDirectory) }
+    #endif
+
     static func read(_ name: String) -> Data? {
+        #if DEBUG && os(macOS)
+        if let trial { return try? Data(contentsOf: trial.appending(path: name)) }
+        #endif
         var query = query(name), result: CFTypeRef?
         query[kSecReturnData] = true
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
@@ -48,6 +61,9 @@ enum Keychain {
     }
 
     static func write(_ name: String, _ data: Data) throws {
+        #if DEBUG && os(macOS)
+        if let trial { return try data.write(to: trial.appending(path: name)) }
+        #endif
         let values: [CFString: Any] = [kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
         var status = SecItemUpdate(query(name) as CFDictionary, values as CFDictionary)
         if status == errSecItemNotFound {
@@ -57,6 +73,9 @@ enum Keychain {
     }
 
     static func delete(_ name: String) {
+        #if DEBUG && os(macOS)
+        if let trial { try? FileManager.default.removeItem(at: trial.appending(path: name)); return }
+        #endif
         SecItemDelete(query(name) as CFDictionary)
     }
 }

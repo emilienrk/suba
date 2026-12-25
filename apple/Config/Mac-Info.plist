@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>$(SUBA_BUNDLE_ID)</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(SUBA_LINK_SCHEME)</string>
+			</array>
+		</dict>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Pour joindre un serveur Suba qui est sur le même réseau que ton Mac.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Pour dicter un message ou enregistrer un vocal.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Pour écrire ce que tu dictes, sur ton Mac.</string>
+	<key>SubaKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(SUBA_BUNDLE_ID)</string>
+</dict>
+</plist>

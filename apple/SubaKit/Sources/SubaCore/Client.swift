@@ -309,10 +309,16 @@ public final class Client {
             // From the Wi-Fi to 5G, the old connection would look alive for a while.
             guard isRunning, let before, path.status == .satisfied,
                   before.status != .satisfied || before.availableInterfaces.first != path.availableInterfaces.first else { continue }
-            await sync.reconnect()
-            await outbox.send()
-            Task { [uploads] in await uploads.send() }
+            await reconnect()
         }
+    }
+
+    /// The old connection may be dead without a word: the network is another one, or the Mac was asleep.
+    public func reconnect() async {
+        guard isRunning else { return }
+        await sync.reconnect()
+        await outbox.send()
+        Task { [uploads] in await uploads.send() }
     }
 
     /// What the extensions know of the conversations. Not the locked ones: a share sheet asks for no Face ID.

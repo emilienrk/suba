@@ -41,6 +41,8 @@ final class Router {
         didSet { if let last = tasks.last, !oldValue.contains(last) { Self.close(last, in: &discussions) } }
     }
     var settings: [SettingsPage] = []
+    /// Where they have a window of their own, this opens it, and what is on the screen stays there.
+    @ObservationIgnored var showsSettings: (() -> Void)?
 
     /// « Envoyer une photo », from out of the app: see `startsWithPhotos`.
     var isChoosingPhotos = false
@@ -86,9 +88,11 @@ final class Router {
         discussions = [Chat(id: newID(), agent: agent)]
     }
 
-    func open(_ page: SettingsPage) {
-        tab = .settings
-        settings = [page]
+    func open(_ page: SettingsPage) { openSettings([page]) }
+
+    private func openSettings(_ pages: [SettingsPage]) {
+        if let showsSettings { showsSettings() } else { tab = .settings }
+        settings = pages
     }
 
     /// `suba://conversation/<id>`, `suba://settings/<page>`, `suba://discussions`, `suba://tasks`, `suba://files`. The pairing
@@ -102,7 +106,7 @@ final class Router {
             guard let first else { return false }
             open(conversation: first)
         case "settings":
-            if let page = first.flatMap(SettingsPage.init(link:)) { open(page) } else { (tab, settings) = (.settings, []) }
+            if let page = first.flatMap(SettingsPage.init(link:)) { open(page) } else { openSettings([]) }
         default:
             guard let tab = Tab(rawValue: host) else { return false }
             self.tab = tab
