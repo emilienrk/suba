@@ -17,7 +17,7 @@ enum Trial {
 
     /// Each part of the app has its own, in a file of this folder.
     private static let scenarios: [String: Scenario] = [
-        ["pairing": pairing, "list": ListTrial.run, "asides": ListTrial.asides], WindowTrial.scenarios, SettingsTrial.scenarios, ChatTrial.scenarios,
+        ["pairing": pairing, "list": ListTrial.run, "asides": ListTrial.asides], WindowTrial.scenarios, SettingsTrial.scenarios, ChatTrial.scenarios, PictureTrial.scenarios,
     ].reduce(into: [:]) { $0.merge($1) { $1 } }
 
     private static var activity: (any NSObjectProtocol)?

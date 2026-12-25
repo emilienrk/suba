@@ -58,6 +58,9 @@
     "%@ Le texte de ta question revient dans le champ." : {
 
     },
+    "%@ n’a pas la dictée dans ta langue : enregistre un vocal." : {
+
+    },
     "%@ n’est pas connecté" : {
 
     },
@@ -199,6 +202,15 @@
     "Active « Réseau local » dans les réglages de Suba, puis reviens ici : l’app réessaiera seule." : {
 
     },
+    "Active Suba dans Confidentialité et sécurité, Réseau local, puis reviens ici : l’app réessaiera seule." : {
+
+    },
+    "Actualiser" : {
+
+    },
+    "Actualiser les fichiers" : {
+
+    },
     "Adresse" : {
 
     },
@@ -313,7 +325,13 @@
     "Arrêtée %@" : {
 
     },
+    "Arrêter" : {
+
+    },
     "Arrêter l’agent" : {
+
+    },
+    "Arrêter la dictée" : {
 
     },
     "Arrêter la réponse" : {
@@ -352,6 +370,9 @@
     "Aucune discussion ne contient « %@ »." : {
 
     },
+    "Aucune discussion ouverte" : {
+
+    },
     "Aucune limite annoncée" : {
 
     },
@@ -362,6 +383,9 @@
 
     },
     "Automatiques" : {
+
+    },
+    "Automatiques non lues" : {
 
     },
     "Autorisations" : {
@@ -436,13 +460,28 @@
     "Ce fait a encore changé depuis : modifie-le directement." : {
 
     },
-    "Ce fichier n’est pas encore sur ton iPhone. Il s’ouvrira une fois le serveur joint." : {
+    "Ce fichier n’est pas encore sur %@. Il s’ouvrira une fois le serveur joint." : {
 
     },
     "Ce fichier n’est pas parti" : {
 
     },
+    "Ce Mac" : {
+
+    },
+    "Ce Mac est déjà relié" : {
+
+    },
+    "Ce Mac n’a pas pu garder sa clé dans son trousseau. Relance `suba pair`, puis colle le nouveau lien." : {
+
+    },
+    "Ce Mac n’est relié à aucun serveur" : {
+
+    },
     "Ce moteur est déconnecté" : {
+
+    },
+    "Ce n’est pas un lien de `suba pair`. Copie-le en entier, de `suba://` à la fin." : {
 
     },
     "Ce que dit %@ : %@" : {
@@ -482,9 +521,6 @@
     "Cet iPhone est déjà relié" : {
 
     },
-    "Cet iPhone n’a pas la dictée dans ta langue : enregistre un vocal." : {
-
-    },
     "Cet iPhone ne sait pas écrire cette langue : ce sera un vocal." : {
 
     },
@@ -500,7 +536,7 @@
     "Changer l’horaire" : {
 
     },
-    "Chaque appareil a sa propre clé. Retirer un appareil lui coupe l’accès tout de suite. Cet iPhone se délie dans Réglages, Serveur." : {
+    "Chaque appareil a sa propre clé. Retirer un appareil lui coupe l’accès tout de suite. %@ se délie dans Réglages, Serveur." : {
 
     },
     "Chaque mois" : {
@@ -543,6 +579,9 @@
 
     },
     "Cœur" : {
+
+    },
+    "Colle ici le lien qu’il affiche, valable 5 minutes." : {
 
     },
     "Colle-le ici" : {
@@ -605,6 +644,9 @@
     "Copier" : {
 
     },
+    "Copier la sélection" : {
+
+    },
     "Coupé par un redémarrage du serveur" : {
 
     },
@@ -647,10 +689,10 @@
     "Délier" : {
 
     },
-    "Délier cet iPhone" : {
+    "Délier %@" : {
 
     },
-    "Délier cet iPhone ?" : {
+    "Délier %@ ?" : {
 
     },
     "Demande à un agent d’en créer un, ou dépose-le dans `workspace/skills`." : {
@@ -678,6 +720,9 @@
 
     },
     "Dicter" : {
+
+    },
+    "Dicter à ${agent}" : {
 
     },
     "Dicter à un agent" : {
@@ -722,6 +767,9 @@
     "Écouter" : {
 
     },
+    "Écris à un agent pour commencer." : {
+
+    },
     "Effacée quand tu quittes" : {
 
     },
@@ -753,6 +801,15 @@
 
     },
     "Enregistrer" : {
+
+    },
+    "Enregistrer ici" : {
+
+    },
+    "Enregistrer sous…" : {
+
+    },
+    "Enregistrer un vocal" : {
 
     },
     "Enveloppe" : {
@@ -798,7 +855,13 @@
     "Envoyer ce vocal ?" : {
 
     },
+    "Envoyer le vocal" : {
+
+    },
     "Envoyer une photo" : {
+
+    },
+    "Envoyer une photo à ${agent}" : {
 
     },
     "Épinglée" : {
@@ -852,6 +915,9 @@
     "Fichier" : {
 
     },
+    "Fichier…" : {
+
+    },
     "Fichiers" : {
 
     },
@@ -861,13 +927,16 @@
     "Filtrer" : {
 
     },
+    "Filtrer et trier" : {
+
+    },
+    "Filtrer les discussions" : {
+
+    },
     "Flamme" : {
 
     },
     "Garder cette discussion" : {
-
-    },
-    "GITHUB_TOKEN" : {
 
     },
     "Globe" : {
@@ -979,7 +1048,7 @@
     "Il est copié quand tu ouvres la page." : {
 
     },
-    "Il garderait cet iPhone parmi ses appareils : tu pourras l’y retirer plus tard, depuis un autre appareil." : {
+    "Il garderait %@ parmi ses appareils : tu pourras l’y retirer plus tard, depuis un autre appareil." : {
 
     },
     "Il lui faut « Terminal et fichiers »." : {
@@ -989,6 +1058,9 @@
 
     },
     "Il n’y a plus de place sur ton iPhone" : {
+
+    },
+    "Il n’y a plus de place sur ton Mac" : {
 
     },
     "Il perd l’accès tout de suite, et ses données s’effacent à sa prochaine connexion. Pour revenir, il faudra le relier à nouveau." : {
@@ -1018,9 +1090,6 @@
     "iOS ne montre pas les notifications de Suba" : {
 
     },
-    "iPhone" : {
-
-    },
     "Jamais" : {
 
     },
@@ -1031,6 +1100,12 @@
 
     },
     "Jeter ce qui est dicté" : {
+
+    },
+    "Joindre au message" : {
+
+    },
+    "Joindre des fichiers ou des photos" : {
 
     },
     "Joindre une photo, une vidéo ou un fichier" : {
@@ -1072,6 +1147,9 @@
     "La clé reste sur ton iPhone." : {
 
     },
+    "La clé reste sur ton Mac." : {
+
+    },
     "La dictée se télécharge, une seule fois" : {
 
     },
@@ -1081,7 +1159,7 @@
     "La mise à jour a échoué" : {
 
     },
-    "La valeur va droit sur le serveur. Elle n’est ni gardée sur cet iPhone, ni affichée ensuite." : {
+    "La valeur va droit sur le serveur. Elle n’est ni gardée sur %@, ni affichée ensuite." : {
 
     },
     "Lance `suba pair` sur ton serveur." : {
@@ -1132,6 +1210,9 @@
     "Le reste" : {
 
     },
+    "Le serveur a refusé ce Mac. Relance `suba pair`, puis colle le nouveau lien." : {
+
+    },
     "Le serveur a refusé ces réglages." : {
 
     },
@@ -1165,6 +1246,9 @@
     "Le serveur ne comprend pas cet horaire, ou il est déjà passé." : {
 
     },
+    "Le serveur ne connaît plus ce Mac. Ses données ont été effacées d’ici." : {
+
+    },
     "Le serveur ne connaît plus cet iPhone. Ses données ont été effacées d’ici." : {
 
     },
@@ -1189,7 +1273,7 @@
     "Les choix se lisent avec une connexion." : {
 
     },
-    "Les messages plus anciens ne sont pas sur cet iPhone, et le serveur est injoignable." : {
+    "Les messages plus anciens ne sont pas sur %@, et le serveur est injoignable." : {
 
     },
     "Les mois plus courts sont sautés. À l’heure du serveur." : {
@@ -1208,6 +1292,9 @@
 
     },
     "Leurs messages et leurs fichiers sont effacés du serveur et de tous tes appareils." : {
+
+    },
+    "Lien" : {
 
     },
     "Lieu : %@" : {
@@ -1229,6 +1316,15 @@
 
     },
     "Ma position" : {
+
+    },
+    "macOS dit : %@" : {
+
+    },
+    "macOS interdit le réseau local à Suba" : {
+
+    },
+    "macOS n’accepte une adresse en `http` que sur un réseau local. Mets une adresse en `https` dans `api.url`, sur le serveur." : {
 
     },
     "Maison" : {
@@ -1261,6 +1357,15 @@
     "Message du moteur" : {
 
     },
+    "Messages" : {
+
+    },
+    "Messages intermédiaires" : {
+
+    },
+    "Mets un mot de passe à ta session pour pouvoir l’ouvrir." : {
+
+    },
     "Mettre à jour" : {
 
     },
@@ -1286,6 +1391,9 @@
 
     },
     "Modèles" : {
+
+    },
+    "Modifié" : {
 
     },
     "Mon iPhone" : {
@@ -1349,6 +1457,9 @@
     "Nouvelle discussion" : {
 
     },
+    "Nouvelle discussion avec ${agent}" : {
+
+    },
     "Nouvelle valeur" : {
 
     },
@@ -1374,6 +1485,9 @@
 
     },
     "Ouvre la discussion pour répondre à cette demande." : {
+
+    },
+    "Ouvre les quotas" : {
 
     },
     "Ouvre sa discussion" : {
@@ -1422,6 +1536,9 @@
 
     },
     "Partager le travail entre plusieurs agents" : {
+
+    },
+    "Partager…" : {
 
     },
     "Pas arrêté : le serveur est injoignable. L’agent travaille peut-être encore." : {
@@ -1503,6 +1620,9 @@
 
     },
     "Photos et vidéos en original" : {
+
+    },
+    "Photos…" : {
 
     },
     "Pinceau" : {
@@ -1649,6 +1769,9 @@
     "Réglages" : {
 
     },
+    "Régler cet agent" : {
+
+    },
     "Relancer" : {
 
     },
@@ -1659,6 +1782,9 @@
 
     },
     "Relié le %@" : {
+
+    },
+    "Relier ce Mac à ton serveur" : {
 
     },
     "Relier cet iPhone à ton serveur" : {
@@ -1724,6 +1850,9 @@
     "Retirer le verrou d’une discussion" : {
 
     },
+    "Retirer les filtres" : {
+
+    },
     "Revenir à ce message" : {
 
     },
@@ -1740,6 +1869,9 @@
 
     },
     "Rien n’a été ajouté : le serveur est injoignable." : {
+
+    },
+    "Rien n’a été enregistré." : {
 
     },
     "Rien n’est gardé" : {
@@ -1805,6 +1937,9 @@
     "Ses messages et ses fichiers sont effacés du serveur et de tous tes appareils." : {
 
     },
+    "Si cette adresse est locale, ce Mac et le serveur doivent être sur le même réseau." : {
+
+    },
     "Si cette adresse est locale, l’iPhone et le serveur doivent être sur le même réseau." : {
 
     },
@@ -1833,6 +1968,9 @@
 
     },
     "Stéthoscope" : {
+
+    },
+    "Suba" : {
 
     },
     "Suba %@" : {
@@ -1868,6 +2006,9 @@
     "Supprimer %lld" : {
 
     },
+    "Supprimer %lld discussions" : {
+
+    },
     "Supprimer ce fait" : {
 
     },
@@ -1884,6 +2025,9 @@
 
     },
     "Supprimer le message" : {
+
+    },
+    "Supprimer…" : {
 
     },
     "Sur le point de partir" : {
@@ -1919,7 +2063,7 @@
     "Tes agents l’oublient dès le prochain message." : {
 
     },
-    "Tes discussions restent sur le serveur. Elles sont effacées de cet iPhone." : {
+    "Tes discussions restent sur le serveur. Elles sont effacées de %@." : {
 
     },
     "Tes fichiers sont sur ton serveur. Ils s’afficheront dès qu’il sera joint." : {
@@ -1977,6 +2121,9 @@
 
     },
     "Tous les autres" : {
+
+    },
+    "Tous les fichiers" : {
 
     },
     "Tous les jours" : {
@@ -2055,6 +2202,9 @@
 
     },
     "Un vocal, sans texte" : {
+
+    },
+    "Un VPN peut les séparer : coupe-le, sauf si cette adresse passe par lui." : {
 
     },
     "Un VPN, sur l’iPhone ou sur le Mac, peut les séparer : coupe-le, sauf si cette adresse passe par lui." : {
