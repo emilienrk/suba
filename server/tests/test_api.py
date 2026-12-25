@@ -107,6 +107,7 @@ async def test_the_pairing_command(suba: Harness, capsys: pytest.CaptureFixture[
     await client.pair(code, "My iPhone")
     assert await command == 0
     output = capsys.readouterr().out
+    assert "suba://pair#" in output  # what a Mac takes, which has no camera to scan with
     drawn = [line for line in output.splitlines() if "█" in line or "▀" in line or "▄" in line]
     assert "My iPhone is paired" in output and len(drawn) <= 40
     await client.http.aclose()

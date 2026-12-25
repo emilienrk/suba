@@ -1,4 +1,4 @@
-"""`suba pair`: shows the QR code that the iPhone scans, and waits for it."""
+"""`suba pair`: shows the QR code that the iPhone scans, and the link that a Mac takes, and waits for one of them."""
 
 import base64
 import json
@@ -24,10 +24,12 @@ def pair(paths: Paths, config: Config) -> int:
     except (OSError, ValueError):
         print("✗ suba is not running: start it with `suba service`, or `suba run`.")
         return 1
-    segno.make(link(config, code), error="l").terminal(compact=True)
+    address = link(config, code)
+    segno.make(address, error="l").terminal(compact=True)
     if config.api.url is None:
         print("⚠️ api.url is not set in config.yaml: this code only works on this machine.")
-    print("Scan it with the app, or with the iPhone's camera. It is valid once, for five minutes.")
+    print(f"Scan it with the app, or with the iPhone's camera. On a Mac, paste this in the app:\n\n{address}\n\n"
+          "It is valid once, for five minutes.")
     answer = request(paths.socket, {"op": "paired", "code": code}, CODE_S + 10)
     if "error" in answer:
         print(f"✗ {answer['error']}")
