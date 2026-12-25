@@ -120,7 +120,7 @@ enum WindowTrial {
     static func updateMenus() { for menu in NSApp.mainMenu?.items.compactMap(\.submenu) ?? [] { menu.delegate?.menuNeedsUpdate?(menu) } }
 
     /// The keys by their place, as a keyboard sends them: what they write is up to its layout. Only this app gets it.
-    enum Key: CGKeyCode { case f = 3, one = 18, two = 19, three = 20, semicolon = 43, n = 45, space = 49, delete = 51 }
+    enum Key: CGKeyCode { case f = 3, one = 18, two = 19, three = 20, four = 21, semicolon = 43, n = 45, space = 49, delete = 51 }
 
     static func event(_ key: Key, _ flags: CGEventFlags) -> NSEvent? {
         let event = CGEvent(keyboardEventSource: nil, virtualKey: key.rawValue, keyDown: true)
@@ -279,7 +279,7 @@ enum WindowTrial {
         state.query = ""
         try await pause()
         try Trial.check("its line is not selected", outline?.selectedRow == (try line("Programme")))
-        for (key, tab) in [(Key.two, Router.Tab.tasks), (.three, .files), (.one, .discussions)] {
+        for (key, tab) in [(Key.two, Router.Tab.tasks), (.three, .tasks), (.four, .files), (.one, .discussions)] {
             try Trial.check("⌘\(key)", press(key))
             try await pause(0.2)
             try Trial.check("⌘\(key) leads to \(router.tab)", router.tab == tab)
@@ -432,6 +432,8 @@ enum WindowTrial {
         try touch("À traiter")
         try await pause(1)
         shoot("tasks-over")
+        try await select("Récurrent")
+        try Trial.check("not what repeats", app.router.place == .tasks(.recurring))
         try await inBothThemes("tasks-recurring")
         WindowState.shared.filter = .automatic
         try await pause()

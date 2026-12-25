@@ -143,8 +143,8 @@ you hide it. These choices stay on the iPhone.
 
 ### On a Mac
 
-The same pages, in a window: the conversations on the left, with **Tâches** and **Fichiers** above them. The settings have their own, with
-⌘,. Return sends, Shift and Return goes to the next line. A right click opens the menus of a long press. Paste or drop files and pictures
+The same pages, in a window: the conversations on the left, with **À venir**, **Récurrent** and **Fichiers** above them. The settings have
+their own, with ⌘,. Return sends, Shift and Return goes to the next line. A right click opens the menus of a long press. Paste or drop files and pictures
 on a conversation. The app stays connected while its window is closed.
 
 - It has no notifications: those of the iPhone go on. An answer that you read at once on one device does not ring on the other.

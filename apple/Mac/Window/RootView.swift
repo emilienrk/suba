@@ -57,7 +57,7 @@ struct MainView: View {
 
     @ViewBuilder private var detail: some View {
         switch router.tab {
-        case .tasks: TasksScreen()
+        case .tasks: TasksScreen(only: window.tasks)
         case .files: FilesScreen(window: window)
         case .discussions, .settings:
             // The runs of a task, then one of them.

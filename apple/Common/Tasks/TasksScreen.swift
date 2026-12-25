@@ -4,6 +4,10 @@ import SwiftUI
 
 /// The scheduled tasks. They are made in a conversation, and changed here.
 struct TasksScreen: View {
+    enum Kind { case upcoming, recurring }
+
+    /// The only ones that it shows, where each kind has its own way in. Null: the user goes from one to the other here.
+    var only: Kind?
     @Environment(Client.self) private var client
     @Environment(Router.self) private var router
     @State private var unread: Set<String> = []
@@ -12,22 +16,27 @@ struct TasksScreen: View {
     @State private var isUnfolded = false
     @State private var showsHistory = false
 
-    private enum Kind { case upcoming, recurring }
-
-    private var kind: Kind { chosen ?? (client.tasks.contains(where: \.once) ? .upcoming : .recurring) }
+    private var kind: Kind { only ?? chosen ?? (client.tasks.contains(where: \.once) ? .upcoming : .recurring) }
 
     var body: some View {
         @Bindable var router = router
         NavigationStack(path: $router.tasks) {
             Group {
-                if client.tasks.isEmpty {
+                if only == .upcoming, !client.tasks.contains(where: \.once) {
+                    ContentUnavailableView { Label { Text("Rien de prévu") } icon: { Icon.tasks.sized(56) } } description: { Text(Self.adviceOnce) }
+                        .foregroundStyle(Palette.text, Palette.muted).frame(maxHeight: .infinity)
+                } else if client.tasks.isEmpty {
                     ContentUnavailableView { Label { Text("Aucune tâche") } icon: { Icon.tasks.sized(56) } } description: { Text(Self.advice) }
                         .foregroundStyle(Palette.text, Palette.muted).frame(maxHeight: .infinity)
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 10) {
-                            if Self.showsAll { all } else { one }
-                            Text(kind == .upcoming && !Self.showsAll ? Self.adviceOnce : Self.advice).font(.subheadline).foregroundStyle(Palette.muted).padding(.horizontal, 4).padding(.top, 8)
+                            if only == nil { choice }
+                            switch kind {
+                            case .upcoming: upcoming
+                            case .recurring: cards(client.tasks.recurring)
+                            }
+                            Text(kind == .upcoming ? Self.adviceOnce : Self.advice).font(.subheadline).foregroundStyle(Palette.muted).padding(.horizontal, 4).padding(.top, 8)
                         }
                         .padding(16)
                         .frame(maxWidth: 760)
@@ -38,14 +47,14 @@ struct TasksScreen: View {
             .background { Palette.background.ignoresSafeArea() }
             .switches()
             .offlineBanner(client)
-            .navigationTitle("Tâches")
+            .navigationTitle(only.map { $0 == .upcoming ? "À venir" : "Récurrent" } ?? "Tâches")
             .toolbarTitleDisplayMode(.inlineLarge)
             .navigationDestination(for: Router.Chat.self) { $0.screen }
         }
         .task { do { for try await found in client.store.unreadTasks() { unread = found } } catch {} }
     }
 
-    @ViewBuilder private var one: some View {
+    private var choice: some View {
         Picker("Tâches", selection: Binding { kind } set: { chosen = $0 }) {
             Text("À venir").tag(Kind.upcoming)
             Text("Récurrent").tag(Kind.recurring)
@@ -53,31 +62,12 @@ struct TasksScreen: View {
         .pickerStyle(.segmented)
         .labelsHidden()
         .padding(.bottom, 6)
-        switch kind {
-        case .upcoming: upcoming
-        case .recurring: cards(client.tasks.recurring)
-        }
-    }
-
-    @ViewBuilder private var all: some View {
-        if client.tasks.contains(where: \.once) {
-            header("À venir")
-            upcoming
-        }
-        if !client.tasks.recurring.isEmpty {
-            header("Récurrent").padding(.top, client.tasks.contains(where: \.once) ? 18 : 0)
-            cards(client.tasks.recurring)
-        }
     }
 
     @ViewBuilder private var upcoming: some View {
         if !client.tasks.over.isEmpty { over }
         cards(client.tasks.upcoming)
         if !client.tasks.done.isEmpty { history }
-    }
-
-    private func header(_ name: LocalizedStringKey) -> some View {
-        Text(name).font(.headline).foregroundStyle(Palette.text).padding(.horizontal, 4).accessibilityAddTraits(.isHeader)
     }
 
     private func cards(_ tasks: [ScheduledTask]) -> some View {

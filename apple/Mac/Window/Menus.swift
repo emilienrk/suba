@@ -39,9 +39,10 @@ struct Menus: Commands {
         }
         CommandGroup(before: .sidebar) {
             Section {
-                go("Discussions", "1", .discussions)
-                go("Tâches", "2", .tasks)
-                go("Fichiers", "3", .files)
+                go("Discussions", "1") { router.tab = .discussions }
+                go("À venir", "2") { router.go(to: .tasks(.upcoming)) }
+                go("Récurrent", "3") { router.go(to: .tasks(.recurring)) }
+                go("Fichiers", "4") { router.tab = .files }
             }
             Section { Button("Actualiser les fichiers") { window.refreshes += 1 }.keyboardShortcut("r").disabled(app.client == nil || router.tab != .files) }
         }
@@ -56,8 +57,8 @@ struct Menus: Commands {
         CommandGroup(replacing: .help) {}
     }
 
-    private func go(_ name: LocalizedStringKey, _ key: KeyEquivalent, _ tab: Router.Tab) -> some View {
-        Button(name) { inWindow { router.tab = tab } }.keyboardShortcut(key).disabled(app.client == nil)
+    private func go(_ name: LocalizedStringKey, _ key: KeyEquivalent, _ action: @escaping () -> Void) -> some View {
+        Button(name) { inWindow(action) }.keyboardShortcut(key).disabled(app.client == nil)
     }
 
     private func inWindow(_ action: () -> Void) {

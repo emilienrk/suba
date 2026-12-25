@@ -12,6 +12,8 @@ final class WindowState {
     var columns = NavigationSplitViewVisibility.automatic
     /// Which conversations the sidebar shows.
     var filter = ConversationFilter.all
+    /// Which tasks « Tâches » shows: each kind has its line in the sidebar.
+    var tasks = TasksScreen.Kind.upcoming
     /// What is looked for in every conversation.
     var query = ""
     /// The search field where the cursor goes. It takes it, then forgets this.
@@ -57,7 +59,7 @@ final class WindowState {
 
 /// A line of the sidebar.
 enum Place: Hashable {
-    case tasks, files
+    case tasks(TasksScreen.Kind), files
     case chat(Router.Chat)
 }
 
@@ -65,7 +67,7 @@ extension Router {
     /// Where the user is, as a line of the sidebar has it: for one run of a task, that of the task.
     var place: Place? {
         switch tab {
-        case .tasks: .tasks
+        case .tasks: .tasks(WindowState.shared.tasks)
         case .files: .files
         case .discussions, .settings: discussions.first.map { .chat(Chat(id: $0.id, message: $0.message, isTask: $0.isTask)) }
         }
@@ -73,7 +75,9 @@ extension Router {
 
     func go(to place: Place) {
         switch place {
-        case .tasks: tab = .tasks
+        case .tasks(let kind):
+            if WindowState.shared.tasks != kind { (WindowState.shared.tasks, tasks) = (kind, []) }
+            tab = .tasks
         case .files: tab = .files
         case .chat(let chat):
             // It may be open already, behind another tab: its field is left alone.

@@ -63,11 +63,6 @@ extension Preferences {
     static let canVibrate = true
 }
 
-extension TasksScreen {
-    /// What comes and what repeats on the same page, or one at a time.
-    static let showsAll = false
-}
-
 extension Preferences.Theme {
     var style: UIUserInterfaceStyle {
         switch self {

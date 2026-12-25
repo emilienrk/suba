@@ -45,10 +45,6 @@ extension Preferences {
     static let canVibrate = false
 }
 
-extension TasksScreen {
-    static let showsAll = true
-}
-
 extension Preferences.Theme {
     /// Null: that of the Mac.
     var appearance: NSAppearance? {

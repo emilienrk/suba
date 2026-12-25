@@ -55,7 +55,7 @@ struct Sidebar: View {
         .onChange(of: automaticApart) { if window.filter == .automatic { window.filter = .all } }
         .onChange(of: router.place) { several = [] }
         // One of them was archived or deleted.
-        .onChange(of: rows?.map(\.id)) { if !several.isSubset(of: [.tasks, .files] + (rows ?? []).map(place)) { several = [] } }
+        .onChange(of: rows?.map(\.id)) { if !several.isSubset(of: [.tasks(.upcoming), .tasks(.recurring), .files] + (rows ?? []).map(place)) { several = [] } }
     }
 
     // MARK: Where the user is
@@ -90,7 +90,8 @@ struct Sidebar: View {
 
     @ViewBuilder private var everything: some View {
         Section {
-            Label { Text("Tâches") } icon: { Icon.tasks.sized(17) }.badge(client.tasks.over.count).tag(Place.tasks)
+            Label { Text("À venir") } icon: { Icon.tasks.sized(17) }.badge(client.tasks.over.count).tag(Place.tasks(.upcoming))
+            Label("Récurrent", systemImage: "repeat").tag(Place.tasks(.recurring))
             Label { Text("Fichiers") } icon: { Icon.files.sized(17) }.tag(Place.files)
         }
         Section {
