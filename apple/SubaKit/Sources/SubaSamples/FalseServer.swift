@@ -46,7 +46,9 @@ public final class FalseServer {
     }
 
     /// An agent that says what it does between its actions, and only answers at the end.
-    public func work() async {
+    ///
+    /// `isActing`: otherwise it only speaks, twice.
+    public func work(isActing: Bool = true) async {
         let id = UUID().uuidString, answer = "C’est réparé : la prochaine sauvegarde part cette nuit."
         await change(Self.message("q-\(id)", position + 1, "Répare la sauvegarde."), Self.message(id, position + 2, "", status: "running", rev: revision + 1))
         position += 2
@@ -70,6 +72,11 @@ public final class FalseServer {
             try? await Task.sleep(for: .milliseconds(50))
         }
         await say("Je regarde d’abord les **journaux** de cette nuit.")
+        guard isActing else {
+            await say(answer)
+            await change(Self.message(id, position, answer, rev: revision + 1))
+            return client.live.settle([id])
+        }
         await act("journalctl -u backup")
         await act("df -h")
         await say(Samples.answer("disque-plein"))

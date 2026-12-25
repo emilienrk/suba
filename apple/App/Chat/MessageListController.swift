@@ -528,6 +528,7 @@ extension MessageListController: UIScrollViewDelegate {
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         following = .nothing
+        model.isListMoving = true
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -539,6 +540,7 @@ extension MessageListController: UIScrollViewDelegate {
     }
 
     private func listStopped() {
+        model.isListMoving = false
         if list.contentOffset.y - bottom < 12 { following = .newest }
         resume()
     }

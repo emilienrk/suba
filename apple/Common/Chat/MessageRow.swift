@@ -57,6 +57,8 @@ final class MessageRow: Identifiable {
     var steps: [Step]? { didSet { if steps != oldValue { parts = steps.map(Self.parts) ?? [] } } }
     /// The same, parted by what the agent said between its actions. A single part when it said nothing.
     private(set) var parts: [WorkPart] = []
+    /// Those that are here are not the whole of what the server has: an answer that has just ended, or one that was never asked for.
+    @ObservationIgnored var needsSteps = true
     /// The steps are unfolded.
     var isExpanded = false
     /// The parts that are, when what the agent said shows between them: by their first step.
@@ -133,6 +135,9 @@ final class MessageRow: Identifiable {
         return true
     }
 
+    /// What the agent said between its actions, when the user wants to see it.
+    var hasAsides: Bool { Preferences.showsAsides && parts.contains { if case .said = $0 { true } else { false } } }
+
     var actionCount: Int {
         message.isUnderWay ? steps?.count { $0.kind != .text } ?? 0 : message.actions ?? 0
     }
@@ -143,7 +148,7 @@ final class MessageRow: Identifiable {
         if message.kind == .event {
             parts = [.event]
         } else if let answer {
-            if actionCount > 0 { parts.append(.work) }
+            if actionCount > 0 || hasAsides { parts.append(.work) }
             if !message.isReminder { parts += (0..<Self.textRows(answer)).map(RowID.Part.text) }
             parts += files + message.blocks.map { .block($0.id) }
             if [.failed, .stopped, .interrupted].contains(message.status) { parts.append(.outcome) }

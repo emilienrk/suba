@@ -8,7 +8,7 @@ import SwiftUI
 @MainActor
 enum ChatTrial {
     static let scenarios: [String: Trial.Scenario] = [
-        "write": write, "commands": commands, "cards": cards, "attach": files, "incognito": incognito, "rewind": goBack, "panel": panel, "dictate": dictate, "click": click, "between": between, "undo": undo, "menu": menu, "early": sendTooEarly, "quit": quit,
+        "write": write, "commands": commands, "cards": cards, "attach": files, "incognito": incognito, "rewind": goBack, "panel": panel, "dictate": dictate, "click": click, "between": between, "away": away, "undo": undo, "menu": menu, "early": sendTooEarly, "quit": quit,
     ]
 
     private static func open(_ client: Client, _ chat: Router.Chat? = nil, width: CGFloat = 900, isDark: Bool = false) throws -> ChatStage {
@@ -207,6 +207,24 @@ enum ChatTrial {
         try Data().write(to: URL(filePath: folder).appending(path: "fakes/\(hold).released"))
         try await stage.wait("no answer") { ended(stage, 2) }
         try stage.checkRows("answered")
+        stage.close()
+    }
+
+    /// The answer ends while the app hears nothing: what was said before is there all the same when it is back.
+    private static func away(_ app: AppModel) async throws {
+        UserDefaults.standard.set(true, forKey: Preferences.asides)
+        defer { UserDefaults.standard.removeObject(forKey: Preferences.asides) }
+        let client = try await Trial.pair(app), stage = try open(client), model = stage.controller.model, hold = "away\(Int.random(in: 1_000...9_999))"
+        try Trial.check("not sent", model.send("HOLD \(hold)"))
+        try await stage.wait("not at work") { model.working?.message.status == .running }
+        await client.pause()
+        guard let folder = ProcessInfo.processInfo.environment["SUBA_TRIAL_FOLDER"] else { return }
+        try Data().write(to: URL(filePath: folder).appending(path: "fakes/\(hold).released"))
+        try await Task.sleep(for: .seconds(1.5))
+        client.resume()
+        try await stage.wait("no answer") { ended(stage, 2) }
+        try await stage.wait("what was said is lost: \(model.rows[0].steps?.map(\.label) ?? [])") { model.rows[0].hasAsides && model.rows[0].parts.count == 2 }
+        try stage.checkRows("back")
         stage.close()
     }
 

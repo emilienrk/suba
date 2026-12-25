@@ -100,6 +100,17 @@ final class ChatModel {
     @ObservationIgnored private var isLoading = false
     /// What the list has not shown yet, by message: see `Change.folding`.
     @ObservationIgnored private var folding: [String: Live.Work] = [:]
+    /// The steps that came while the list moved.
+    @ObservationIgnored private var waiting: [String: [Step]] = [:]
+    /// The user scrolls. Said by the list.
+    @ObservationIgnored var isListMoving = false {
+        didSet {
+            guard !isListMoving, !waiting.isEmpty else { return }
+            let come = waiting
+            waiting = [:]
+            for (id, steps) in come { if let row = byID[id] { take(steps, row) } }
+        }
+    }
     /// There is nothing before it, on the server either.
     @ObservationIgnored private var isWhole = false
     @ObservationIgnored private var justSent: String?
@@ -249,7 +260,13 @@ final class ChatModel {
             contents[id] = content
             let wasWriting = row.isWriting
             if folding[id] != nil { fold(row) }
+            let wasUnderWay = row.message.isUnderWay
             row.update(content, blocks: blocks())
+            if wasUnderWay, !row.message.isUnderWay {
+                // What came by the stream may have missed some, or have taken for a step what is in the answer.
+                row.needsSteps = true
+                if Preferences.showsAsides { Task { await loadSteps(row) } }
+            }
             // The list follows the text of an answer being written by itself.
             changed.formUnion(wasWriting ? row.ids.filter { !$0.isText } : row.ids)
             return row
@@ -647,14 +664,36 @@ final class ChatModel {
         row.isExpanded.toggle()
         guard row.isExpanded, !row.message.isUnderWay else { return }
         Task {
-            if let steps = try? await client.api.steps(row.id) { row.steps = steps }
+            if let steps = try? await client.api.steps(row.id) { take(steps, row) }
         }
     }
 
     /// Before anyone asks, for what the agent said between them. Those of an answer at work come by themselves.
     func loadSteps(_ row: MessageRow) async {
-        guard row.steps == nil, !row.message.isUnderWay, row.actionCount > 0 else { return }
-        if let steps = try? await client.api.steps(row.id), row.steps == nil { row.steps = steps }
+        guard row.needsSteps, !row.message.isUnderWay else { return }
+        if let steps = try? await client.api.steps(row.id), !row.message.isUnderWay { take(steps, row) }
+    }
+
+    /// Under a finger, a row that grows would run over the next one: they wait for the list to stop.
+    private func take(_ steps: [Step], _ row: MessageRow) {
+        guard !isListMoving || row.isTouched else { return waiting[row.id] = steps }
+        row.needsSteps = false
+        guard row.steps != steps else { return }
+        row.steps = steps
+        onChange?(.rows([RowID(message: row.id, part: .work)]))
+    }
+
+    /// The user has just changed `Preferences.asides`.
+    func asidesChanged() {
+        if Preferences.showsAsides {
+            for row in rows.prefix(40) where row.message.isUnderWay {
+                // What the answer still shows may be a step already.
+                guard let work = client.live.works[row.id], work.text.isEmpty, work.steps.contains(where: { $0.kind == .text }), row.answer?.isEmpty == false else { continue }
+                folding[row.id] = work
+                onChange?(.folding(row.id))
+            }
+        }
+        onChange?(.rows(Set(rows.map { RowID(message: $0.id, part: .work) })))
     }
 
     /// Kept as long as the app: a half-filled form is still there after a look at another conversation.

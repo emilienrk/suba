@@ -8,11 +8,9 @@ struct WorkView: View {
     let model: ChatModel
     @AppStorage(Preferences.asides) private var showsAsides = false
 
-    private var hasAsides: Bool { showsAsides && row.parts.contains { if case .said = $0 { true } else { false } } }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if hasAsides {
+            if showsAsides, row.hasAsides {
                 ForEach(row.parts) { part in
                     switch part {
                     case .actions(let steps):
@@ -30,7 +28,7 @@ struct WorkView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .task(id: showsAsides) { if showsAsides { await model.loadSteps(row) } }
+        .task(id: showsAsides && model.client.isConnected) { if showsAsides { await model.loadSteps(row) } }
     }
 
     private var summary: String {

@@ -43,6 +43,7 @@ struct ChatView: View {
     @State private var isShown = false
     @State private var isTargeted = false
     @State private var hasPanel = false
+    @AppStorage(Preferences.asides) private var showsAsides = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -60,7 +61,8 @@ struct ChatView: View {
         .navigationSubtitle(subtitle)
         .toolbar { ToolbarItemGroup(placement: .primaryAction) { tools } }
         .inspector(isPresented: $hasPanel) { ChatPanel(model: model).inspectorColumnWidth(min: 260, ideal: 300, max: 380) }
-        .onChange(of: model.isDetailed || model.isSearching) { _, isWanted in
+        .onChange(of: showsAsides) { model.asidesChanged() }
+        .onChange(of: model.isDetailed || model.isSearching, initial: true) { _, isWanted in
             // At once: each frame of its animation would give the messages another width, and all their heights again.
             var atOnce = Transaction()
             atOnce.disablesAnimations = true

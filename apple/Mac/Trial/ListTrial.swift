@@ -135,5 +135,35 @@ enum ListTrial {
             stage.close()
         }
     }
+
+    /// Said twice without an action in between, then a setting that changes in the middle: each text is there once.
+    static func asidesOnce(_ app: AppModel) async throws {
+        defer { UserDefaults.standard.removeObject(forKey: Preferences.asides) }
+        for (name, before, changes) in [("two texts", true, false), ("turned on at work", false, true)] {
+            UserDefaults.standard.set(before, forKey: Preferences.asides)
+            let server = try await FalseServer(messages: FalseServer.long(10))
+            let stage = try ChatStage(server.client, .init(id: FalseServer.conversation)), model = stage.controller.model
+            var isDone = false
+            Task { await server.work(isActing: changes); isDone = true }
+            func row() -> MessageRow? { model.rows.first { $0.message.role == .agent && $0.message.position > 10 } }
+            func times(_ words: String) -> Int {
+                guard let row = row() else { return 0 }
+                let steps = row.hasAsides ? row.steps?.count { $0.detail.contains(words) || $0.label.contains(words) } ?? 0 : 0
+                return steps + (row.answer?.blocks.contains { [$0.content].words.contains(words) } == true ? 1 : 0)
+            }
+            var hasChanged = !changes, worst = 0
+            try await stage.run { isDone } each: {
+                if !hasChanged, row()?.actionCount ?? 0 > 0 {
+                    hasChanged = true
+                    UserDefaults.standard.set(true, forKey: Preferences.asides)
+                }
+                if hasChanged, stage.times.count.isMultiple(of: 5) { worst = max(worst, times("de cette nuit")) }
+            }
+            stage.settle()
+            try stage.checkRows(name)
+            try Trial.check("\(name): there \(times("de cette nuit")) times, and \(worst) at worst", times("de cette nuit") == 1 && worst <= 1)
+            stage.close()
+        }
+    }
 }
 #endif

@@ -35,7 +35,7 @@ final class MessageListController: NSViewController {
     /// The last message that the list knows of.
     private var newest: String?
     /// The trackpad moves the list, or its throw does.
-    private var isHeld = false
+    private var isHeld = false { didSet { model.isListMoving = isHeld } }
     private var link: CADisplayLink?
     /// When the present frame began.
     private var beginning: CFTimeInterval = 0

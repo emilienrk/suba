@@ -40,6 +40,7 @@ struct ChatView: View {
     @Environment(\.scenePhase) private var phase
     @Environment(Router.self) private var router
     @State private var isShown = false
+    @AppStorage(Preferences.asides) private var showsAsides = false
 
     var body: some View {
         MessageList(model: model)
@@ -72,6 +73,7 @@ struct ChatView: View {
                 model.propose(proposed.text)
                 router.proposed = nil
             }
+            .onChange(of: showsAsides) { model.asidesChanged() }
             .modifier(ChatDialogs(model: model, isElsewhere: model.isDetailed))
             .sheet(isPresented: $model.isSearching) { ChatSearch(model: model) }
             .sheet(isPresented: $model.isDetailed) { DetailsSheet(model: model) }
