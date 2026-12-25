@@ -39,6 +39,30 @@ final class VoiceTests: OutsideCase {
         XCTAssert(microphone.waitForExistence(timeout: 5), "the microphone does not come back")
     }
 
+    /// The field shows the last words that were said, whether the keyboard is there or not. The pictures are to look at.
+    func testALongDictationFollowsTheWords() async throws {
+        try launchPaired()
+        for isTyping in [false, true] {
+            reopen(["-hear", (1...60).map { "mot\($0)" }.joined(separator: " ")])
+            startConversation()
+            if isTyping { field.tap() }
+            microphone.tap()
+            for (name, word) in [("middle", "mot40"), ("end", "mot60")] {
+                try await eventually("\(word) did not come") { (field.value as? String)?.contains(word) == true }
+                try shoot("dictation-\(name)-\(isTyping)")
+            }
+            guard !isTyping else { continue }
+            // Over, the end is still there. Once touched, it goes on from the end.
+            microphone.tap()
+            try need(app.buttons["send"], "the arrow, once the dictation is over")
+            try shoot("dictation-over")
+            field.tap()
+            app.typeText(" fin")
+            try await eventually("it does not go on from its end") { (field.value as? String)?.hasSuffix("mot60 fin") == true }
+            try shoot("dictation-touched")
+        }
+    }
+
     /// The first recording of an iPhone asks for the microphone, and keeps nothing.
     private func allowMicrophone() throws {
         cancel()

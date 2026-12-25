@@ -11,6 +11,8 @@ struct ComposerView: View {
     let onPlaceEngine: (CGFloat) -> Void
     private static let space = "composer"
     @State private var isFull = false
+    /// The words were dictated, and the user has not touched them since.
+    @State private var isDictated = false
     @FocusState private var isFocused: Bool
 
     private var isEmpty: Bool {
@@ -31,7 +33,12 @@ struct ComposerView: View {
         .coordinateSpace(.named(Self.space))
         .onGeometryChange(for: CGFloat.self, of: \.size.height, action: onResize)
         .frame(maxHeight: .infinity, alignment: .bottom)
-        .onChange(of: isFocused) { model.isWriting = isFocused }
+        .onChange(of: isFocused) {
+            model.isWriting = isFocused
+            isDictated = !isFocused && model.voice.isDictating
+        }
+        .onChange(of: model.voice.isDictating) { isDictated = model.voice.isDictating ? !isFocused : isDictated && !model.draft.text.isEmpty }
+        .onChange(of: model.draft.text.isEmpty) { if model.draft.text.isEmpty, !model.voice.isDictating { isDictated = false } }
         .onChange(of: model.isAsking, initial: true) {
             guard model.isAsking else { return }
             (isFocused, model.isAsking) = (true, false)
@@ -83,7 +90,8 @@ struct ComposerView: View {
             .focused($isFocused)
             .pastesPictures(into: model.attachments)
             .font(.body)
-            .foregroundStyle(Palette.text)
+            .foregroundStyle(isDictated ? .clear : Palette.text)
+            .overlay { if isDictated { lastWords(text.wrappedValue) } }
             .padding(.horizontal, 18)
             .padding(.vertical, 11)
             .frame(minHeight: 44)
@@ -92,6 +100,18 @@ struct ComposerView: View {
             .onTapGesture { isFocused = true }
             .glassEffect(isRecording ? .identity : .regular.interactive(), in: .rect(cornerRadius: 22))
             .accessibilityIdentifier("field")
+    }
+
+    /// Without the cursor, a field stays at its beginning: over it, the same words from their end.
+    private func lastWords(_ text: String) -> some View {
+        ScrollView {
+            Text(text).font(.body).foregroundStyle(Palette.text).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .defaultScrollAnchor(.bottom)
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.hidden)
+        .onTapGesture { isFocused = true }
+        .accessibilityHidden(true)
     }
 
     private var prompt: LocalizedStringKey { model.voice.isWriting ? "Ton vocal part…" : "Message" }
