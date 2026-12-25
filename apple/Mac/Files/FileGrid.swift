@@ -73,7 +73,7 @@ struct FileGrid<Menu: View>: View {
         }
         .foregroundStyle(Palette.text)
         .padding(8)
-        .background(isSelected ? AnyShapeStyle(.selection.opacity(isFocused ? 0.3 : 0.18)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 16))
+        .background(isSelected ? Palette.accent.opacity(isFocused ? 0.25 : 0.14) : .clear, in: .rect(cornerRadius: 16))
         .contentShape(.rect)
         .onTapGesture(count: 2) { open(entry) }
         .simultaneousGesture(TapGesture().onEnded { choose(entry) })

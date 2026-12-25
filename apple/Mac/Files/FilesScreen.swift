@@ -8,17 +8,20 @@ struct FilesScreen: View {
     @Environment(Client.self) private var client
     @Environment(Router.self) private var router
     @State private var opener = FileOpener()
-    @State private var folders: [FilePage.Folder] = []
+    /// Not a `NavigationStack`: SwiftUI stops the app when one gives its place to that of the conversations, whose path has another type.
+    @State private var folder: String?
 
     var body: some View {
-        NavigationStack(path: $folders) {
-            browser(nil).navigationDestination(for: FilePage.Folder.self) { browser($0.name) }
-        }
-        .opensFiles(with: opener, onReply: reply, onChange: change)
-    }
-
-    private func browser(_ folder: String?) -> some View {
-        FileBrowser(folder: folder, window: window, opener: opener, change: change) { folders = [$0] }
+        FileBrowser(folder: folder, window: window, opener: opener, change: change) { folder = $0 }
+            .id(folder)
+            .toolbar {
+                if folder != nil {
+                    ToolbarItem(placement: .navigation) {
+                        Button("Tous les fichiers", systemImage: "chevron.left") { folder = nil }.keyboardShortcut("[").help("Tous les fichiers")
+                    }
+                }
+            }
+            .opensFiles(with: opener, onReply: reply, onChange: change)
     }
 
     // MARK: From a page
@@ -68,10 +71,10 @@ private struct FileBrowser: View {
     let window: WindowState
     let opener: FileOpener
     let change: (File) -> Void
-    let enter: (FilePage.Folder) -> Void
+    /// Null: back to all of them.
+    let go: (String?) -> Void
     @Environment(Client.self) private var client
     @Environment(Router.self) private var router
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.appearsActive) private var isActive
     @State private var list: FileList?
     @State private var text = ""
@@ -90,8 +93,8 @@ private struct FileBrowser: View {
         var refreshes: Int
     }
 
-    init(folder: String?, window: WindowState, opener: FileOpener, change: @escaping (File) -> Void, enter: @escaping (FilePage.Folder) -> Void) {
-        (self.folder, self.window, self.opener, self.change, self.enter) = (folder, window, opener, change, enter)
+    init(folder: String?, window: WindowState, opener: FileOpener, change: @escaping (File) -> Void, go: @escaping (String?) -> Void) {
+        (self.folder, self.window, self.opener, self.change, self.go) = (folder, window, opener, change, go)
     }
 
     private var query: FileQuery { choices.query(text, in: folder, client) }
@@ -201,7 +204,7 @@ private struct FileBrowser: View {
 
     private func open(_ entry: FileEntry) {
         switch entry {
-        case .folder(let folder): enter(folder)
+        case .folder(let folder): go(folder.name)
         case .file(let file): opener.open(file, in: client.files)
         }
     }
@@ -233,7 +236,7 @@ private struct FileBrowser: View {
             try await list?.put(files.map(\.id), in: folder)
             selection = []
             // There is no empty folder.
-            if self.folder != nil, list?.files.isEmpty == true, !query.isNarrowed { dismiss() }
+            if self.folder != nil, list?.files.isEmpty == true, !query.isNarrowed { go(nil) }
         }
     }
 

@@ -26,8 +26,7 @@ struct PageScreen: View {
             content
             if let proposal { propose(proposal) }
         }
-        .frame(minWidth: 560, idealWidth: max(size.width - 80, 560), maxWidth: .infinity,
-               minHeight: 380, idealHeight: max(size.height - 40, 380), maxHeight: .infinity)
+        .frame(width: min(max(size.width - 80, 560), 1200), height: max(size.height - 40, 380))
         .background(Palette.background)
         .task {
             guard sandbox == nil else { return }
