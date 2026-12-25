@@ -8,9 +8,9 @@ from .shapes import ShapeError, build
 
 MAX_OPTIONS = 8
 _TEXT_CHARS = 4000
-# What the iPhone takes of an iCalendar rule.
-_RULE = re.compile(r"FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;INTERVAL=[1-9]\d{0,2})?"
-                   r"(;BYDAY=(MO|TU|WE|TH|FR|SA|SU)(,(MO|TU|WE|TH|FR|SA|SU))*)?(;UNTIL=\d{8})?")
+# What the iPhone takes of an iCalendar rule, in the order in which it is given to it.
+_RULE = {"FREQ": r"DAILY|WEEKLY|MONTHLY|YEARLY", "INTERVAL": r"[1-9]\d{0,2}",
+         "BYDAY": r"(MO|TU|WE|TH|FR|SA|SU)(,(MO|TU|WE|TH|FR|SA|SU))*", "UNTIL": r"\d{8}"}
 _KNOWN_REMINDER = ("change_reminder", "complete_reminder", "delete_reminder")
 
 
@@ -145,8 +145,24 @@ def check(kind: str, raw: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _rule(text: str) -> str:
+    """The same rule as the iPhone reads it. Raises ValueError."""
+    parts = [part.partition("=") for part in text.strip().upper().removeprefix("RRULE:").strip(";").split(";")]
+    rule = {name: value.partition("T")[0].replace("-", "") if name == "UNTIL" else value for name, _, value in parts}
+    if "FREQ" not in rule or len(rule) != len(parts) or not all(
+            name in _RULE and re.fullmatch(_RULE[name], value) for name, value in rule.items()):
+        raise ShapeError("repeat: expected a rule such as FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;UNTIL=20270131, with "
+                         "only these parts")
+    return ";".join(f"{name}={rule[name]}" for name in _RULE if name in rule)
+
+
 def _check_phone(data: dict[str, Any]) -> None:
-    action, rule = data["action"], data["repeat"]
+    action = data["action"]
+    if data["repeat"].strip().lower() == "none":
+        data["repeat"] = "none" if action == "change_reminder" else ""
+    elif data["repeat"]:
+        data["repeat"] = _rule(data["repeat"])
+    rule = data["repeat"]
     if action in _KNOWN_REMINDER and not (data["id"] and data["title"]):
         raise ShapeError(f"{action}: give the id and the title of the reminder, from list_reminders")
     changes = ("start", "notes", "list", "repeat", "new_title")
@@ -154,8 +170,6 @@ def _check_phone(data: dict[str, Any]) -> None:
         raise ShapeError("change_reminder: give what changes: start, notes, list, repeat or new_title")
     if rule and action not in ("add_reminder", "change_reminder"):
         raise ShapeError("repeat: only for add_reminder and change_reminder")
-    if rule and not (_RULE.fullmatch(rule) or (rule == "none" and action == "change_reminder")):
-        raise ShapeError("repeat: expected a rule such as FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;UNTIL=20270131")
     if rule and action == "add_reminder" and not data["start"]:
         raise ShapeError("repeat: give start too, the first time")
 

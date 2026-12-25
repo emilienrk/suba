@@ -15,6 +15,8 @@ from .scheduler import Scheduler
 from .service import Refused, Service
 from .store import Agent, Store, Task
 
+_TURNS_KEPT = 20  # more than can work at once
+
 
 class Tools:
     def __init__(self, store: Store, engine: Engine, service: Service, asking: Asking,
@@ -27,6 +29,7 @@ class Tools:
         self._service = service
         self._asking = asking
         self._attachments = attachments
+        self._made: dict[str, list[str]] = {}  # by turn, the tasks with a date whose place it did not choose
 
     async def call(self, agent_id: str, turn_id: str, name: str, arguments: dict[str, Any]) -> str:
         """Raises ValueError with what the agent did wrong."""
@@ -116,6 +119,8 @@ class Tools:
             task = self._scheduler.add(
                 given.pop("name", ""), given.pop("schedule", ""), **given, **flags,
                 agent_id=str(other or agent.id), conversation_id=turn.conversation_id if once else None)
+            if once and not task.text and "own" not in flags:
+                self._part(turn, task)
             first = datetime.fromtimestamp(task.next_run or 0, self._engine.config.tz)
             return f"Task {task.id} created, first run {first:%Y-%m-%d %H:%M %Z}. The user sees it among their tasks."
         task = self._scheduler.get(str(arguments.get("id")))
@@ -133,6 +138,17 @@ class Tools:
         else:
             raise ValueError(f"unknown action {action!r}")
         return f"{task.name}: {action} done."
+
+    def _part(self, turn: Running, task: Task) -> None:
+        """Several made at once would all answer in the same conversation: each one gets its own."""
+        made = self._made.setdefault(turn.turn.id, [])
+        made.append(task.id)
+        while len(self._made) > _TURNS_KEPT:
+            del self._made[next(iter(self._made))]
+        if len(made) > 1:
+            for identifier in made:
+                if self._store.task(identifier):
+                    self._store.update_task(identifier, {"own": True})
 
     async def _history(self, turn: Running, agent: Agent, arguments: dict[str, Any]) -> str:
         only = "" if agent.memory else agent.id  # the general memory is closed to it, and so are the other agents

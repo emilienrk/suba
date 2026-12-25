@@ -116,7 +116,7 @@ running answer moves after the messages that join it.
 | `secret` | `name`, `why` | `{"value": "…"}` |
 | `question` | `question`, `options` | `{"option": 1}` or `{"text": "…"}` |
 | `phone` | `action`, `title`, `notes`, `list`, `start`, `end`, `place`, `repeat`, `id`, `new_title` | `{"result": {…}}`, `{"refused": true}`, `{"error": "…"}` |
-| `reminder` | `title`, `text`, `at` (when it was due) | |
+| `reminder` | `title`, `text`, `at` (when it was due), `task` (its id) | |
 | `approval` | `action`, `name`, `agent`, `changes: [{field, before, after}]`, `conversations: [{id, title, agent, messages, active_at}]`, `deletes`, `why` | `{"approved": true}`, `{"refused": true}` |
 
 Of a `phone`, `action` is `add_reminder`, `change_reminder`, `complete_reminder`, `delete_reminder`, `list_reminders`,

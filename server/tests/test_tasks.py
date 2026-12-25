@@ -159,6 +159,25 @@ async def test_a_single_run_with_a_conversation_of_its_own(suba: Harness) -> Non
     assert suba.calls()[-1]["session"]
 
 
+async def test_several_made_at_once_have_their_own(suba: Harness) -> None:
+    await suba.start()
+    date = "2099-01-01 10:00"
+
+    def make(name: str, **more: Any) -> str:
+        return tool("task", action="create", name=name, schedule=date, **more)
+
+    def own() -> dict[str, bool]:
+        return {task.name: bool(task.own) for task in suba.store.tasks() if not task.builtin}
+
+    await suba.exchange("\n".join(["Three", make("a", prompt="SAY a"), make("b", command="true"), make("c", prompt="SAY c", own=False),
+                                   make("d", text="Call Paul"), "SAY ok"]))
+    assert own() == {"a": True, "b": True, "c": False, "d": False}
+    # One in each turn: they answer where they were asked for.
+    for name in ("e", "f"):
+        await suba.exchange(make(name, prompt="SAY hi"))
+    assert not own()["e"] and not own()["f"]
+
+
 async def test_a_single_run_of_another_agent_has_its_own(suba: Harness) -> None:
     await suba.start()
     client = await suba.client()
@@ -183,13 +202,13 @@ async def test_a_reminder(suba: Harness, monkeypatch: pytest.MonkeyPatch) -> Non
     assert (await once(suba, task))["conversation"] == "main" and len(suba.calls()) == count
     message = await suba.until(lambda: suba.app.texts()[-1] == task.text and suba.app.messages("main")[-1])
     block, = message["blocks"]
-    assert (block["type"], block["data"]) == ("reminder", {"title": "Paul", "text": task.text, "at": PAST})
+    assert (block["type"], block["data"]) == ("reminder", {"title": "Paul", "text": task.text, "at": PAST, "task": task.id})
     payload = await suba.until(lambda: apple.alerts() and apple.alerts()[0])
     assert (payload["aps"]["alert"]["body"], payload["aps"]["sound"], payload["conversation"]) == (task.text, "default", "main")
     # Its agent hears of it with the answer, in the session where it was asked for.
     await suba.exchange("SAY done")
     call = suba.calls()[-1]
-    assert call["session"] and f"agent (task): {task.text}\nReminder: Paul" in call["prompt"]
+    assert call["session"] and f"agent (task): {task.text}\nReminder: Paul\n(It is still in their list, as the task {task.id}." in call["prompt"]
 
 
 async def test_a_reminder_that_repeats_keeps_one_conversation(suba: Harness) -> None:

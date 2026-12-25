@@ -109,6 +109,8 @@ def _exchange(store: Store, message: Message) -> str:
     if message.kind not in ("chat", "copy"):
         author += f" ({message.kind})"
     extras = [blocks.text(block.type, block.data, block.state) for block in store.blocks(message.id)]
+    extras += [prompts.REMINDED.format(task=block.data["task"]) for block in store.blocks(message.id)
+               if block.type == "reminder" and (task := store.task(str(block.data.get("task")))) and task.over]
     extras += [f"(file sent: {store.path_of(file)})" for file in store.files(message.id)]
     if message.status == "done":
         return "\n".join([f"{author}: {message.text}", *extras])

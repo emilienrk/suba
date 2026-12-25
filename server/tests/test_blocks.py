@@ -212,7 +212,8 @@ async def test_the_iphone_as_a_tool(suba: Harness) -> None:
     ({"action": "complete_reminder", "id": "r", "title": "Pills"}, ""),
     ({"action": "add_reminder", "title": "Pills", "repeat": "FREQ=DAILY"}, "give start too"),
     ({"action": "add_reminder", "title": "Pills", "start": "2027-01-04", "repeat": "every day"}, "expected a rule"),
-    ({"action": "add_reminder", "title": "Pills", "start": "2027-01-04", "repeat": "none"}, "expected a rule"),
+    ({"action": "add_reminder", "title": "Pills", "start": "2027-01-04", "repeat": "FREQ=DAILY;COUNT=3"}, "expected a rule"),
+    ({"action": "add_reminder", "title": "Pills", "start": "2027-01-04", "repeat": "FREQ=DAILY;FREQ=WEEKLY"}, "expected a rule"),
     ({"action": "add_event", "title": "Gym", "start": "2027-01-04", "repeat": "FREQ=DAILY"}, "only for add_reminder"),
     ({"action": "delete_reminder", "id": "r"}, "the id and the title"), ({"action": "complete_reminder", "title": "Pills"}, "the id and the title"),
     ({"action": "change_reminder", "id": "r", "title": "Pills"}, "give what changes")])
@@ -222,3 +223,11 @@ def test_what_is_asked_of_the_reminders(data: dict[str, str], problem: str) -> N
         return
     with pytest.raises(ValueError, match=problem):
         blocks.check("phone", data)
+
+
+@pytest.mark.parametrize(("given", "kept"), [
+    ("RRULE:FREQ=WEEKLY;BYDAY=MO;INTERVAL=2", "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO"), ("freq=daily;", "FREQ=DAILY"),
+    ("FREQ=DAILY;UNTIL=20271231T225959Z", "FREQ=DAILY;UNTIL=20271231"), ("none", "")])
+def test_a_rule_written_otherwise(given: str, kept: str) -> None:
+    data = {"action": "add_reminder", "title": "Pills", "start": "2027-01-04", "repeat": given}
+    assert blocks.check("phone", data)["repeat"] == kept

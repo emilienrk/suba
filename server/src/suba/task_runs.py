@@ -116,7 +116,8 @@ class TaskRuns:
         now = time.time()
         self._note(task, started_at=now, backend="", result="running", message=None)
         due = task.next_run if task.next_run is not None and task.next_run <= now else now
-        await self._report(task, task.text, "done", {"title": task.name, "text": task.text, "at": due})
+        await self._report(task, task.text, "done", {"title": task.name, "text": task.text, "at": due,
+                                                      "task": task.id})
         self._note(task, result="succeeded")
 
     async def _report(self, task: Task, text: str, status: str, reminder: dict[str, Any] | None = None) -> None:
