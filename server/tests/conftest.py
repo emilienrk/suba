@@ -57,6 +57,12 @@ class App:
             await asyncio.gather(self._reader, return_exceptions=True)
         self.live.clear()
 
+    @property
+    def is_behind(self) -> bool:
+        """It has not received yet all that the server published."""
+        subscription = self._subscription
+        return subscription is not None and not subscription.closed.is_set() and bool(subscription._waiting)
+
     async def _read(self, subscription: Subscription) -> None:
         while True:
             for event in await subscription.next():
@@ -157,9 +163,17 @@ class Harness:
         self.app.connect(self.service)
 
     async def client(self) -> Client:
-        """A device that is paired, over the network."""
+        """A device that is paired, over the network. Once it has an answer, the app has what this changed."""
         client = Client(f"http://127.0.0.1:{self.suba.port}")
         self._clients.append(client)
+        ask = client.call
+
+        async def call(*arguments: Any, **options: Any) -> Any:
+            answer = await ask(*arguments, **options)
+            await self.until(lambda: True)
+            return answer
+
+        client.call = call  # type: ignore[method-assign]
         await client.pair(self.suba.auth.new_code())
         return client
 
@@ -192,8 +206,9 @@ class Harness:
         return [call for call in map(json.loads, lines) if agent in (None, call["agent"])]
 
     async def until(self, condition: Callable[[], Any], timeout: float = 6) -> Any:
+        """Wait for something, and for the app to have all that came with it: on a slow machine, it comes later."""
         deadline = asyncio.get_running_loop().time() + timeout
-        while not (value := condition()):
+        while self.app.is_behind or not (value := condition()):
             if asyncio.get_running_loop().time() > deadline:
                 raise AssertionError(f"timed out; the app shows: {json.dumps(self.app.rows['messages'], indent=1)}")
             await asyncio.sleep(0.01)

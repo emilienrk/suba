@@ -218,7 +218,7 @@ async def test_an_activity_is_not_sent_too_often(suba: Harness, apple: FakeApple
     message = await client.say("HOLD it", "main")
     await client.call("PUT", f"/messages/{message['id']}/activity", {"token": "live"})
     answer = await suba.until(lambda: suba.app.answers() and suba.app.answers()[0])
-    for number in range(5):
+    for number in range(100, 105):  # not those of the answer, whose text the app goes on with
         suba.service._events.publish(push.Event("live", {"message": answer["id"], "step": number, "action": {}}))
     await suba.until(apple.activities)
     await suba.works()
