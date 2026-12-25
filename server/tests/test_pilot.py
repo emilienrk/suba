@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -723,4 +724,5 @@ async def test_the_server_stops_during_an_approval(suba: Harness, caplog: pytest
     await shown(suba, "conversations", action="delete", ids=["cats"])
     await suba.stop()
     await asyncio.sleep(0.1)
-    assert not caplog.records
+    # On Linux, asyncio may warn that it had already seen the end of a CLI that is stopped.
+    assert not [record for record in caplog.records if record.name.startswith("suba") or record.levelno >= logging.ERROR]
