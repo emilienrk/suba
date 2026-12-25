@@ -215,7 +215,8 @@ message, in a `change`. A copy from `attach` begins without a folder. A file and
 ## Incognito
 
 `POST /incognito` `{"id", "agent"}`, then the routes above with that id. `POST /incognito/{id}/keep` makes it a
-conversation like the others. `DELETE /incognito/{id}` forgets it, as do 15 minutes without any stream open.
+conversation like the others. `DELETE /incognito/{id}` forgets it, as do 15 minutes without a stream of a device
+that opened it.
 
 ## Agents and server
 

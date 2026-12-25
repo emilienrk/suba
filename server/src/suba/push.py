@@ -33,6 +33,7 @@ _OPTION_CHARS = 80
 _PHONE_CHARS = 200
 _QUESTION_CHARS = 400
 _KEEP_S = 86400
+READ_S = 3.0  # what is read at once on another device rings nowhere
 # What a device can turn off, and what Apple is told of each kind.
 _CHOICE = {"done": "answers", "failed": "failures", "question": "questions", "phone": "questions",
            "approval": "questions", "task": "tasks"}
@@ -140,10 +141,20 @@ class Notifier:
             return
         for device in self._devices.devices():
             if device.push.get("token") and {**DEFAULTS, **device.notify}.get(_CHOICE[kind]):
-                payload = self._payload(kind, message, block, device, silent)
-                task = asyncio.create_task(self._send(device, payload, message.id, urgent=not silent))
+                # Not for what waits for the user: a question, or what only this device can do.
+                wait = READ_S if block is None and self._events.has_another(device.id) else 0.0
+                task = asyncio.create_task(self._announce(kind, message, block, device, silent, wait))
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
+
+    async def _announce(self, kind: str, message: Message, block: Block | None, device: Device, silent: bool,
+                        wait: float) -> None:
+        if wait:
+            await asyncio.sleep(wait)
+            conversation = self._store.conversation(message.conversation_id)
+            if conversation is None or conversation.read_through >= message.position:
+                return
+        await self._send(device, self._payload(kind, message, block, device, silent), message.id, urgent=not silent)
 
     def _hidden(self, conversation_id: str, device: Device) -> bool:
         conversation = self._store.conversation(conversation_id)

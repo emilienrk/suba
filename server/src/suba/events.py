@@ -61,10 +61,13 @@ class Events:
         self._subscriptions.add(subscription)
         return subscription
 
-    @property
-    def has_readers(self) -> bool:
-        """An app is on the screen."""
-        return any(subscription.device for subscription in self._subscriptions)
+    def is_reading(self, device: str) -> bool:
+        """The app of this device is connected: on the screen of an iPhone, or open on a Mac."""
+        return any(subscription.device == device for subscription in self._subscriptions)
+
+    def has_another(self, device: str) -> bool:
+        """The app of another device is connected."""
+        return any(subscription.device not in ("", device) for subscription in self._subscriptions)
 
     def remove(self, subscription: Subscription) -> None:
         self._subscriptions.discard(subscription)

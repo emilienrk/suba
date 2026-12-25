@@ -145,12 +145,30 @@ async def test_it_ends_when_nobody_looks(suba: Harness, monkeypatch: pytest.Monk
     client, app = await suba.client(), App()
     app.epoch = suba.app.epoch
     reader = asyncio.create_task(follow(client, app))
-    await suba.until(lambda: suba.service._events.has_readers)
+    await suba.until(lambda: suba.service._events.is_reading(client.device))
     await client.call("POST", "/incognito", {"id": "ghost"})
     await asyncio.sleep(0.6)
     assert "ghost" in suba.suba.incognito.rooms
     reader.cancel()
     await suba.until(lambda: not suba.suba.incognito.rooms)
+
+
+async def test_it_ends_even_while_another_device_looks(suba: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(incognito, "_CHECK_S", 0.05)
+    monkeypatch.setattr(incognito, "ALONE_S", 0.3)
+    await suba.start()
+    phone, mac = await suba.client(), await suba.client()
+    apps = [App(), App()]
+    for app in apps:
+        app.epoch = suba.app.epoch
+    readers = [asyncio.create_task(follow(client, app)) for client, app in zip((phone, mac), apps, strict=True)]
+    await suba.until(lambda: all(suba.service._events.is_reading(client.device) for client in (phone, mac)))
+    await phone.call("POST", "/incognito", {"id": "of-the-phone"})
+    await mac.call("POST", "/incognito", {"id": "of-the-mac"})
+    readers[0].cancel()
+    await suba.until(lambda: "of-the-phone" not in suba.suba.incognito.rooms)
+    assert "of-the-mac" in suba.suba.incognito.rooms
+    readers[1].cancel()
 
 
 async def test_a_crash_leaves_nothing_either(suba: Harness) -> None:

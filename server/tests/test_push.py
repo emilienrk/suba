@@ -1,5 +1,6 @@
 """Notifications and Live Activities, against a fake Apple."""
 
+import asyncio
 import base64
 import json
 from pathlib import Path
@@ -13,7 +14,8 @@ from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption,
 from suba import push
 from suba.config import load
 
-from .conftest import Harness
+from .conftest import App, Harness
+from .test_api import follow
 from .test_blocks import block, tool
 
 TOPIC = "dev.example.suba"
@@ -244,3 +246,28 @@ def test_the_configuration_needs_every_key(suba: Harness) -> None:
     with pytest.raises(Exception, match="push"):
         load(suba.paths)
     assert isinstance(suba.paths.home, Path)
+
+
+async def test_what_is_read_on_another_device_does_not_ring(
+        suba: Harness, apple: FakeApple, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(push, "READ_S", 0.3)
+    await suba.start()
+    await paired(suba)
+    mac, app = await suba.client(), App()
+    app.epoch = suba.app.epoch
+    reader = asyncio.create_task(follow(mac, app))
+    await suba.until(lambda: suba.service._events.is_reading(mac.device))
+    await suba.exchange("SAY read at once")
+    suba.store.mark_read("main", suba.app.answers()[-1]["position"])
+    await asyncio.sleep(0.5)
+    assert not apple.alerts()
+    # Nobody reads this one: it rings, a little later.
+    await suba.exchange("SAY not read")
+    assert (await suba.until(apple.alerts))[0]["aps"]["alert"]["body"] == "not read"
+    apple.sent.clear()
+    # Only the iPhone can do this, and it has to know at once.
+    monkeypatch.setattr(push, "READ_S", 60.0)
+    suba.store.update_agent("assistant", {"phone": 1})
+    suba.app.say('TOOL iphone {"action": "location"}')
+    assert (await suba.until(apple.alerts))[0]["aps"]["category"] == "PHONE"
+    reader.cancel()

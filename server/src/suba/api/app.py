@@ -505,7 +505,7 @@ class Api:
         body = await _body(request, OpenIncognito)
         if not ID.fullmatch(body.id):
             raise Refused("invalid", f"{body.id!r} is not an identifier")
-        return _reply(request, self._incognito.open(body.id, body.agent), 201)
+        return _reply(request, self._incognito.open(body.id, body.agent, request.state.device), 201)
 
     async def keep_incognito(self, request: Request) -> Response:
         await self._incognito.keep(request.path_params["id"])

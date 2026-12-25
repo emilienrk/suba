@@ -5,7 +5,7 @@ Everything else is the same code as for the others, on a store that is not writt
 import asyncio
 import shutil
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +26,7 @@ from .store import Agent, File, Store
 from .tools import Tools
 from .vault import Vault
 
-ALONE_S = 900.0  # without any app on the screen
+ALONE_S = 900.0  # without the app that opened it
 _CHECK_S = 30.0
 PREFIX = "incognito:"
 
@@ -115,6 +115,7 @@ class Room:
     engine: Engine
     service: Service
     tools: Tools
+    devices: set[str] = field(default_factory=set)  # those that opened it
 
 
 class Incognito:
@@ -128,13 +129,14 @@ class Incognito:
         self._eraser = eraser
         self._vault = vault
         self._apple = apple
-        self._seen = time.monotonic()  # when an app was last on the screen
+        self._seen: dict[str, float] = {}  # when one of the devices of each room was last connected
         self.rooms: dict[str, Room] = {}
         shutil.rmtree(paths.incognito, ignore_errors=True)  # what a crash left
 
-    def open(self, conversation_id: str, agent_id: str | None) -> dict[str, Any]:
+    def open(self, conversation_id: str, agent_id: str | None, device: str) -> dict[str, Any]:
         """The conversation exists from now on, for this device and the others."""
         if conversation_id in self.rooms:
+            self.rooms[conversation_id].devices.add(device)
             return self._state(self.rooms[conversation_id]).data
         agent = self._store.agent(agent_id) if agent_id else self._store.default_agent()
         if agent is None:
@@ -160,8 +162,8 @@ class Incognito:
         asking = Asking(store)
         service = Service(store, events, engine, asking, self._eraser)
         self.rooms[conversation_id] = Room(conversation_id, agent.id, folder, store, engine, service,
-                                           Tools(store, engine, service, asking, attachments))
-        self._seen = time.monotonic()
+                                           Tools(store, engine, service, asking, attachments), {device})
+        self._seen[conversation_id] = time.monotonic()
         return self._state(self.rooms[conversation_id]).data
 
     def _state(self, room: Room) -> Event:
@@ -189,6 +191,7 @@ class Incognito:
         await room.engine.stop(conversation_id)
         if self.rooms.pop(conversation_id, None) is None:
             return  # somebody else was closing it
+        self._seen.pop(conversation_id, None)
         await room.engine.shutdown()
         for session in room.store.sessions(conversation_id):
             self._eraser.held.discard(session.cli_id)
@@ -215,13 +218,15 @@ class Incognito:
         self._store.restore(rows, agent.id)
 
     async def loop(self) -> None:
-        """An app that went away without closing them, or a phone that is lost."""
+        """An app that went away without closing them, or a phone that is lost, whatever the other devices do."""
         while True:
             await asyncio.sleep(_CHECK_S)
-            if self._events.has_readers:
-                self._seen = time.monotonic()
-            elif time.monotonic() - self._seen > ALONE_S:
-                await self.close_all()
+            now = time.monotonic()
+            for room in list(self.rooms.values()):
+                if any(self._events.is_reading(device) for device in room.devices):
+                    self._seen[room.conversation_id] = now
+                elif now - self._seen.get(room.conversation_id, now) > ALONE_S:
+                    await self.close(room.conversation_id)
 
     async def close_all(self) -> None:
         for conversation_id in list(self.rooms):
