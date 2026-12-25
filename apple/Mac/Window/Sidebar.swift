@@ -72,8 +72,10 @@ struct Sidebar: View {
 
     private func choose(_ places: Set<Place>) {
         several = places.count > 1 ? places : []
-        window.isBrowsing = NSApp.currentEvent?.type == .keyDown
-        if places.count == 1, let place = places.first { router.go(to: place) }
+        if places.count == 1, let place = places.first {
+            if case .chat = place { window.isBrowsing = NSApp.currentEvent?.type == .keyDown }
+            router.go(to: place)
+        }
     }
 
     private func rows(in places: Set<Place>) -> [ConversationRow] {

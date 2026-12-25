@@ -98,7 +98,7 @@ private struct SearchPanel: View {
             .scrollContentBackground(.hidden)
         }
         .onAppear { isTyping = true }
-        .onChange(of: WindowState.shared.wanted) { if WindowState.shared.wanted == .conversation { (isTyping, WindowState.shared.wanted) = (true, nil) } }
+        .onChange(of: WindowState.shared.wanted, initial: true) { if WindowState.shared.wanted == .conversation { (isTyping, WindowState.shared.wanted) = (true, nil) } }
         .task(id: query) { await search() }
     }
 

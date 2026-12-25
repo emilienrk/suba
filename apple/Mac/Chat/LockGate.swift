@@ -17,7 +17,7 @@ struct LockGate<Content: View>: View {
             content
         } else if isOpen {
             content
-                .onChange(of: Presence.shared.isAway) { if Presence.shared.isAway { lock() } }
+                .onChange(of: Presence.shared.departures) { lock() }
                 .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) {
                     if ($0.object as? NSWindow)?.identifier?.rawValue == SubaMacApp.window { lock() }
                 }

@@ -67,8 +67,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             application.reply(toApplicationShouldTerminate: true)
         }
         Task {
-            await client.closeEveryIncognito()  // first: nothing of them may stay on the disk
-            await client.pause()
+            // Together: a server that does not answer the first must not keep the messages that wait from macOS.
+            async let closed: Void = client.closeEveryIncognito()
+            async let paused: Void = client.pause()
+            _ = await (closed, paused)
             leave()
         }
         Task {
