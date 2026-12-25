@@ -114,7 +114,7 @@ final class MessageRow: Identifiable {
             parts = [.event]
         } else if let answer {
             if actionCount > 0 { parts.append(.work) }
-            parts += (0..<Self.textRows(answer)).map(RowID.Part.text)
+            if !message.isReminder { parts += (0..<Self.textRows(answer)).map(RowID.Part.text) }
             parts += files + message.blocks.map { .block($0.id) }
             if [.failed, .stopped, .interrupted].contains(message.status) { parts.append(.outcome) }
             if message.status == .done, !message.text.isEmpty, !answer.isWriting { parts.append(.actions) }
@@ -185,6 +185,9 @@ extension Message {
 
     /// Not a line in small letters, such as an event.
     var isAnswer: Bool { role == .agent && kind == .chat }
+
+    /// Its block says all of its text.
+    var isReminder: Bool { blocks.contains { $0.type == "reminder" } }
 
     /// Those that none of its blocks shows.
     var looseFiles: [File] {

@@ -26,7 +26,13 @@ public struct ScheduledTask: Codable, Identifiable, Equatable, Sendable {
     public var prompt: String
     /// Run instead of waking an agent with `prompt`.
     public var command: String
-    /// Null: paused.
+    /// A reminder, sent as it is instead of waking an agent. Null: the server is older, like for the next two.
+    public var text: String?
+    /// With `once`: it has a conversation of its own, instead of answering where it was asked for.
+    public var own: Bool?
+    /// With `once`: it ran, and the user is not done with it.
+    public var over: Bool?
+    /// Null: paused, or over.
     public var nextRun: Date?
     public var once: Bool
     public var rings: Bool
@@ -38,6 +44,23 @@ public struct ScheduledTask: Codable, Identifiable, Equatable, Sendable {
 
     /// Each run has a conversation of its own: those whose `task` is this one.
     public var hasRuns: Bool { runs == .apart && !once }
+    public var isReminder: Bool { text?.isEmpty == false }
+    public var isOver: Bool { over == true }
+}
+
+extension [ScheduledTask] {
+    /// Those with a date that ran and that the user is not done with, the latest first.
+    public var over: [ScheduledTask] {
+        filter(\.isOver).sorted { ($0.last.startedAt ?? .distantPast) > ($1.last.startedAt ?? .distantPast) }
+    }
+
+    /// Those with a date that did not come, the soonest first, and the paused ones at the end.
+    public var upcoming: [ScheduledTask] {
+        filter { $0.once && !$0.isOver }.sorted { ($0.nextRun ?? .distantFuture) < ($1.nextRun ?? .distantFuture) }
+    }
+
+    /// Those that repeat. The server's own come last.
+    public var recurring: [ScheduledTask] { filter { !$0.once && !$0.builtin } + filter { !$0.once && $0.builtin } }
 }
 
 /// What `PATCH /tasks/{id}` takes. Only the fields that are set are sent.
@@ -50,6 +73,7 @@ public struct TaskChanges: Encodable, Equatable, Sendable {
     public var agent: String??
     public var ring: Bool?
     public var runs: ScheduledTask.Runs?
+    public var own: Bool?
     public var paused: Bool?
 
     public init() {}

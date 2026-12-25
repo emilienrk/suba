@@ -45,6 +45,26 @@ import Testing
         #expect(try json(changes) == #"{"runs":"together"}"#)
     }
 
+    /// An older server says nothing of what is over.
+    @Test func whatIsLeftOfTheTasks() throws {
+        func task(_ id: String, _ more: JSONObject) throws -> ScheduledTask {
+            let task: JSONObject = ["id": id, "rev": 1, "conversation": "c", "name": id, "schedule": "2026-12-26 18:00", "prompt": "", "command": "",
+                                    "once": true, "rings": true, "builtin": false, "last": [:]]
+            return try Wire.decode(ScheduledTask.self, from: Wrote.data(task.merging(more) { $1 }))
+        }
+        let tasks = try [
+            task("late", ["next_run": 1_900_000_000]), task("paused", ["text": "", "own": false, "over": false]),
+            task("soon", ["next_run": 1_800_000_000, "text": "Appeler Paul"]),
+            task("first", ["over": true, "last": ["started_at": 1_700_000_000]]), task("second", ["over": true, "last": ["started_at": 1_700_000_100]]),
+            task("server", ["once": false, "builtin": true]), task("daily", ["once": false]),
+        ]
+        #expect(tasks.over.map(\.id) == ["second", "first"] && tasks.upcoming.map(\.id) == ["soon", "late", "paused"])
+        #expect(tasks.recurring.map(\.id) == ["daily", "server"] && tasks.filter(\.isReminder).map(\.id) == ["soon"])
+        var changes = TaskChanges()
+        changes.own = true
+        #expect(try json(changes) == #"{"own":true}"#)
+    }
+
     /// Any message may say that the memory of the agent starts there. An older server says nothing.
     @Test func whereAMemoryStarts() throws {
         func fresh(_ role: String, _ more: JSONObject) throws -> Bool? {

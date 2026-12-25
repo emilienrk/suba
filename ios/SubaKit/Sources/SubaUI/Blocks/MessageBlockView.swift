@@ -117,6 +117,8 @@ private struct BlockRow: View {
                       refuse: { try await actions.answer(block, .refused) })
         case .approval(let approval):
             ApprovalView(approval: approval, block: block, isConnected: isConnected) { try await actions.answer(block, $0) }
+        case .reminder(let reminder):
+            ReminderView(reminder: reminder)
         default:
             WordsView(text: block.text)
         }

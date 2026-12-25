@@ -7,6 +7,13 @@ struct TasksScreen: View {
     @Environment(Client.self) private var client
     @Environment(Router.self) private var router
     @State private var unread: Set<String> = []
+    /// Null until the user chooses: what has a date, if there is any.
+    @State private var chosen: Kind?
+    @State private var isUnfolded = false
+
+    private enum Kind { case upcoming, recurring }
+
+    private var kind: Kind { chosen ?? (client.tasks.contains(where: \.once) ? .upcoming : .recurring) }
 
     var body: some View {
         @Bindable var router = router
@@ -18,11 +25,19 @@ struct TasksScreen: View {
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 10) {
-                            // Those of the server come last.
-                            ForEach(client.tasks.filter { !$0.builtin } + client.tasks.filter(\.builtin)) {
-                                TaskCard(task: $0, isUnread: unread.contains($0.id))
+                            Picker("Tâches", selection: Binding { kind } set: { chosen = $0 }) {
+                                Text("À venir").tag(Kind.upcoming)
+                                Text("Récurrent").tag(Kind.recurring)
                             }
-                            Text(Self.advice).font(.subheadline).foregroundStyle(Palette.muted).padding(.horizontal, 4).padding(.top, 8)
+                            .pickerStyle(.segmented)
+                            .padding(.bottom, 6)
+                            switch kind {
+                            case .upcoming:
+                                if !client.tasks.over.isEmpty { over }
+                                cards(client.tasks.upcoming)
+                            case .recurring: cards(client.tasks.recurring)
+                            }
+                            Text(kind == .upcoming ? Self.adviceOnce : Self.advice).font(.subheadline).foregroundStyle(Palette.muted).padding(.horizontal, 4).padding(.top, 8)
                         }
                         .padding(16)
                     }
@@ -38,6 +53,37 @@ struct TasksScreen: View {
         .task { do { for try await found in client.store.unreadTasks() { unread = found } } catch {} }
     }
 
+    private func cards(_ tasks: [ScheduledTask]) -> some View {
+        ForEach(tasks) { TaskCard(task: $0, isUnread: unread.contains($0.id)) }
+    }
+
+    /// Folded, it only says how many there are.
+    @ViewBuilder private var over: some View {
+        Button { withAnimation { isUnfolded.toggle() } } label: {
+            HStack(spacing: 8) {
+                Text("À traiter").font(.headline)
+                Text(client.tasks.over.count, format: .number).font(.subheadline.bold()).foregroundStyle(.white)
+                    .padding(.horizontal, 7).frame(minWidth: 24, minHeight: 24).background(Palette.accent, in: .capsule)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down").font(.footnote.bold()).foregroundStyle(Palette.muted)
+                    .rotationEffect(.degrees(isUnfolded ? 180 : 0)).accessibilityHidden(true)
+            }
+            .foregroundStyle(Palette.text)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 48)
+            .background(Palette.card, in: .rect(cornerRadius: 20))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(isUnfolded ? "Déplié" : "Replié")
+        .accessibilityIdentifier("over")
+        if isUnfolded {
+            cards(client.tasks.over)
+            Divider().padding(.vertical, 8)
+        }
+    }
+
+    private static let adviceOnce: LocalizedStringKey = "Pour en ajouter, demande-le dans une discussion : « demain à 18 h, rappelle-moi d’appeler Paul »."
     private static let advice: LocalizedStringKey = "Pour en créer une, demande-la dans une discussion : « tous les lundis à 9 h, liste mes rendez-vous »."
 }
 
@@ -67,12 +113,20 @@ private struct TaskCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("task")
-            ServerToggle(isOn: task.nextRun != nil) { isOn in
-                var changes = TaskChanges()
-                changes.paused = !isOn
-                try await client.api.changeTask(task.id, changes)
-            } label: { Text(task.title) }
-            .labelsHidden()
+            if task.isOver {
+                Button("Fait", systemImage: "checkmark", action: finish)
+                    .labelStyle(.iconOnly).font(.headline).foregroundStyle(Palette.text)
+                    .frame(width: 44, height: 44).background(Palette.field, in: .circle).contentShape(.circle)
+                    .buttonStyle(.plain).disabled(isRunning || client.isOffline || errand.isRunning)
+                    .accessibilityLabel("Fait, \(task.title)")
+            } else {
+                ServerToggle(isOn: task.nextRun != nil) { isOn in
+                    var changes = TaskChanges()
+                    changes.paused = !isOn
+                    try await client.api.changeTask(task.id, changes)
+                } label: { Text(task.title) }
+                .labelsHidden()
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 14)
@@ -99,9 +153,13 @@ private struct TaskCard: View {
                 Text(task.title).font(.headline)
                 if isUnread { UnreadDot() }
             }
-            Text("\(task.schedule(for: .now)) · \(who)").font(.subheadline).foregroundStyle(Palette.muted)
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Image(systemName: symbol).imageScale(.small).accessibilityHidden(true)
+                Text("\(task.isOver ? Schedule(task.schedule).words() : task.schedule(for: .now)) · \(who)")
+            }
+            .font(.subheadline).foregroundStyle(Palette.muted)
             if let last { Text(last).font(.footnote).foregroundStyle(isRunning ? Palette.live : task.last.result.isBad ? Palette.danger : Palette.muted) }
-            Text(next).font(.footnote).foregroundStyle(Palette.muted)
+            if !task.isOver { Text(next).font(.footnote).foregroundStyle(Palette.muted) }
         }
         .foregroundStyle(Palette.text)
         .multilineTextAlignment(.leading)
@@ -109,8 +167,14 @@ private struct TaskCard: View {
         .contentShape(.rect)
     }
 
+    private var symbol: String {
+        if task.isReminder { return "bell" }
+        return task.builtin ? "gearshape" : task.command.isEmpty ? "person.crop.circle" : "terminal"
+    }
+
     private var who: String {
         if task.builtin { return "Suba" }
+        if task.isReminder { return String(localized: "rappel") }
         return task.command.isEmpty ? agent?.name ?? "" : String(localized: "script")
     }
 
@@ -120,6 +184,7 @@ private struct TaskCard: View {
         let when = date.moment()
         switch result {
         case .running: return isRunning ? String(localized: "Travaille en ce moment") : String(localized: "Lancée \(when)")
+        case .succeeded where task.isReminder: return String(localized: "Envoyé \(when)")
         case .succeeded where task.last.message == nil: return String(localized: "Terminée \(when), rien à dire")
         case .succeeded: return task.rings ? String(localized: "Envoyée \(when)") : String(localized: "Envoyée \(when), sans sonner")
         case .failed: return String(localized: "A échoué \(when)")
@@ -144,6 +209,10 @@ private struct TaskCard: View {
                 choice(String(localized: "Par défaut"), isOn: task.agent == nil) { $0.agent = .some(nil) }
                 ForEach(client.agents) { agent in choice(agent.name, isOn: task.agent == agent.id) { $0.agent = agent.id } }
             }
+            if task.once, task.own != nil {
+                choice(String(localized: "Sa propre discussion"), isOn: task.own == true) { $0.own = task.own != true }
+                    .disabled(client.isOffline)
+            }
             if task.runs != nil, !task.once {
                 Menu("Discussions", systemImage: "bubble.left.and.bubble.right") {
                     choice(String(localized: "Une par exécution"), isOn: task.runs == .apart) { $0.runs = .apart }
@@ -163,6 +232,9 @@ private struct TaskCard: View {
             if isOn { Label(name, systemImage: "checkmark") } else { Text(name) }
         }
     }
+
+    /// What it said stays in its conversation.
+    private func finish() { errand.run { try await client.api.deleteTask(task.id) } }
 
     private func run() {
         errand.run([.conflict: String(localized: "Elle travaille déjà.")]) { try await client.api.runTask(task.id) }

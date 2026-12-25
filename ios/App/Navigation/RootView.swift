@@ -59,7 +59,7 @@ struct TabsView: View {
     var body: some View {
         TabView(selection: $router.tab) {
             Tab(value: Router.Tab.discussions) { DiscussionsScreen() } label: { label("Discussions", .discussions) }.badge(unread)
-            Tab(value: Router.Tab.tasks) { TasksScreen() } label: { label("Tâches", .tasks) }
+            Tab(value: Router.Tab.tasks) { TasksScreen() } label: { label("Tâches", .tasks) }.badge(client.tasks.over.count)
             Tab(value: Router.Tab.files) { FilesScreen() } label: { label("Fichiers", .files) }
             Tab(value: Router.Tab.settings) { SettingsScreen() } label: { label("Réglages", .settings) }
         }

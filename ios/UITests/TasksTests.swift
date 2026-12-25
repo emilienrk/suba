@@ -7,6 +7,12 @@ final class TasksTests: TrialCase {
         app.buttons.matching(NSPredicate(format: "identifier == 'task' AND label CONTAINS %@", name)).firstMatch
     }
 
+    private func open(_ list: String) {
+        let button = app.segmentedControls.buttons[list]
+        XCTAssert(button.waitForExistence(timeout: 15))
+        button.tap()
+    }
+
     private func menu(_ name: String, _ choices: String...) {
         for _ in 0..<4 where !card(name).isHittable { app.swipeUp(velocity: .slow) }
         card(name).press(forDuration: 0.8)
@@ -45,6 +51,7 @@ final class TasksTests: TrialCase {
         try await ask(#"{"action": "create", "name": "\#(name)", "schedule": "0 8 * * 1-5", "prompt": "SAY Trois sujets"}"#)
         try await ask(#"{"action": "create", "name": "\#(script)", "schedule": "0 */6 * * *", "command": "echo raté >&2; exit 1"}"#)
         relaunch(page: "suba://tasks")
+        open("Récurrent")
         XCTAssert(card(name).waitForExistence(timeout: 15) && card(script).waitForExistence(timeout: 15))
         XCTAssert(card(name).label.contains("Du lundi au vendredi à 8 h"), card(name).label)
         XCTAssert(card(script).label.contains("Toutes les 6 h · script"), card(script).label)
@@ -115,6 +122,7 @@ final class TasksTests: TrialCase {
         _ = try await other.sendIncognito(OutgoingMessage(
             text: #"TOOL task {"action": "create", "name": "\#(name)", "schedule": "0 8 * * 1-5", "prompt": "SAY Trois sujets"}"#), to: newID())
         relaunch(page: "suba://tasks")
+        open("Récurrent")
         XCTAssert(card(name).waitForExistence(timeout: 15))
         XCTAssertFalse(card(name).label.contains("Non lu"))
         menu(name, "Lancer maintenant")
@@ -201,10 +209,62 @@ final class TasksTests: TrialCase {
         XCTAssert(card(name).waitForNonExistence(timeout: 10))
     }
 
+    /// What has a date waits, runs, then stays until the user is done with it.
+    func testWhatHasADate() async throws {
+        try launchPaired()
+        let other = try await otherDevice(), number = unique
+        let reminder = "Paul \(number)", stage = "Stage \(number)", later = "Bail \(number)"
+        let clock = DateFormatter()
+        (clock.locale, clock.dateFormat) = (Locale(identifier: "en_US_POSIX"), "yyyy-MM-dd HH:mm")
+        let soon = clock.string(from: .now.addingTimeInterval(100))
+        func ask(_ tool: String) async throws { _ = try await other.sendIncognito(OutgoingMessage(text: "TOOL task \(tool)"), to: newID()) }
+        try await ask(#"{"action": "create", "name": "\#(later)", "schedule": "2099-01-01 10:00", "text": "Relire le bail"}"#)
+        try await ask(#"{"action": "create", "name": "\#(stage)", "schedule": "\#(soon)", "prompt": "SAY Lettre prête"}"#)
+        try await ask(#"{"action": "create", "name": "\#(reminder)", "schedule": "\#(soon)", "text": "Appeler Paul pour le bail"}"#)
+        relaunch(page: "suba://tasks")
+        open("À venir")
+        XCTAssert(card(later).waitForExistence(timeout: 15) && card(stage).waitForExistence(timeout: 15) && card(reminder).waitForExistence(timeout: 15))
+        XCTAssert(card(reminder).label.contains("rappel"), card(reminder).label)
+        XCTAssertLessThan(card(reminder).frame.minY, card(later).frame.minY)
+        menu(stage, "Sa propre discussion")
+        try shoot("tasks-upcoming")
+
+        let over = app.buttons["over"]
+        for _ in 0..<130 where !(over.exists && !card(stage).exists && !card(reminder).exists) { try await Task.sleep(for: .seconds(1)) }
+        XCTAssert(over.exists && !card(reminder).exists)
+        XCTAssertFalse((app.tabBars.buttons["Tâches"].value as? String ?? "").isEmpty, "no badge")
+        try shoot("tasks-over-folded")
+        over.tap()
+        XCTAssert(card(reminder).waitForExistence(timeout: 5) && card(stage).exists)
+        try shoot("tasks-over")
+
+        // In a conversation of its own, named after it. The reminder is a card where it was asked for.
+        card(stage).tap()
+        waitFor("Lettre prête")
+        XCTAssertFalse(app.descendants(matching: .any)["reminder"].exists)
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", stage)).firstMatch.exists)
+        try shoot("tasks-own")
+        back()
+        card(reminder).tap()
+        let shown = app.descendants(matching: .any)["reminder"].firstMatch
+        XCTAssert(shown.waitForExistence(timeout: 10) && shown.label.contains("Appeler Paul pour le bail"), shown.label)
+        try shoot("reminder")
+        back()
+
+        for name in [reminder, stage] {
+            app.buttons["Fait, \(name)"].tap()
+            XCTAssert(card(name).waitForNonExistence(timeout: 10))
+        }
+        menu(later, "Supprimer")
+        app.buttons["Supprimer"].firstMatch.tap()
+        XCTAssert(card(later).waitForNonExistence(timeout: 10))
+    }
+
     /// The server's own can only be paused and started, and has no conversation while all goes well.
     func testTheTaskOfTheServer() async throws {
         try launchPaired()
         relaunch(page: "suba://tasks")
+        open("Récurrent")
         let updates = card("Mises à jour des moteurs")
         XCTAssert(updates.waitForExistence(timeout: 15))
         XCTAssert(updates.label.contains("Tous les jours à 4 h · Suba"), updates.label)
@@ -229,6 +289,7 @@ final class TasksTests: TrialCase {
         let before = chip.value as? String
         try shoot("runs-no-dot")
         app.tabBars.buttons["Tâches"].tap()
+        open("Récurrent")
         XCTAssert(card(name).waitForExistence(timeout: 15))
         menu(name, "Lancer maintenant")
         try await eventually("nothing to read") { card(name).label.contains("Non lu") }

@@ -21,6 +21,7 @@ public struct Block: Codable, Identifiable, Equatable, Sendable {
         case question(Question)
         case phone(PhoneRequest)
         case approval(Approval)
+        case reminder(Reminder)
         case unknown
     }
 
@@ -138,6 +139,14 @@ public struct Block: Codable, Identifiable, Equatable, Sendable {
         public var why: String
     }
 
+    /// Nobody answers it: the user talks about it if they want to. Its text is also that of its message.
+    public struct Reminder: Codable, Equatable, Sendable {
+        public var title: String
+        public var text: String
+        /// When it was due.
+        public var at: Date
+    }
+
     /// Its data, typed. Decoded at each call: a view keeps the result.
     public var content: Content {
         func decoded<Data: Decodable>(_ make: (Data) -> Content) -> Content {
@@ -154,6 +163,7 @@ public struct Block: Codable, Identifiable, Equatable, Sendable {
         case "question": decoded(Content.question)
         case "phone": decoded(Content.phone)
         case "approval": decoded(Content.approval)
+        case "reminder": decoded(Content.reminder)
         default: .unknown
         }
     }
