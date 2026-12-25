@@ -64,12 +64,15 @@ class Visible:
         self._line += first
         for line in others:
             self._show(whole=True)
-            self._gap += "\n" if self._started else ""
+            self._gap += "\n" if self._started or self._gap else ""
             self._line, self._shown = line, 0
         self._show(whole=False)
         return self.text[before:]
 
     def _show(self, whole: bool) -> None:
+        if whole and _TITLE.match(self._line) and not in_code(self.text):  # it ends the text, unless something follows
+            self._gap += self._mask(self._line)
+            return
         if (_MEDIA.match(self._line) or not self._line.strip()) if whole else _may_be_ours(self._line):
             return
         ready = (self._mask if whole else self._mask.beginning)(self._line)
@@ -81,6 +84,11 @@ class Visible:
 def _may_be_ours(line: str) -> bool:
     beginning = re.sub(r"^\W+", "", line)[:len(_LINES[0])]
     return any(name.startswith(beginning) for name in _LINES)
+
+
+def in_code(text: str) -> bool:
+    """This text ends inside a block of code."""
+    return text.count("```") % 2 == 1
 
 
 def split_media(text: str) -> tuple[str, list[str]]:

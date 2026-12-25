@@ -548,6 +548,29 @@ async def test_the_first_answer_names_the_conversation(suba: Harness, answer: st
     assert suba.app.rows["conversations"]["main"]["title"] == title
 
 
+@pytest.mark.parametrize(("answer", "text", "title"), [
+    ("It is up.\\n\\nTITLE: Server status", "It is up.", "Server status"),
+    ("It is up.\\nTITLE: Server status\\n", "It is up.", "Server status"),
+    ("Write:\\n```\\nTITLE: Dune\\n```", "Write:\n```\nTITLE: Dune\n```", None),
+    ("The line\\nTITLE: Dune\\nis wrong", "The line\nTITLE: Dune\nis wrong", None)])
+async def test_the_title_of_an_answer_in_two_parts(suba: Harness, answer: str, text: str, title: str | None) -> None:
+    suba.mode("claude", "local_agent")
+    await suba.start()
+    suba.app.say(f"SAY {answer}")
+    running = await suba.until(lambda: next((one for one in suba.engine._turns.values() if one.turn.run.result), None))
+    late = App()
+    late.connect(suba.service)
+    await suba.until(lambda: late.live)
+    for app in (suba.app, late):  # one that saw it being written, and one that arrives while Claude waits
+        shown = "\n".join(part for part in app.live[running.turn.id].values() if isinstance(part, str))
+        assert ("Server status" in shown, "Dune" in shown) == (False, title is None)
+    await late.disconnect()
+    suba.release("background")
+    assert (await suba.ends())["text"] == f"{text}\n\nlocal_agent KIWI"
+    if title:
+        assert suba.app.rows["conversations"]["main"]["title"] == title
+
+
 async def test_a_title_that_nobody_asked_for_is_neither_shown_nor_kept(suba: Harness) -> None:
     await suba.start()
     await suba.exchange("SAY It is up.\\nTITLE: Server status")

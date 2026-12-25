@@ -16,7 +16,7 @@ from .events import Event, Events
 from .run import Action, Failure, Observer
 from .store import Agent, Block, Message, Session, Step, Store, Taken
 from .turn import Turn
-from .visible import Mask, Visible, split_media, split_title
+from .visible import Mask, Visible, in_code, split_media, split_title
 
 if TYPE_CHECKING:
     from .engine import Choice, Engine
@@ -39,12 +39,14 @@ class Recorder(Observer):
     What it writes is its answer until it does something else: that text then becomes a step, like the actions."""
 
     def __init__(self, store: Store, events: Events, answer_id: str, mask: Mask | None = None,
-                 on_work: Callable[[], None] = lambda: None) -> None:
+                 on_work: Callable[[], None] = lambda: None, titled: bool = False) -> None:
         self._store = store
         self._events = events
         self._answer_id = answer_id
         self._mask = mask or Mask()
         self._on_work = on_work  # called when the agent first says or does something, each time it is started
+        self._titled = titled  # its answer may end with a title, which is for the server
+        self.title = ""
         self.worked = False
         self._open: dict[str, Step] = {}
         self._n = 1  # the number of the next step, which is also the text being written
@@ -84,8 +86,12 @@ class Recorder(Observer):
         step = self._open.pop(call) if call in self._open else self._add(action)
         self._show(self._store.end_step(step, ok))
 
-    def answered(self, text: str) -> None:
-        self._answered = text
+    def answered(self, text: str, more: bool = False) -> None:
+        shorter, title = split_title(text) if self._titled else (text, "")
+        # Now: it does not end the answer any more if something follows. In a block of code, it is part of the answer.
+        if title and not in_code(text[:text.rindex("TITLE:")]):
+            text, self.title = shorter, self._mask(title)
+        self._answered = "\n\n".join(part for part in (self._answered if more else "", text) if part)
         self._start_text(self._n + 1)
 
     def paused(self) -> None:
@@ -96,7 +102,7 @@ class Recorder(Observer):
         for step in self._live_texts:
             self._live(step, text="")
         self._live_texts.clear()
-        self.worked, self._answered = False, ""
+        self.worked, self._answered, self.title = False, "", ""
         self._open.clear()
         self._start_text(self._n)
 
@@ -222,7 +228,8 @@ class ChatTurn:
         first = next(iter(self._store.turn_messages(taken.answer.id)), None)
         self._own_command = first is not None and self._commands.is_own(first.text)
         self._unnamed = not conversation.titled and not self._own_command
-        self._recorder = Recorder(self._store, engine.events, taken.answer.id, engine.vault.mask, self._on_work)
+        self._recorder = Recorder(self._store, engine.events, taken.answer.id, engine.vault.mask, self._on_work,
+                                  titled=True)
         self._joining = asyncio.Lock()
         self._files: dict[str, str] = {}  # what the agent can read of the shared files, as they were at the start
         self._told: list[Block] = []  # what the last prompt says of the blocks that the user changed
@@ -372,7 +379,7 @@ class ChatTurn:
         """The answer, without the title that may end it. Some models go on giving one after the first answer."""
         text, title = split_title(text)
         if self._turn.ok and self._unnamed:
-            self._store.name(self._conversation_id, title)
+            self._store.name(self._conversation_id, title or self._recorder.title)
         return text
 
     # ── messages that join it ──

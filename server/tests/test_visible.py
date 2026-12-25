@@ -15,7 +15,7 @@ def shown(pieces: list[str], *secrets: str) -> str:
 @pytest.mark.parametrize(("text", "expected"), [
     ("It is up", "It is up"), ("It is up.\n\n", "It is up."), ("It is up.\nTIT", "It is up."),
     ("It is up.\n\n**TITLE: Server", "It is up."), ("It is up.\n\nThe disk", "It is up.\n\nThe disk"), ("TI", ""),
-    ("TITLE: a\nmore text", "TITLE: a\nmore text"), ("Title", "Title"), ("- one\n- ", "- one"),
+    ("It is up.\nTITLE: a\n", "It is up."), ("TITLE: a\nmore text", "TITLE: a\nmore text"), ("Title", "Title"), ("- one\n- ", "- one"),
     ("Here:\nMEDIA:/a/b.png\n\nDone", "Here:\n\n\nDone"), ("Here:\nMEDIA:/a/b", "Here:"), ("MED", ""), ("MEDal", "MEDal")])
 def test_lines_for_the_server_are_never_shown(text: str, expected: str) -> None:
     assert shown([text]) == shown(list(text)) == expected

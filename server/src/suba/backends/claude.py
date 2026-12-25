@@ -111,10 +111,8 @@ class Claude(Backend):
         if event.get("is_error") or event.get("subtype") != "success":
             errors = "; ".join(str(error) for error in event.get("errors") or ())
             run.finish(False, error=errors or str(event.get("result") or event.get("subtype")))
-        elif run.result is not None and run.result.ok and run.result.text:
-            run.finish(True, f"{run.result.text}\n\n{text_of(event, 'result')}")
-        else:
-            run.finish(True, text_of(event, "result"))
+        else:  # another one comes for a message of the last moment, or for what it had left at work
+            run.finish(True, text_of(event, "result"), more=True)
 
     async def login_problem(self) -> str:
         if os.geteuid() == 0:

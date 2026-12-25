@@ -79,8 +79,8 @@ class Observer:
     def action_ended(self, call: str, action: Action, ok: bool) -> None:
         """Some CLIs only report an action once it is over: it was then never started."""
 
-    def answered(self, text: str) -> None:
-        """The whole answer. Another one replaces it when a message came at the last moment and was answered too."""
+    def answered(self, text: str, more: bool = False) -> None:
+        """The whole answer. Another one replaces it, or follows it when there is `more`."""
 
     def paused(self) -> None:
         """The agent was paused between two actions, and goes on with new messages."""
@@ -139,15 +139,19 @@ class Run:
     process: asyncio.subprocess.Process | None = None
     _input: asyncio.StreamWriter | None = None
 
-    def finish(self, ok: bool, text: str = "", error: str = "") -> None:
-        if ok and self.compacted and not text.strip():
+    def finish(self, ok: bool, text: str = "", error: str = "", more: bool = False) -> None:
+        """`more`: this text follows the one of the last result, in the same answer."""
+        former = self.result.text if more and self.ok and self.result else ""
+        text = text.strip()
+        if ok and self.compacted and not (former or text):
             text = "Conversation compacted."
-        ok = ok and bool(text.strip() or not self.unreadable)  # rather a failure than an answer without its text
-        self.result = Result(ok, text.strip(), error.strip())
+        whole = "\n\n".join(part for part in (former, text) if part)
+        ok = ok and bool(whole or not self.unreadable)  # rather a failure than an answer without its text
+        self.result = Result(ok, whole, error.strip())
         self.settled = True
         self.answered_at = time.time()
         if ok:
-            self.observer.answered(self.result.text)
+            self.observer.answered(text, more=bool(former))
 
     def model_answers(self) -> None:
         """A new message of the agent begins: it has read what the CLI took for it."""
