@@ -251,10 +251,27 @@ final class TasksTests: TrialCase {
         try shoot("reminder")
         back()
 
-        for name in [reminder, stage] {
-            app.buttons["Fait, \(name)"].tap()
-            XCTAssert(card(name).waitForNonExistence(timeout: 10))
-        }
+        // Done, it goes to the history, from where it comes back.
+        let history = app.buttons["history"]
+        app.buttons["Fait, \(reminder)"].tap()
+        XCTAssert(card(reminder).waitForNonExistence(timeout: 10) && history.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !history.isHittable { app.swipeUp(velocity: .slow) }
+        history.tap()
+        XCTAssert(card(reminder).waitForExistence(timeout: 5) && card(reminder).label.contains("Fait à"), card(reminder).label)
+        try shoot("tasks-history")
+        app.buttons["Annuler, \(reminder)"].tap()
+        XCTAssert(app.buttons["Fait, \(reminder)"].waitForExistence(timeout: 10))
+        app.buttons["Fait, \(reminder)"].tap()
+        XCTAssert(app.buttons["Annuler, \(reminder)"].waitForExistence(timeout: 10))
+
+        // Its agent works on it at once.
+        menu(stage, "Fait, et préviens l’agent")
+        XCTAssert(app.buttons["Annuler, \(stage)"].waitForExistence(timeout: 10))
+        for _ in 0..<4 where !card(stage).isHittable { app.swipeUp(velocity: .slow) }
+        card(stage).tap()
+        waitFor("Fait : \(stage)")
+        try shoot("tasks-told")
+        back()
         menu(later, "Supprimer")
         app.buttons["Supprimer"].firstMatch.tap()
         XCTAssert(card(later).waitForNonExistence(timeout: 10))

@@ -253,6 +253,9 @@
     "Annuler la lecture" : {
 
     },
+    "Annuler, %@" : {
+
+    },
     "ANSWER" : {
       "comment" : "Words of a notification: the server only sends this key.",
       "extractionState" : "manual",
@@ -831,7 +834,13 @@
     "Fait" : {
 
     },
+    "Fait %@" : {
+
+    },
     "Fait, %@" : {
+
+    },
+    "Fait, et préviens l’agent" : {
 
     },
     "Fermer" : {

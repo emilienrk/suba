@@ -215,7 +215,10 @@ A reminder is a task that only tells you something: "tomorrow at 6 pm, remind me
 without waking an agent, as a card in the conversation where you asked for it. Answer there, and the agent knows what it is about.
 
 What happens once stays under **À traiter** after its time, until you touch **Fait**. The tab shows how many are waiting. What it said
-stays in its conversation. A task that had nothing to say goes by itself. To put one off, use **Changer l’horaire**, or ask.
+stays in its conversation, which also keeps a line that it is done: its agent knows it at your next message. **Fait, et préviens
+l’agent**, in the menu of a long press, wakes it at once, to bring its files or its notes up to date. What is done goes to
+**Historique** for 30 days, where **Annuler** takes it back, and the agent hears of that too. A task that had nothing to say goes by
+itself. To put one off, use **Changer l’horaire**, or ask.
 
 What happens once answers in the conversation where you asked for it. With **Sa propre discussion**, in the menu of a long press, it
 gets a new one, with its agent and its name. That is always so for a task that you give to another agent. To change several at once,

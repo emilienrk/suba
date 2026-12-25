@@ -95,6 +95,12 @@ extension String {
         if let written = wholeMatch(of: /The message below was written by the agent (.+), and approved by the user\./) {
             return String(localized: "Écrit par \(String(written.1)), avec ton accord", bundle: .module)
         }
+        if let done = prefixMatch(of: /\(The user marked the task "(.+)" as done, in the app\./) {
+            return String(localized: "Fait : \(String(done.1))", bundle: .module)
+        }
+        if let undone = wholeMatch(of: /\(The user took that back, in the app: the task "(.+)" is not done\.\)/) {
+            return String(localized: "Pas fait, finalement : \(String(undone.1))", bundle: .module)
+        }
         let form = "Form filled in:"
         if hasPrefix(form) { return String(localized: "Formulaire rempli :", bundle: .module) + dropFirst(form.count) }
         guard let voice = wholeMatch(of: /Vocal (\d{4})-(\d\d)-(\d\d) (\d\d)h(\d\d)\.aac/)?.output,

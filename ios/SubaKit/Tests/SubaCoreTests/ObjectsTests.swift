@@ -56,9 +56,11 @@ import Testing
             task("late", ["next_run": 1_900_000_000]), task("paused", ["text": "", "own": false, "over": false]),
             task("soon", ["next_run": 1_800_000_000, "text": "Appeler Paul"]),
             task("first", ["over": true, "last": ["started_at": 1_700_000_000]]), task("second", ["over": true, "last": ["started_at": 1_700_000_100]]),
+            task("old", ["over": false, "done_at": 1_700_000_200]), task("recent", ["over": false, "done_at": 1_700_000_300]),
             task("server", ["once": false, "builtin": true]), task("daily", ["once": false]),
         ]
         #expect(tasks.over.map(\.id) == ["second", "first"] && tasks.upcoming.map(\.id) == ["soon", "late", "paused"])
+        #expect(tasks.done.map(\.id) == ["recent", "old"])
         #expect(tasks.recurring.map(\.id) == ["daily", "server"] && tasks.filter(\.isReminder).map(\.id) == ["soon"])
         var changes = TaskChanges()
         changes.own = true
@@ -115,6 +117,9 @@ import Testing
         #expect(try answered("Done. The iPhone answered: {}", kind: "event") == "L’iPhone a répondu")
         #expect(try answered("Form filled in:\n- Nom : Camille", kind: "chat") == "Formulaire rempli :\n- Nom : Camille")
         #expect("The message below was written by the agent Coach, and approved by the user.".inUserWords == "Écrit par Coach, avec ton accord")
+        #expect(#"(The user marked the task "Visa "D"" as done, in the app.)"#.inUserWords == #"Fait : Visa "D""#)
+        #expect(#"(The user marked the task "Visa" as done, in the app. They want what you keep about it"#.inUserWords == "Fait : Visa")
+        #expect(#"(The user took that back, in the app: the task "Visa" is not done.)"#.inUserWords == "Pas fait, finalement : Visa")
         #expect(try answered("The user refused.", kind: "chat", id: "m") == "The user refused.", "the user wrote it")
 
         func name(_ title: String) -> String { Conversation(id: "c", choice: .init(agent: "a"), title: title, at: .now).name }

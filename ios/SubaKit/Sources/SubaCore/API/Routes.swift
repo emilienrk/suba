@@ -284,6 +284,15 @@ extension API {
         _ = try await call(.delete, "/tasks/\(id)")
     }
 
+    /// The agent of its conversation hears of it with the next message, or at once with `wake`.
+    public func finishTask(_ id: String, wake: Bool = false) async throws {
+        _ = try await call(.post, "/tasks/\(id)/done", body: ["wake": wake])
+    }
+
+    public func unfinishTask(_ id: String) async throws {
+        _ = try await call(.delete, "/tasks/\(id)/done")
+    }
+
     public func runTask(_ id: String) async throws {
         _ = try await call(.post, "/tasks/\(id)/run")
     }

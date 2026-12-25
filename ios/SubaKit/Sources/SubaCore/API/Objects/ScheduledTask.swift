@@ -32,7 +32,9 @@ public struct ScheduledTask: Codable, Identifiable, Equatable, Sendable {
     public var own: Bool?
     /// With `once`: it ran, and the user is not done with it.
     public var over: Bool?
-    /// Null: paused, or over.
+    /// When the user was done with it. It is not `over` any more, and goes after a while.
+    public var doneAt: Date?
+    /// Null: paused, over or done.
     public var nextRun: Date?
     public var once: Bool
     public var rings: Bool
@@ -56,7 +58,12 @@ extension [ScheduledTask] {
 
     /// Those with a date that did not come, the soonest first, and the paused ones at the end.
     public var upcoming: [ScheduledTask] {
-        filter { $0.once && !$0.isOver }.sorted { ($0.nextRun ?? .distantFuture) < ($1.nextRun ?? .distantFuture) }
+        filter { $0.once && !$0.isOver && $0.doneAt == nil }.sorted { ($0.nextRun ?? .distantFuture) < ($1.nextRun ?? .distantFuture) }
+    }
+
+    /// Those that the user was done with, the latest first.
+    public var done: [ScheduledTask] {
+        filter { $0.doneAt != nil }.sorted { ($0.doneAt ?? .distantPast) > ($1.doneAt ?? .distantPast) }
     }
 
     /// Those that repeat. The server's own come last.
