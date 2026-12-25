@@ -4,6 +4,7 @@ import json
 import sqlite3
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -22,6 +23,12 @@ from .conftest import Harness
 NOW = datetime(2026, 12, 24, 18, 0, tzinfo=ZoneInfo("Europe/Paris")).timestamp()
 HOUR = 3600.0
 MORNING = NOW + 14 * HOUR
+
+
+@pytest.fixture(autouse=True)
+def before(monkeypatch: pytest.MonkeyPatch) -> None:
+    """What the server looks at by itself when it starts is the day of these tests too, not that of today."""
+    monkeypatch.setattr("suba.review.time", SimpleNamespace(time=lambda: NOW))
 
 
 def said(suba: Harness, text: str, conversation: str = "main", *, at: float = NOW, agent: str = "assistant",
