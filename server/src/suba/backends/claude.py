@@ -17,6 +17,7 @@ from .base import Backend, describe
 # Tools that need a person in front of the terminal, or that die with the process.
 _DISALLOWED = ("AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "CronCreate", "CronDelete", "CronList",
                "ScheduleWakeup", "RemoteTrigger", "PushNotification")
+_AGENTS = ("local_agent", "local_workflow")  # the background tasks that always end, unlike a command or a monitor
 _WINDOWS = {"five_hour": "5 h", "seven_day": "week"}
 
 
@@ -69,6 +70,9 @@ class Claude(Backend):
         elif kind == "system" and event.get("subtype") == "compact_boundary":
             run.compacted = True
             run.context = Context()
+        elif kind == "system" and event.get("subtype") == "background_tasks_changed":  # all of them, each time
+            agents = [task.get("task_type") in _AGENTS for task in event.get("tasks") or () if not task.get("ambient")]
+            run.agents_left, run.commands_left = any(agents), not all(agents)
         elif kind == "stream_event" and not event.get("parent_tool_use_id"):
             inner = event.get("event") or {}
             if inner.get("type") == "message_start":

@@ -1,10 +1,12 @@
 """Whole turns: from a message to its answer, for each CLI."""
 
+import asyncio
 import re
 from pathlib import Path
 
 import pytest
 
+from suba import run
 from suba.config import BACKENDS
 from suba.context import CONTEXT_CHARS
 from suba.service import Refused
@@ -402,6 +404,42 @@ async def test_opencode_does_not_wait_for_a_background_shell(suba: Harness) -> N
     await suba.start("opencode")
     suba.app.say("hello")
     await suba.until(lambda: "ECHO hello" in suba.app.texts(), timeout=5)
+
+
+@pytest.mark.parametrize("kind", ["local_agent", "local_bash"])
+async def test_claude_reports_on_what_it_left_at_work(suba: Harness, kind: str) -> None:
+    suba.mode("claude", kind)
+    await suba.start()
+    suba.app.say("hello")
+    await suba.until(lambda: suba.app.answers() and suba.app.live.get(suba.app.answers()[0]["id"], {}).get(3) == "ECHO hello")
+    await asyncio.sleep(3 * run.GRACE_S)
+    suba.release("background")
+    assert (await suba.ends())["text"] == f"ECHO hello\n\n{kind} KIWI"
+
+
+async def test_claude_is_not_kept_by_a_command_that_never_ends(suba: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run, "COMMANDS_S", 0.5)
+    suba.mode("claude", "local_bash")
+    await suba.start()
+    assert await suba.exchange("hello") == "ECHO hello"
+
+
+async def test_what_claude_waits_for_can_be_stopped(suba: Harness) -> None:
+    suba.mode("claude", "local_agent")
+    await suba.start()
+    suba.app.say("hello")
+    await suba.until(lambda: suba.app.answers() and suba.app.live.get(suba.app.answers()[0]["id"], {}).get(3) == "ECHO hello")
+    await suba.service.stop("main")
+    assert (await suba.ends("stopped"))["text"] == "ECHO hello"
+
+
+async def test_what_claude_waits_for_ends_with_the_time_of_a_turn(suba: Harness) -> None:
+    suba.mode("claude", "local_agent")
+    await suba.start()
+    suba.engine.timeout_s = 1.5
+    suba.app.say("hello")
+    failed = await suba.ends("failed")
+    assert (failed["failure"], failed["text"]) == ("timeout", "ECHO hello")
 
 
 @pytest.mark.parametrize(("agent", "model", "expected"), [

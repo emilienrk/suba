@@ -24,6 +24,17 @@ def read_joined() -> list[str]:
     return texts
 
 
+def report_later(kind: str, session: str) -> None:
+    """Its answer is given, and a work of this kind goes on. Once it ends, a turn that nobody asked for tells of it."""
+    answer("HOLD background", {})
+    emit({"type": "system", "subtype": "task_notification", "task_id": "b1", "status": "completed", "summary": "KIWI"})
+    emit({"type": "system", "subtype": "background_tasks_changed", "tasks": []})
+    emit({"type": "system", "subtype": "init", "session_id": session})
+    emit({"type": "stream_event", "event": {"type": "message_start"}})
+    emit({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": f"{kind} KIWI"}}})
+    result(f"{kind} KIWI", session, origin={"kind": "task-notification"})
+
+
 def transcript(session: str) -> Path:
     return HOME / ".claude" / "projects" / "folder" / f"{session}.jsonl"
 
@@ -101,11 +112,16 @@ def main() -> None:
         answer(message, server)
     if mode("claude") == "child":
         leave_child()
+    background = mode("claude") if mode("claude") in ("local_agent", "local_bash") else ""
+    if background:
+        emit({"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": "b1", "task_type": background}]})
     anchor = str(uuid.uuid4())
     remember(transcript(session), session, uuid=anchor, answer=text)
     emit({"type": "assistant", "uuid": anchor, "message": {"content": [], "model": "claude-test",
           "usage": {"input_tokens": 1000, "cache_read_input_tokens": 500, "cache_creation_input_tokens": 400, "output_tokens": 100}}})
     result(text, session, modelUsage={"claude-test": {"contextWindow": 8000, "inputTokens": 50000}})
+    if background:
+        report_later(background, session)
     sys.stdin.read()  # like the real one: it exits once its input ends
 
 
