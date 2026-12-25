@@ -9,7 +9,7 @@ from typing import Any, ClassVar
 from ..process import agent_environment, stop_group
 from ..run import Action, Failure, Run
 from ..usage import Context, Window, count
-from .base import Backend, describe
+from .base import Backend, describe, text_of
 
 _MAX_INSTRUCTIONS = 128 * 1024  # bytes of AGENTS.md: codex stops at 32 KiB otherwise
 _TOOLS = ("command_execution", "file_change", "mcp_tool_call", "web_search")
@@ -53,7 +53,7 @@ class Codex(Backend):
             run.tool_ended(str(item.get("id")), ok=ok, action=_describe_item(item))
         elif kind == "item.completed" and item.get("type") == "agent_message":
             run.step += 1
-            run.add_text(str(item.get("text") or ""))
+            run.add_text(text_of(item, "text"))
         elif kind == "turn.completed":
             run.finish(True, run.texts.get(run.step, ""))
         elif kind == "turn.failed":

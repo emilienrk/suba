@@ -8,7 +8,7 @@ import re
 import secrets
 import time
 import unicodedata
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Collection, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
@@ -924,14 +924,13 @@ class Store:
         resumes = again is not None and not any(message.turn_id == answer_id for message in messages)
         return Taken(answer, again is not None, resumes, earlier)
 
-    def join(self, answer: Message, session_id: int | None, messages: list[Message]) -> list[Message]:
-        """Give waiting messages to a turn at work. Its answer moves after them.
-
-        `session_id` is the session that hears them, once it is known to work."""
+    def join(self, answer: Message, messages: list[Message]) -> list[Message]:
+        """Give waiting messages to a turn at work. Its answer moves after them. No session knows them yet: see `given`
+        and `heard`."""
         if messages:
             with self.write() as revision:
                 for message in messages:
-                    self._update(message.id, status="done", finished=revision, turn_id=answer.id, session_id=session_id)
+                    self._update(message.id, status="done", finished=revision, turn_id=answer.id)
                 self._update(answer.id, position=self._next_position(answer.conversation_id))
         return messages
 
@@ -1090,14 +1089,23 @@ class Store:
         with self.write():
             self._db.execute("INSERT OR IGNORE INTO expired_sessions VALUES (?, ?, ?)", (backend, cli_id, str(folder)))
 
-    def given(self, answer_id: str, session_id: int, revision: int, seen: dict[str, str]) -> None:
-        """The CLI works on its prompt: its session now knows everything finished up to this revision."""
+    def given(self, answer_id: str, session_id: int, revision: int, seen: dict[str, str],
+              unread: Collection[str] = ()) -> None:
+        """The CLI works on its prompt: its session now knows everything finished up to this revision, and the messages
+        of the turn, but those that joined it and that the agent has not read."""
         with self.write():
             self._db.execute("UPDATE sessions SET given_through = ?, seen = ? WHERE id = ?",
                              (revision, json.dumps(seen), session_id))
             self._db.execute("UPDATE messages SET session_id = ?, given_through = ? WHERE id = ?",
                              (session_id, revision, answer_id))
-            self._db.execute("UPDATE messages SET session_id = ? WHERE turn_id = ?", (session_id, answer_id))
+            self._db.execute("UPDATE messages SET session_id = ? WHERE turn_id = ? AND id NOT IN "
+                             "(SELECT value FROM json_each(?))", (session_id, answer_id, json.dumps(list(unread))))
+
+    def heard(self, session_id: int, messages: Collection[str]) -> None:
+        """The agent has read these messages, which joined its turn."""
+        with self.write():
+            self._db.executemany("UPDATE messages SET session_id = ? WHERE id = ?",
+                                 [(session_id, message) for message in messages])
 
     def sessions(self, conversation_id: str) -> list[Session]:
         return self._all(Session, "SELECT * FROM sessions WHERE conversation_id = ?", conversation_id)

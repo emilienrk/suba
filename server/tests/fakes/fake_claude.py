@@ -13,6 +13,28 @@ def result(text: str, session: str, **more: object) -> None:
     emit({"type": "result", "subtype": "success", "is_error": False, "session_id": session, "result": text, **more})
 
 
+def read_joined() -> list[str]:
+    """The messages that came while it worked: it takes them between two actions, and says so."""
+    texts = []
+    while select.select([sys.stdin], [], [], 0)[0] and (line := sys.stdin.readline()):
+        message = json.loads(line)
+        texts.append(message["message"]["content"])
+        for state in ("queued", "started") if message.get("uuid") else ():
+            emit({"type": "command_lifecycle", "command_uuid": message["uuid"], "state": state})
+    return texts
+
+
+def report_later(kind: str, session: str) -> None:
+    """Its answer is given, and a work of this kind goes on. Once it ends, a turn that nobody asked for tells of it."""
+    answer("HOLD background", {})
+    emit({"type": "system", "subtype": "task_notification", "task_id": "b1", "status": "completed", "summary": "KIWI"})
+    emit({"type": "system", "subtype": "background_tasks_changed", "tasks": []})
+    emit({"type": "system", "subtype": "init", "session_id": session})
+    emit({"type": "stream_event", "event": {"type": "message_start"}})
+    emit({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": f"{kind} KIWI"}}})
+    result(f"{kind} KIWI", session, origin={"kind": "task-notification"})
+
+
 def transcript(session: str) -> Path:
     return HOME / ".claude" / "projects" / "folder" / f"{session}.jsonl"
 
@@ -29,7 +51,7 @@ def main() -> None:
                         "Paste code here if prompted > ", with_code=True)
         return
     if sys.argv[1:] == ["update"]:
-        if mode("claude") == "updated":
+        if mode("claude").startswith("updated"):
             (DIRECTORY / "claude-updated").touch()
         sys.exit(1 if mode("claude") == "update-fails" else 0)
     if sys.argv[1:2] == ["purge"]:
@@ -77,22 +99,36 @@ def main() -> None:
     server = json.loads(Path(option("--mcp-config")).read_text())["mcpServers"]["suba"]
     emit({"type": "stream_event", "event": {"type": "message_start"}})
     emit({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Looking."}}})
-    emit({"type": "assistant", "message": {"model": "claude-test", "usage": {"input_tokens": 900, "output_tokens": 100}, "content": [
-        {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls projects"}}]}})
+    if mode("claude") != "updated-no-tool":
+        emit({"type": "assistant", "message": {"model": "claude-test", "usage": {"input_tokens": 900, "output_tokens": 100}, "content": [
+            {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls projects"}}]}})
+    if mode("claude") in ("odd", "updated-odd"):
+        emit({"type": "assistant", "message": "hunter2"})
     work(mode("claude"))
     emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}})
     text = answer(prompt, server)
-    while mode("claude") == "steer" and select.select([sys.stdin], [], [], 0)[0]:
-        text += " ALSO " + json.loads(sys.stdin.readline())["message"]["content"]
+    joined = read_joined() if mode("claude") == "steer" else []
+    text += "".join(f" ALSO {message}" for message in joined)
     emit({"type": "stream_event", "event": {"type": "message_start"}})
     emit({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": text}}})
+    for message in joined:
+        answer(message, server)
     if mode("claude") == "child":
         leave_child()
+    background = mode("claude") if mode("claude") in ("local_agent", "local_bash") else ""
+    if background:
+        emit({"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": "b1", "task_type": background}]})
     anchor = str(uuid.uuid4())
     remember(transcript(session), session, uuid=anchor, answer=text)
     emit({"type": "assistant", "uuid": anchor, "message": {"content": [], "model": "claude-test",
           "usage": {"input_tokens": 1000, "cache_read_input_tokens": 500, "cache_creation_input_tokens": 400, "output_tokens": 100}}})
+    if mode("claude") == "odd-end":
+        emit({"type": "result", "subtype": "success", "is_error": False, "result": {"text": "hunter2"}})
+        sys.stdin.read()
+        return
     result(text, session, modelUsage={"claude-test": {"contextWindow": 8000, "inputTokens": 50000}})
+    if background:
+        report_later(background, session)
     sys.stdin.read()  # like the real one: it exits once its input ends
 
 

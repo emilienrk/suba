@@ -66,6 +66,8 @@ def main() -> None:
     emit({"type": "item.completed", "item": {"id": "item_1", "type": "agent_message", "text": "Looking."}})
     call = {"id": "item_2", "type": "command_execution", "command": "bash -lc 'ls projects'"}
     emit({"type": "item.started", "item": {**call, "exit_code": None, "status": "in_progress"}})
+    if current == "odd":
+        emit({"type": "item.completed", "item": "hunter2"})
     work(current)
     emit({"type": "item.completed", "item": {**call, "exit_code": 0, "status": "completed"}})
     if current == "quota-after-action":
@@ -74,7 +76,7 @@ def main() -> None:
     if current == "steer" and "while you were working" not in prompt:
         pause_for(20)
     text = answer(prompt, toml_server(Path(".codex/config.toml").read_text()))
-    emit({"type": "item.completed", "item": {"id": "item_3", "type": "agent_message", "text": text}})
+    emit({"type": "item.completed", "item": {"id": "item_3", "type": "agent_message", "text": {"was": text} if current == "odd-end" else text}})
     remember(rollout(session), session, type="event_msg", payload={"type": "token_count", "info": {
         "total_token_usage": {"total_tokens": 90000}, "last_token_usage": {"total_tokens": 4000}, "model_context_window": 16000}})
     emit({"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 5}})

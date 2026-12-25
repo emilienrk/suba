@@ -32,6 +32,7 @@ class Backend(ABC):
     live_input: ClassVar[bool] = False  # takes messages on stdin while it works; the others are paused and resumed
     withholds: ClassVar[tuple[str, ...]] = ("terminal", "web")  # the rights that it can be deprived of
     can_fork: ClassVar[bool] = False  # a new session can start from a copy of another
+    last_event: ClassVar[str] = ""  # the type of its result, for a CLI that then waits for more instead of exiting
     hears_audio: ClassVar[bool] = False
     expands_commands: ClassVar[bool] = False  # runs /commands and /skills itself in unattended mode
     forwarded: ClassVar[tuple[str, ...]] = ()  # the CLI's own commands that are work, not settings
@@ -73,8 +74,8 @@ class Backend(ABC):
     def on_event(self, run: Run, event: dict[str, Any]) -> None:
         """Record one JSON event of the CLI in the run."""
 
-    def input_line(self, prompt: str) -> str:
-        """A message for a CLI with live_input."""
+    def input_line(self, prompt: str, message: str = "") -> str:
+        """A message for a CLI with live_input. With an id, a UUID, the CLI says when it is read: see Run.on_read."""
         raise NotImplementedError
 
     # ── understanding its failures ──
@@ -176,6 +177,13 @@ class Backend(ABC):
     async def context(self, session: str) -> Context | None:
         """Session measurement, when available independently of turn events."""
         return None
+
+
+def text_of(values: dict[str, Any], key: str) -> str:
+    """A text of the answer. Raises LookupError or TypeError when it is not there any more, which must not go unseen."""
+    if not isinstance(text := values[key], str):
+        raise TypeError(key)
+    return text
 
 
 def describe(tool: object, parameters: object, kind: str = "") -> Action:

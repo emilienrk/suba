@@ -12,11 +12,12 @@ from ..agents import claude_mcp_config, claude_settings
 from ..files import remove_all
 from ..run import Access, Failure, Run
 from ..usage import Context, Window, count
-from .base import Backend, describe
+from .base import Backend, describe, text_of
 
 # Tools that need a person in front of the terminal, or that die with the process.
 _DISALLOWED = ("AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "CronCreate", "CronDelete", "CronList",
                "ScheduleWakeup", "RemoteTrigger", "PushNotification")
+_AGENTS = ("local_agent", "local_workflow")  # the background tasks that always end, unlike a command or a monitor
 _WINDOWS = {"five_hour": "5 h", "seven_day": "week"}
 
 
@@ -24,6 +25,7 @@ class Claude(Backend):
     name = "claude"
     label = "Claude"
     live_input = True
+    last_event = "result"
     can_fork = True
     expands_commands = True
     installer = "https://claude.ai/install.sh"
@@ -54,8 +56,9 @@ class Claude(Backend):
             arguments.append("--fork-session")
         return [*arguments, *self.settings.extra_args], self.input_line(prompt)
 
-    def input_line(self, prompt: str) -> str:
-        return json.dumps({"type": "user", "message": {"role": "user", "content": prompt}}) + "\n"
+    def input_line(self, prompt: str, message: str = "") -> str:
+        identity = {"uuid": message} if message else {}
+        return json.dumps({"type": "user", **identity, "message": {"role": "user", "content": prompt}}) + "\n"
 
     def environment(self, env: dict[str, str], access: Access = Access()) -> dict[str, str]:  # noqa: B008
         return {**env, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
@@ -68,11 +71,13 @@ class Claude(Backend):
         elif kind == "system" and event.get("subtype") == "compact_boundary":
             run.compacted = True
             run.context = Context()
+        elif kind == "system" and event.get("subtype") == "background_tasks_changed":  # all of them, each time
+            agents = [task.get("task_type") in _AGENTS for task in event.get("tasks") or () if not task.get("ambient")]
+            run.agents_left, run.commands_left = any(agents), not all(agents)
         elif kind == "stream_event" and not event.get("parent_tool_use_id"):
             inner = event.get("event") or {}
             if inner.get("type") == "message_start":
-                run.step += 1
-                run.settled = False
+                run.model_answers()
             elif (inner.get("delta") or {}).get("type") == "text_delta":
                 run.add_text(inner["delta"].get("text", ""))
         elif kind == "assistant":
@@ -90,6 +95,8 @@ class Claude(Backend):
             for block in _blocks(event, "tool_result"):
                 if block.get("tool_use_id") in run.open_tools:
                     run.tool_ended(block["tool_use_id"], ok=not block.get("is_error"))
+        elif kind == "command_lifecycle" and event.get("state") == "started":
+            run.taken.append(str(event.get("command_uuid")))
         elif kind == "rate_limit_event":
             run.usage = event.get("rate_limit_info")
         elif kind == "result":
@@ -101,14 +108,13 @@ class Claude(Backend):
             model = models.get(run.context.model)
             if isinstance(model, dict):
                 run.context.limit = count(model.get("contextWindow"))
-        text = str(event.get("result") or "")
         if event.get("is_error") or event.get("subtype") != "success":
             errors = "; ".join(str(error) for error in event.get("errors") or ())
-            run.finish(False, error=errors or text or str(event.get("subtype")))
+            run.finish(False, error=errors or str(event.get("result") or event.get("subtype")))
         elif run.result is not None and run.result.ok and run.result.text:
-            run.finish(True, f"{run.result.text}\n\n{text}")
+            run.finish(True, f"{run.result.text}\n\n{text_of(event, 'result')}")
         else:
-            run.finish(True, text)
+            run.finish(True, text_of(event, "result"))
 
     async def login_problem(self) -> str:
         if os.geteuid() == 0:

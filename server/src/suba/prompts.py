@@ -294,4 +294,5 @@ string to remove them). A fact is in one change at most.
 
 """
 
-SMOKE_TEST = "Reply with OK"
+# With a tool that all of them have, even without any right: it only reads, and answers here with an error.
+SMOKE_TEST = "Call your tool `task` once, with the action list. Whatever it answers, do nothing else and reply with OK"

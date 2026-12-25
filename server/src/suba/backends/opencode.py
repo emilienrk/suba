@@ -16,7 +16,7 @@ from ..config import Config
 from ..paths import Paths
 from ..run import Access, Failure, Run
 from ..usage import Context, Window, count
-from .base import Backend, describe
+from .base import Backend, describe, text_of
 
 _NO_VARIANT = re.compile(r"Variant unavailable for (\S+): (\S+)")
 
@@ -83,7 +83,7 @@ class OpenCode(Backend):
             run.settled = False
         elif kind == "text":
             separator = "\n\n" if run.texts.get(run.step) else ""
-            run.add_text(separator + str(part.get("text") or ""))
+            run.add_text(separator + text_of(part, "text"))
         elif kind == "tool_use":
             state = part.get("state") or {}
             run.tool_ended(str(part.get("id")), ok=state.get("status") != "error",

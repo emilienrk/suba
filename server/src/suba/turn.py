@@ -31,6 +31,7 @@ class Turn:
     access: Access = field(default_factory=Access)
     on_session: Callable[[str | None], None] = lambda session: None
     on_ready: Callable[[], None] = lambda: None  # the agent runs: messages can join from now on
+    on_read: Callable[[str], None] = lambda message: None  # the agent has read what was sent with this id
     # Takes the messages that wait to join the turn, as one text ("" when there is none).
     take_messages: Callable[[], str] | None = None
 
@@ -68,9 +69,9 @@ class Turn:
         self._stop_asked.set()
         await self.run.stop()
 
-    async def send(self, text: str) -> bool:
-        """Give a message to an agent that takes them while it works."""
-        return await self.run.send(self.backend.input_line(text))
+    async def send(self, text: str, message: str) -> bool:
+        """Give a message to an agent that takes them while it works. on_read tells when it has read it."""
+        return await self.run.send(self.backend.input_line(text, message))
 
     def request_pause(self) -> None:
         """Pause the agent when its current action ends, to hand it the messages of take_messages."""
@@ -98,7 +99,7 @@ class Turn:
 
     def _new_run(self) -> Run:
         return Run(self.id, self.folder, self.model, self.effort, self.session, self.fork, self._session_reported,
-                   self.on_ready, self.observer, self.access)
+                   self.on_ready, self.on_read, self.observer, self.access)
 
     def _next_run(self) -> None:
         self._earlier_actions += self.run.actions

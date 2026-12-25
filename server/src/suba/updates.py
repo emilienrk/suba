@@ -78,9 +78,14 @@ class Updates:
         except TimeoutError:
             return {**result, "problem": "silent"}
         text = turn.run.result.text if turn.run.result and turn.ok else ""
-        if "OK" in text.upper():
-            return result
-        return {**result, "problem": "broken", "detail": (text or turn.run.error)[-300:]}
+        if "OK" not in text.upper():
+            return {**result, "problem": "broken", "detail": (text or turn.run.error)[-300:]}
+        if turn.run.unreadable:
+            events = ", ".join(sorted(turn.run.unreadable))
+            return {**result, "problem": "broken", "detail": f"It sent events that suba cannot read: {events}"}
+        if not turn.actions:
+            return {**result, "problem": "broken", "detail": "No tool call was seen in what it sent"}
+        return result
 
     async def _update_suba(self) -> bool:
         """Whether it has to start again. Goes back when the new version does not start."""

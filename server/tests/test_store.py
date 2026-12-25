@@ -311,7 +311,7 @@ def test_inactive_conversations_are_archived(book: Book) -> None:
 
 @pytest.mark.parametrize("seed", range(20))
 def test_a_session_is_given_everything_once(book: Book, seed: int) -> None:
-    """Random conversations, with several CLIs, failures, stops, lost sessions and tasks that end late."""
+    """Random conversations, with several CLIs, failures, stops, lost sessions, tasks that end late and messages that join."""
     store, dice = book.store, random.Random(seed)
     store.add_conversation("c", "assistant", "Title")
     known: dict[str, set[str]] = {}  # CLI -> what its present session was told, or said itself
@@ -362,13 +362,16 @@ def test_a_session_is_given_everything_once(book: Book, seed: int) -> None:
             store.given(answer.id, session.id, given, {})
         tell(backend, prompt)
         store.receive(next(names), "c", "joins")
-        joined = store.join(answer, session.id if early else None, store.queued("c"))
-        if dice.random() < 0.3:
+        joined = store.join(answer, store.queued("c"))
+        fate, unread = dice.choice(["put back", "read", "unread"]), [message.id for message in joined]
+        if fate == "put back":
             store.put_back(joined)
-        else:
+        elif fate == "read":
             tell(backend, joined)
         if not early:
-            store.given(answer.id, session.id, given, {})
+            store.given(answer.id, session.id, given, {}, unread)
+        if fate == "read":
+            store.heard(session.id, unread)
         known[backend].add(answer.id)
         store.finish(answer, dice.choice(["done", "stopped", "failed", "interrupted"]), "text")
 

@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import secrets
+import uuid
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
@@ -228,6 +229,9 @@ class ChatTurn:
         self._given = 0  # the last prompt holds everything up to this revision
         self._worked = False  # the agent began to work on it
         self._known = False  # and its session is recorded as knowing it
+        # What was sent to it while it works and that it has not read, by the id given to the CLI. Its session does not
+        # know it: if the turn is cut, the next one gives it again.
+        self._unread: dict[str, tuple[list[str], list[Block]]] = {}
         self._backend_name = choice.backend.name
         session = self._session()
         if session is not None and not session.fork:
@@ -237,7 +241,8 @@ class ChatTurn:
             engine.environment(self._agent), engine.timeout_s, choice.model, choice.effort,
             session.cli_id if session else None, fork=session is not None and session.fork, observer=self._recorder,
             access=engine.agents.access(self._agent, self._store.files_of(self._conversation_id)),
-            on_session=self._on_session, on_ready=self.offer, take_messages=self._join_after_pause)
+            on_session=self._on_session, on_ready=self.offer, on_read=self._on_read,
+            take_messages=self._join_after_pause)
 
     async def run(self) -> None:
         with self._engine.running(self._turn, self._recorder, self._agent.id, self._conversation_id) as running:
@@ -277,6 +282,7 @@ class ChatTurn:
 
     def _prompt(self) -> str:
         session = self._session()
+        self._unread.clear()  # after a first attempt, the prompt holds them
         if self._own_command:
             # Alone, or the CLI would not see a command. What its session missed waits for the next message.
             self._given = session.given_through if session else 0
@@ -331,8 +337,15 @@ class ChatTurn:
         if self._worked and not self._known and session is not None:
             self._known = True
             seen = session.seen if self._own_command else agents.digests(self._files)
-            self._store.given(self._answer.id, session.id, self._given, seen)
+            unread = [message for messages, _ in self._unread.values() for message in messages]
+            self._store.given(self._answer.id, session.id, self._given, seen, unread)
             self._store.tell_blocks(self._told)
+
+    def _on_read(self, sent: str) -> None:
+        messages, told = self._unread.pop(sent, ([], []))
+        self._store.tell_blocks(told)
+        if self._known and (session := self._session()):  # otherwise _note_known does it for the whole turn
+            self._store.heard(session.id, messages)
 
     def _end_session(self, overlapped: bool) -> None:
         if self._turn.ok:
@@ -381,21 +394,19 @@ class ChatTurn:
         own = next((n for n, message in enumerate(waiting) if self._commands.is_own(message.text)), len(waiting))
         return [] if self._own_command else waiting[:own]
 
-    def _join(self) -> str:
-        session = self._session() if self._known else None
-        messages = self._store.join(self._answer, session.id if session else None, self._joinable())
+    def _join(self, messages: list[Message], changed: list[Block]) -> str:
+        """Add messages to the turn, and return them as the agent reads them, with the blocks that the user changed."""
+        self._store.join(self._answer, messages)
         # The time comes first for its own sake, and so that a CLI never takes a text such as /etc for a command.
-        if not messages:
-            return ""
-        changed = self._store.changed_blocks(self._conversation_id)
-        self._store.tell_blocks(changed)
         return "\n\n".join(part for part in (context.shown(changed), context.now(self._engine.config.tz),
                                              self._compose(messages)) if part)
 
     def _join_after_pause(self) -> str:
         """For an agent that is started again with these messages: it may refuse them, like any prompt."""
         self._worked = self._known = False
-        return self._join()
+        messages = self._joinable()
+        self._told = self._store.changed_blocks(self._conversation_id) if messages else []
+        return self._join(messages, self._told) if messages else ""
 
     async def _send_waiting(self) -> None:
         """Write the messages that wait to an agent that takes them while it works."""
@@ -404,6 +415,9 @@ class ChatTurn:
                 messages = self._joinable()
                 if not messages:
                     return
-                if not await self._turn.send(self._join()):  # it just ended: they open the next turn
-                    self._store.put_back(messages)
+                sent, changed = str(uuid.uuid4()), self._store.changed_blocks(self._conversation_id)
+                self._unread[sent] = [message.id for message in messages], changed
+                if not await self._turn.send(self._join(messages, changed), sent):  # it just ended
+                    self._unread.pop(sent, None)
+                    self._store.put_back(messages)  # they open the next turn
                     return

@@ -109,6 +109,27 @@ async def test_a_checked_item_comes_with_the_next_message(suba: Harness) -> None
     assert "Shopping" not in suba.calls()[-1]["prompt"]
 
 
+@pytest.mark.parametrize("agent", ["claude", "codex"])
+async def test_a_checked_item_is_not_lost_with_the_message_that_brought_it(suba: Harness, agent: str) -> None:
+    await suba.start(agent)
+    await suba.exchange(tool("show", type="checklist", title="Shopping", items=["Milk", "Bread"]))
+    suba.mode(agent, "steer")
+    suba.app.say("first")
+    await suba.works(2)
+    suba.service.answer_block((await block(suba))["id"], {"done": [1]})
+    second = suba.app.say("second")
+    if agent == "claude":  # it never reads it
+        await suba.until(lambda: suba.app.rows["messages"].get(second, {}).get("turn"))
+        await suba.service.stop("main")
+    else:  # it runs out of quota during its pause
+        suba.mode(agent, "quota")
+        suba.release("steer")
+    await suba.ends("stopped" if agent == "claude" else "failed")
+    suba.mode(agent, "ok")
+    await suba.exchange("third")
+    assert "User: second" in suba.calls()[-1]["prompt"] and "Shopping\n[ ] Milk\n[x] Bread" in suba.calls()[-1]["prompt"]
+
+
 async def test_a_button_and_a_form_wake_the_agent(suba: Harness) -> None:
     await suba.start()
     await suba.exchange(tool("show", type="buttons", options=["Now", "Tonight"]))

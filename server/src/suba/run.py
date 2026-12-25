@@ -3,9 +3,12 @@
 import asyncio
 import contextlib
 import logging
+import math
 import os
+import re
 import signal
 import time
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum, auto
@@ -23,8 +26,14 @@ logger = logging.getLogger(__name__)
 
 # Quiet time after the result before the turn is over: a child left behind may hold stdout open for hours.
 GRACE_S = 3.0
+# How long an answer waits for the commands that the agent left running: it may tell of their end, but one may be a
+# server that never ends. As long as the longest command that Claude can wait for itself.
+COMMANDS_S = 600.0
 _MAX_LINE = 64 * 1024 * 1024  # an event can carry a whole file
 _NOISE_LINES = 40
+_SHAPE = (AttributeError, LookupError, TypeError, ValueError)  # what reading an event of another shape raises
+_KIND = re.compile(r"[\w./-]{1,60}")
+_UNREADABLE = "suba could not read some of what it sent: its format may have changed"
 
 
 class Failure(Enum):
@@ -98,6 +107,7 @@ class Run:
     fork: bool = False
     on_session: Callable[[str], None] | None = None  # called as soon as the CLI gives its session id
     on_ready: Callable[[], None] | None = None  # called once the CLI has its prompt
+    on_read: Callable[[str], None] | None = None  # called with the id of a message sent while it works, once it is read
     observer: Observer = field(default_factory=Observer)
     access: Access = field(default_factory=Access)
 
@@ -108,12 +118,17 @@ class Run:
     step: int = 0
     actions: list[tuple[Action, bool]] = field(default_factory=list)  # those that ended, and whether they worked
     open_tools: dict[str, Action] = field(default_factory=dict)  # by call id
+    taken: list[str] = field(default_factory=list)  # the messages that the CLI puts in its next request to the model
     result: Result | None = None
     settled: bool = False  # the result is in, and nothing says that more is coming
+    answered_at: float = 0.0  # when the last result came
+    agents_left: bool = False  # agents work in the background: another result follows once they end
+    commands_left: bool = False  # so do commands, which may never end
     usage: Any = None
     context: Context = field(default_factory=Context)
     compacted: bool = False  # the CLI summarized its session
     noise: list[str] = field(default_factory=list)
+    unreadable: set[str] = field(default_factory=set)  # the types of the events that were skipped
 
     pause_requested: bool = False  # pause between two actions, to hand over a new message
     at_boundary: bool = False  # an action just ended, none is running
@@ -127,10 +142,21 @@ class Run:
     def finish(self, ok: bool, text: str = "", error: str = "") -> None:
         if ok and self.compacted and not text.strip():
             text = "Conversation compacted."
+        ok = ok and bool(text.strip() or not self.unreadable)  # rather a failure than an answer without its text
         self.result = Result(ok, text.strip(), error.strip())
         self.settled = True
+        self.answered_at = time.time()
         if ok:
             self.observer.answered(self.result.text)
+
+    def model_answers(self) -> None:
+        """A new message of the agent begins: it has read what the CLI took for it."""
+        self.step += 1
+        self.settled = False
+        taken, self.taken = self.taken, []
+        for message in taken:
+            if self.on_read:
+                self.on_read(message)
 
     def add_text(self, text: str) -> None:
         self.texts[self.step] = self.texts.get(self.step, "") + text
@@ -148,15 +174,24 @@ class Run:
             self.observer.action_ended(call, known, ok)
         self.at_boundary = not self.open_tools
 
+    def background_wait(self) -> float:
+        """How long a result that is in still waits for what the agent left at work."""
+        if not self.ok:
+            return 0.0
+        if self.agents_left:
+            return math.inf
+        return max(0.0, self.answered_at + COMMANDS_S - time.time()) if self.commands_left else 0.0
+
     @property
     def ok(self) -> bool:
-        return self.result is not None and self.result.ok
+        return self.result is not None and self.result.ok and not self.timed_out
 
     @property
     def error(self) -> str:
+        unreadable = [_UNREADABLE] if self.unreadable else []
         if self.result is not None:
-            return self.result.error
-        return "\n".join(self.noise) or "it exited without an answer"
+            return self.result.error or "".join(unreadable)
+        return "\n".join([*unreadable, *self.noise]) or "it exited without an answer"
 
     @property
     def takes_input(self) -> bool:
@@ -224,12 +259,12 @@ async def _read_events(run: Run, backend: Backend, process: asyncio.subprocess.P
     assert process.stdout is not None
     while True:
         remaining = max(0.0, deadline - time.time())
-        patience = min(GRACE_S, remaining) if run.settled else remaining
+        patience = min(max(GRACE_S, run.background_wait()), remaining) if run.settled else remaining
         try:
             async with asyncio.timeout(patience):
                 raw = await process.stdout.readline()
         except TimeoutError:
-            run.timed_out = not run.settled
+            run.timed_out = not run.settled or math.isinf(run.background_wait())
             return
         except ValueError:  # a line over _MAX_LINE
             logger.warning("%s: an event was too long and was skipped", backend.name)
@@ -237,7 +272,7 @@ async def _read_events(run: Run, backend: Backend, process: asyncio.subprocess.P
         if not raw:
             return
         _handle_line(run, backend, raw.decode(errors="replace").strip())
-        if run.settled:
+        if run.settled and not run.background_wait():
             run.close_input()  # a live CLI exits once its input ends
         if run.at_boundary:
             run.at_boundary = False
@@ -253,11 +288,28 @@ def _handle_line(run: Run, backend: Backend, line: str) -> None:
         event = None
     if isinstance(event, dict):
         known = run.session_id
-        backend.on_event(run, event)
+        try:
+            backend.on_event(run, event)
+        except _SHAPE as problem:
+            _skip(run, backend, event, problem)
         if run.session_id and run.session_id != known and run.on_session:
             run.on_session(run.session_id)
     elif line:
         run.noise = [*run.noise, line][-_NOISE_LINES:]
+
+
+def _skip(run: Run, backend: Backend, event: dict[str, Any], problem: Exception) -> None:
+    """One event that cannot be read costs that event, not the answer. The log tells nothing of what it holds, and the
+    message of the error may quote it."""
+    name = str(event.get("type") or event.get("event"))
+    kind = name if _KIND.fullmatch(name) else "?"
+    if kind not in run.unreadable:
+        run.unreadable.add(kind)
+        place = traceback.extract_tb(problem.__traceback__)[-1]
+        logger.warning("%s: skipped an event of type %s that cannot be read (%s at %s:%s)", backend.name, kind,
+                       type(problem).__name__, Path(place.filename).name, place.lineno)
+    if kind == backend.last_event:
+        run.finish(False)
 
 
 async def _end(run: Run, process: asyncio.subprocess.Process) -> None:
