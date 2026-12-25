@@ -42,6 +42,7 @@ struct MessageField: NSViewRepresentable {
         field.textContainer?.widthTracksTextView = true
         field.autoresizingMask = [.width]
         field.delegate = context.coordinator
+        context.coordinator.field = field
         field.setAccessibilityLabel(label)
         field.setAccessibilityIdentifier("field")
         field.string = text
@@ -89,7 +90,18 @@ struct MessageField: NSViewRepresentable {
         /// Its own: that of the window would mix it with the other fields.
         let undo = UndoManager()
 
-        init(_ parent: MessageField) { self.parent = parent }
+        weak var field: NSTextView?
+
+        init(_ parent: MessageField) {
+            self.parent = parent
+            super.init()
+            // The text view says nothing of these changes, and the former text would come back at the next drawing.
+            for name in [Notification.Name.NSUndoManagerDidUndoChange, .NSUndoManagerDidRedoChange] {
+                NotificationCenter.default.addObserver(self, selector: #selector(undone), name: name, object: undo)
+            }
+        }
+
+        @objc private func undone() { if let field { parent.text = field.string } }
 
         func undoManager(for view: NSTextView) -> UndoManager? { undo }
 

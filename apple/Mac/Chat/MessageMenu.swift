@@ -6,8 +6,11 @@ import SwiftUI
 struct MessageMenu: View {
     let row: MessageRow
     let model: ChatModel
+    /// A passage of it may be selected.
+    let isSelecting: Bool
 
     var body: some View {
+        if isSelecting { Button("Copier la sélection") { NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil) } }
         if !row.message.text.isEmpty { Button("Copier", systemImage: "square.on.square") { Clipboard.copy(row.message.text) } }
         if !row.words.isEmpty { Button("Sélectionner le texte", systemImage: "text.cursor") { model.selecting = row } }
         if row.message.role == .agent, row.message.status == .done, !row.message.text.isEmpty {

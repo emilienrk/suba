@@ -7,6 +7,7 @@ final class Presence {
     static let shared = Presence()
 
     private(set) var isAway = false
+    @ObservationIgnored private var isLocked = false
     @ObservationIgnored private var tokens: [any NSObjectProtocol] = []
 
     private init() {
@@ -31,6 +32,4 @@ final class Presence {
         if name.rawValue == "com.apple.screenIsUnlocked" { isLocked = false }
         self.isAway = isAway || isLocked
     }
-
-    @ObservationIgnored private var isLocked = false
 }

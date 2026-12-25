@@ -59,7 +59,7 @@ final class MessageListController: NSViewController {
         list.fill = { [unowned self] id, cell in
             guard let row = model.row(id.message) else { return }
             cell.fill(content(id, row))
-            if hasMenu(id) { cell.makeMenu = { [weak self, weak cell] in self?.menu(of: row, cell?.hasKeyboard == true) } }
+            if hasMenu(id) { cell.makeMenu = { [weak self, weak cell] in self.map { NSHostingMenu(rootView: MessageMenu(row: row, model: $0.model, isSelecting: cell?.hasKeyboard == true)) } } }
         }
         // The rows that wait for the text of an answer. Those that have some get their height from `fitNextRow`.
         list.firstHeight = { [unowned self] id in
@@ -134,15 +134,6 @@ final class MessageListController: NSViewController {
               !row.isWriting else { return }
         cell.fill(content(id, row, isSelectable: true))
         cell.selects = true
-    }
-
-    /// `isSelecting`: a passage of it may be selected.
-    private func menu(of row: MessageRow, _ isSelecting: Bool) -> NSMenu {
-        let menu = NSHostingMenu(rootView: MessageMenu(row: row, model: model))
-        if isSelecting {
-            menu.insertItem(NSMenuItem(title: String(localized: "Copier la sélection"), action: #selector(NSText.copy(_:)), keyEquivalent: ""), at: 0)
-        }
-        return menu
     }
 
     /// Not on a card, whose fields have a menu of their own, nor on a wave, which says nothing of the message.
