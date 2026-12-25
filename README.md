@@ -1,6 +1,7 @@
 # Suba
 
-**One iPhone app for the agents that you already pay for: Claude Code, Codex, Antigravity and opencode, on your own server.**
+**One app, on iPhone and on Mac, for the agents that you already pay for: Claude Code, Codex, Antigravity and opencode, on your own
+server.**
 
 Suba is a small server and an app. The server runs the official CLIs on your machine, with the accounts that you already have, and
 keeps your conversations. The app talks to that server only. No API key is needed.
@@ -21,7 +22,8 @@ keeps your conversations. The app talks to that server only. No API key is neede
 | **An agent that runs the app** | It tidies your conversations and makes other agents for you. What matters waits for your approval. |
 | **Scheduled tasks** | "Every Monday at 9, list my meetings." Ask for it in a conversation. |
 | **Memory that you control** | Shared by the agents, or private to one. You see each change, and can undo it. |
-| **Out of the app** | Notifications that you answer in place, Live Activities, widgets, the Action button, the share sheet. |
+| **On your Mac** | The same conversations, tasks, files and settings, in an app made for the keyboard and the mouse. |
+| **Out of the app** | On the iPhone: notifications that you answer in place, Live Activities, widgets, the Action button, the share sheet. |
 
 ## Requirements
 
@@ -29,7 +31,7 @@ keeps your conversations. The app talks to that server only. No API key is neede
 - An https address that leads to it, for example with [a proxy or a tunnel](docs/guide.md#proxy-and-cloudflare-access).
 - A subscription to at least one agent: [Claude Code](https://code.claude.com/docs), [Codex](https://github.com/openai/codex),
   [Antigravity](https://antigravity.google) or [opencode](https://opencode.ai) version 2.
-- **For the app**: an iPhone with iOS 27, and a Mac with Xcode 27 to build it. It is not on the App Store.
+- **For the app**: an iPhone with iOS 27, or a Mac with macOS 27, and Xcode 27 to build it. It is not on the App Store.
 
 The app is in French only.
 
@@ -57,13 +59,13 @@ Two things are left:
 ```sh
 git clone https://github.com/emilienrk/suba && cd suba
 cp apple/Config/Local.example.xcconfig apple/Config/Local.xcconfig   # then write your team and a bundle identifier of your own
-open apple/Suba.xcodeproj                                            # choose your iPhone, and run
+open apple/Suba.xcodeproj                                            # the scheme Suba for your iPhone, SubaMac for your Mac, and run
 ```
 
 ## Connect them
 
 1. `suba pair`, on the server, shows a QR code. It works once, for five minutes.
-2. Scan it with the app.
+2. Scan it with the iPhone. On a Mac, paste the `suba://` link that is under it.
 3. If no agent is signed in, the app says so: touch **Connecter**, then **Reconnecter** under your subscription.
 
 Notifications need [a key from Apple](docs/guide.md#notifications). The rest works without it.
@@ -97,8 +99,8 @@ app and the server.
 
 ## Security
 
-**An agent that has its terminal runs without confirmation, with all the rights of your user account. Whoever holds a paired iPhone
-can use it.** Use a dedicated account if you can. A new device can only be added from the server, and you can remove one at any time.
+**An agent that has its terminal runs without confirmation, with all the rights of your user account. Whoever holds a paired iPhone,
+or opens your session on a paired Mac, can use it.** Use a dedicated account if you can. A new device can only be added from the server, and you can remove one at any time.
 Read [what the rights do not stop](docs/guide.md#security-and-the-limits-of-the-rights).
 
 ## Development

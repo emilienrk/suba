@@ -28,7 +28,7 @@ run as root. It installs [uv](https://docs.astral.sh/uv/) if it is missing, and 
 |---|---|
 | `suba setup` | Asks for the settings, and offers to install the missing agents. The installer runs it. Run it again to change an answer. |
 | `suba service` | Runs the server with systemd, now and at every boot. Run it again to restart. |
-| `suba pair` | Shows the QR code that pairs an iPhone. |
+| `suba pair` | Shows the QR code that pairs an iPhone, and the link that pairs a Mac. |
 | `suba doctor` | Checks the installation. |
 | `suba run` | Runs the server in the foreground. |
 | `suba uninstall` | Removes suba, and your data if you want. |
@@ -141,7 +141,20 @@ reaches neither the iPhone nor your server. It can suggest an answer, which only
 Pinned models come first wherever you choose one. Hidden ones are only in **Modèles**, except the one in use. A new model shows until
 you hide it. These choices stay on the iPhone.
 
+### On a Mac
+
+The same pages, in a window: the conversations on the left, with **Tâches** and **Fichiers** above them. The settings have their own, with
+⌘,. Return sends, Shift and Return goes to the next line. A right click opens the menus of a long press. Paste or drop files and pictures
+on a conversation. The app stays connected while its window is closed.
+
+- It has no notifications: those of the iPhone go on. An answer that you read at once on one device does not ring on the other.
+- The reminders, the calendar and the position are those of the iPhone, and only it answers for them.
+- A locked conversation opens with Touch ID, or with your password. It locks again when you leave it, and with the Mac.
+
 ### Out of the app
+
+On the iPhone only:
+
 
 - Notifications that you answer in place, and Live Activities that follow an answer on the lock screen.
 - Widgets, controls and Siri shortcuts to start a conversation, dictate or send a photo. The Action button can run them.
@@ -383,11 +396,12 @@ uv run python -m tests.real claude             # the rights and the erasing, wit
 
 ### The app
 
-It needs Xcode 27, and an iPhone with iOS 27 or a simulator, which takes no signing. For an iPhone, say who signs the app:
+It needs Xcode 27. The iPhone app runs on an iPhone with iOS 27, or in a simulator, which takes no signing. The Mac app needs macOS 27.
+For a device, the Mac included, say who signs the app:
 
 ```sh
 cp apple/Config/Local.example.xcconfig apple/Config/Local.xcconfig   # then write your team and a bundle identifier of your own
-open apple/Suba.xcodeproj                                            # choose your iPhone, and run
+open apple/Suba.xcodeproj                                            # the scheme Suba for your iPhone, SubaMac for your Mac, and run
 ```
 
 Git ignores `Local.xcconfig`. The notifications need that same bundle identifier in `push.topic`, on the server.
@@ -399,3 +413,17 @@ cd apple/SubaKit && swift test   # everything without a screen, on the Mac, some
 `UITests` goes through the app against a trial server that runs on the Mac without Docker. Give it the port in
 `TEST_RUNNER_SUBA_TRIAL_PORT`, and in `TEST_RUNNER_SUBA_TRIAL_FOLDER` the `/private/tmp/suba-…` that `tests.trial` shows, without the
 last `/suba`. `FluidityTests` measures how smooth the list is: those numbers only mean something on an iPhone.
+
+The Mac app tries itself, in a debug build, without taking the mouse nor the screen: `SUBA_TRIAL` names a scenario of `apple/Mac/Trial`.
+Give this build another identifier than your own app's, whose data it would share otherwise:
+
+```sh
+xcodebuild build -project apple/Suba.xcodeproj -scheme SubaMac -configuration Debug -derivedDataPath apple/DerivedData \
+  SUBA_BUNDLE_ID=com.example.suba.trial SUBA_LINK_SCHEME=suba-trial DEVELOPMENT_TEAM= CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- CODE_SIGN_ENTITLEMENTS=
+mkdir -p /tmp/suba-mac/Library
+SUBA_TRIAL=pairing,write SUBA_TRIAL_LINK='suba://pair#…' SUBA_TRIAL_HOME=/tmp/suba-mac CFFIXED_USER_HOME=/tmp/suba-mac \
+  apple/DerivedData/Build/Products/Debug/Suba.app/Contents/MacOS/Suba
+```
+
+`SUBA_TRIAL=list` needs no server: it scrolls through 2,000 messages, and says how long each frame took. Those numbers only mean something with
+`SWIFT_OPTIMIZATION_LEVEL=-O`.
