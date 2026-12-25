@@ -6,7 +6,7 @@ import SwiftUI
 /// The sidebar, the tasks and the files.
 @MainActor
 enum WindowTrial {
-    static let scenarios: [String: Trial.Scenario] = ["window": look, "tasks": tasks, "files": files, "handling": handling, "everywhere": everywhere, "schedule": schedule, "engine": engine, "sidebar": sidebar, "life": life, "removed": removed]
+    static let scenarios: [String: Trial.Scenario] = ["window": look, "tasks": tasks, "files": files, "handling": handling, "everywhere": everywhere, "schedule": schedule, "engine": engine, "sidebar": sidebar, "life": life, "removed": removed, "arrows": arrows, "export": export]
 
     static var window: NSWindow? { NSApp.windows.first { $0.identifier?.rawValue.contains("main") == true } }
 
@@ -318,6 +318,48 @@ enum WindowTrial {
         let event = NSAppleEventDescriptor(eventClass: code(kind), eventID: code(id), targetDescriptor: .currentProcess(), returnID: -1, transactionID: 0)
         if let text { event.setParam(NSAppleEventDescriptor(string: text), forKeyword: code("----")) }
         try event.sendEvent(options: .noReply, timeout: 1)
+    }
+
+    /// The arrows go from one conversation to the next, and a click leads to the field.
+    static func arrows(_ app: AppModel) async throws {
+        let client = try await fresh(app)
+        for name in ["A", "B", "C"] { try await talk(client, "SAY \(name)", name) }
+        try await pretendToBeActive()
+        try await select("C")
+        try await pause(1)
+        updateMenus()
+        let names = NSApp.mainMenu?.items.compactMap(\.submenu).flatMap(\.items).map(\.title) ?? []
+        try Trial.check("no way to hand over", names.contains("Confier à un autre agent"))
+        guard let window, let outline else { throw Trial.Failure(words: "no list") }
+        window.makeFirstResponder(outline)
+        var seen: [String] = []
+        for _ in 0..<2 {
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                // Through the queue of the app, as from the keyboard: the field looks at the event that opened its conversation.
+                NSEvent.keyEvent(
+                    with: type, location: .zero, modifierFlags: [.numericPad, .function], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, characters: "\u{F701}", charactersIgnoringModifiers: "\u{F701}", isARepeat: false,
+                    keyCode: 125).map { NSApp.postEvent($0, atStart: false) }
+            }
+            try await pause(1)
+            try Trial.check("the sidebar lost the arrows to \(window.firstResponder.map { "\(type(of: $0))" } ?? "nobody")", window.firstResponder === outline)
+            seen.append(app.router.discussions.first.flatMap { try? client.store.conversation($0.id)?.name } ?? "-")
+        }
+        try Trial.check("the arrows lead to \(seen)", seen == ["B", "A"])
+    }
+
+    /// Over a file that is there already: the former one only goes for the new one.
+    static func export(_ app: AppModel) async throws {
+        let new = Trial.home.appending(path: "nouveau.txt"), target = Trial.home.appending(path: "devis.txt")
+        try Data("nouveau".utf8).write(to: new)
+        try Data("ancien".utf8).write(to: target)
+        try? Export.copy(Trial.home.appending(path: "absent.txt"), over: target)
+        try Trial.check("lost for a file that is not there", try String(contentsOf: target, encoding: .utf8) == "ancien")
+        try Export.copy(new, over: target)
+        try Trial.check("not replaced", try String(contentsOf: target, encoding: .utf8) == "nouveau")
+        let other = Trial.home.appending(path: "autre.txt")
+        try Export.copy(new, over: other)
+        try Trial.check("not copied", FileManager.default.fileExists(atPath: other.path(percentEncoded: false)) && FileManager.default.fileExists(atPath: new.path(percentEncoded: false)))
     }
 
     /// Its window closed, a Mac that was removed forgets everything all the same.

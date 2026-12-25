@@ -16,6 +16,8 @@ final class WindowState {
     var query = ""
     /// The search field where the cursor goes. It takes it, then forgets this.
     var wanted: Field?
+    /// The arrows go from one conversation to the next: the cursor stays in the sidebar.
+    @ObservationIgnored var isBrowsing = false
     /// « Parler à qui ? »
     var isChoosing = false
     var renamed: Conversation?

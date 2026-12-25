@@ -72,6 +72,7 @@ struct Sidebar: View {
 
     private func choose(_ places: Set<Place>) {
         several = places.count > 1 ? places : []
+        window.isBrowsing = NSApp.currentEvent?.type == .keyDown
         if places.count == 1, let place = places.first { router.go(to: place) }
     }
 

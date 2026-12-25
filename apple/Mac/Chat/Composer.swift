@@ -47,9 +47,8 @@ struct Composer: View {
         .onChange(of: model.commandStart) { (chosen, isListClosed) = (0, isListClosed && model.commandStart != nil) }
         .task(id: [model.backend, model.choice.agent]) { await model.client.loadCommands(backend: model.backend, agent: model.choice.agent) }
         .onAppear {
-            // The arrows go on from one conversation to the next: the cursor stays in the sidebar.
-            let isBrowsing = NSApp.currentEvent?.type == .keyDown && NSApp.keyWindow?.firstResponder is NSTableView
-            if model.isNew || !isBrowsing { model.isAsking = true }
+            if model.isNew || !WindowState.shared.isBrowsing { model.isAsking = true }
+            WindowState.shared.isBrowsing = false
         }
         .alert("Il n’y a plus de place sur ton Mac", isPresented: $isFull) {} message: {
             Text("Ton message est resté dans le champ. Libère de la place, puis envoie-le à nouveau.")
