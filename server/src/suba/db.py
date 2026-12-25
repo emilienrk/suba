@@ -1,9 +1,15 @@
 """The database file: its schema, its migrations and its connections."""
 
+import logging
 import os
 import sqlite3
+import time
+from contextlib import closing
 from pathlib import Path
 
+logger = logging.getLogger(__name__)
+
+_KEEP_COPY_S = 7 * 86400  # it still holds what the user deletes meanwhile
 _OLDEST_SQLITE = (3, 42)  # the first with an FTS5 index that really erases what is deleted
 
 _SCHEMA = """\
@@ -353,11 +359,42 @@ def connect(path: Path | None) -> sqlite3.Connection:
         database.row_factory = sqlite3.Row
         for setting in ("journal_mode = WAL", "synchronous = NORMAL", "foreign_keys = ON", "secure_delete = ON"):
             database.execute(f"PRAGMA {setting}").fetchall()
+        if path is not None:
+            _copy(database, path)
         _migrate(database)
     except BaseException:
         database.close()
         raise
     return database
+
+
+def copy_of(path: Path) -> Path:
+    """The database as it was before the last migration, for the suba that wrote it: it cannot read the new one."""
+    return path.with_name(f"{path.name}.before-update")
+
+
+def drop_old_copy(path: Path) -> None:
+    copy = copy_of(path)
+    if copy.exists() and time.time() - copy.stat().st_mtime > _KEEP_COPY_S:
+        copy.unlink()
+
+
+def _copy(database: sqlite3.Connection, path: Path) -> None:
+    version = int(database.execute("PRAGMA user_version").fetchone()[0])
+    if not 0 < version < len(MIGRATIONS):
+        return
+    copy = copy_of(path)
+    unfinished = copy.with_name(f"{copy.name}.part")
+    try:
+        unfinished.unlink(missing_ok=True)
+        os.close(os.open(unfinished, os.O_WRONLY | os.O_CREAT, 0o600))
+        with closing(sqlite3.connect(unfinished)) as target:
+            database.backup(target)
+        unfinished.replace(copy)
+    except (OSError, sqlite3.Error) as error:
+        # A migration undoes itself when it fails. Without a server, a user who only has their phone could do nothing.
+        logger.warning("the database was not copied before its update: %r", error)
+        unfinished.unlink(missing_ok=True)
 
 
 def connect_to_read(path: Path) -> sqlite3.Connection:

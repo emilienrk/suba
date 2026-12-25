@@ -566,6 +566,10 @@ class Store:
         """Empty the journal: until then, it still holds the text of what was deleted."""
         self._db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
 
+    def drop_old_copy(self) -> None:
+        if self._path is not None:
+            db.drop_old_copy(self._path)
+
     def archive_inactive(self) -> None:
         days = self.setting("archive_after_days", ARCHIVE_AFTER_DAYS)
         if days is None:

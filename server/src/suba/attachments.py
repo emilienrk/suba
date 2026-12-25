@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from .db import copy_of
 from .paths import Paths
 
 PART_SIZE = 16 * 1024 * 1024
@@ -60,7 +61,8 @@ class Attachments:
     def __init__(self, paths: Paths, private: Paths | None = None) -> None:
         """`private` is where the secrets and the database are, when it is somewhere else."""
         self._folder = paths.files
-        self._private = ((private or paths).env, (private or paths).database)
+        private = private or paths
+        self._private = (private.env, private.database, copy_of(private.database))
 
     def path(self, identifier: str, name: str) -> Path:
         return self._folder / identifier / disk_name(name)

@@ -1,8 +1,10 @@
 """The database, and the rules of the store: revisions, what a session missed, search and deletion."""
 
+import os
 import random
 import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -65,6 +67,46 @@ def test_migrations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:-1])
     with pytest.raises(db.DatabaseError, match=f"only knows {known}"):
         db.connect(file)
+
+
+def test_a_copy_is_made_before_a_migration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "data.db"
+    copy = db.copy_of(file)
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:-1])
+        with closing(db.connect(file)) as database:
+            database.execute("INSERT INTO tasks (id, rev, name, schedule) VALUES ('t', 1, 'Stage', '@daily')")
+    assert not copy.exists()  # a new database has nothing to lose
+    store = Store(file, print)
+    assert copy.stat().st_mode & 0o777 == 0o600 and [task.name for task in store.tasks()] == ["Stage"]
+    made = copy.read_bytes()
+    db.connect(file).close()
+    assert copy.read_bytes() == made  # only when it changes
+    # The former version opens it as if nothing had happened.
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:-1])
+        with pytest.raises(db.DatabaseError):
+            db.connect(file)
+        back = tmp_path / "back.db"
+        back.write_bytes(made)
+        with closing(db.connect(back)) as database:
+            assert database.execute("SELECT name FROM tasks").fetchone()[0] == "Stage"
+    store.drop_old_copy()
+    assert copy.exists()
+    os.utime(copy, (1, 1))
+    store.drop_old_copy()
+    assert not copy.exists()
+
+
+def test_a_migration_goes_on_without_a_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = tmp_path / "data.db"
+    with monkeypatch.context() as patch:
+        patch.setattr(db, "MIGRATIONS", db.MIGRATIONS[:-1])
+        db.connect(file).close()
+    db.copy_of(file).mkdir()  # nothing can take its place
+    with closing(db.connect(file)) as database:
+        assert database.execute("PRAGMA user_version").fetchone()[0] == len(db.MIGRATIONS)
+    assert not list(tmp_path.glob("*.part"))
 
 
 def test_a_database_of_the_first_versions_loses_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

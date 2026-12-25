@@ -4,6 +4,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from .db import copy_of
+
 
 @dataclass(frozen=True)
 class Paths:
@@ -42,8 +44,8 @@ class Paths:
     def data(self) -> tuple[Path, ...]:
         """Everything that suba writes in its home, its code excepted."""
         journal = (self.database.with_name("data.db-wal"), self.database.with_name("data.db-shm"))
-        return (self.config, self.mcp, self.env, self.database, *journal, self.socket, self.lock, self.workspace,
-                self.agents, self.files, self.incognito)
+        return (self.config, self.mcp, self.env, self.database, *journal, copy_of(self.database), self.socket,
+                self.lock, self.workspace, self.agents, self.files, self.incognito)
 
     @property
     def files(self) -> Path:

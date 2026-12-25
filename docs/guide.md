@@ -316,7 +316,9 @@ The CLIs update every night at 4:00, and each new version is tried with a real m
 turns this off.
 
 Suba itself only updates when you ask: **Réglages › Serveur › Mettre à jour**. It updates the CLIs, then the server, which waits for the
-agents to finish before it restarts. If the new version cannot load, the former one is put back. The app does not update itself: pull
+agents to finish before it restarts. If the new version cannot load, the former one is put back. Before a version that changes the
+database, the server copies it to `~/.suba/data.db.before-update`: an older version can only open that one. To go back, stop the server,
+put it in place of `data.db`, and delete `data.db-wal` and `data.db-shm`. The copy goes after 7 days, for it holds what you delete. The app does not update itself: pull
 the repository, and build it again.
 
 ## Security and the limits of the rights
