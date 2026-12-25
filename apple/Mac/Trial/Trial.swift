@@ -15,7 +15,7 @@ enum Trial {
     static var isAsked: Bool { environment["SUBA_TRIAL"] != nil }
     static let home = URL(filePath: environment["SUBA_TRIAL_HOME"] ?? NSTemporaryDirectory(), directoryHint: .isDirectory)
 
-    private static let scenarios: [String: Scenario] = ["pairing": pairing]
+    private static let scenarios: [String: Scenario] = ["pairing": pairing, "list": ListTrial.run]
 
     static func start() {
         setvbuf(stdout, nil, _IONBF, 0)
