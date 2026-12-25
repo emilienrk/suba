@@ -147,10 +147,10 @@ private struct BlockRow: View {
     }
 
     @ViewBuilder private var refusalParts: some View {
-        Text("\(Image(systemName: "exclamationmark.circle")) Refusé", bundle: .module).foregroundStyle(Palette.danger).frame(minHeight: 44)
-        Button { actions.retry(block) } label: { Text("Réessayer", bundle: .module).frame(minHeight: 44).contentShape(.rect) }
+        Text("\(Image(systemName: "exclamationmark.circle")) Refusé", bundle: .module).foregroundStyle(Palette.danger).frame(minHeight: Touch.size)
+        Button { actions.retry(block) } label: { Text("Réessayer", bundle: .module).frame(minHeight: Touch.size).contentShape(.rect) }
             .foregroundStyle(Palette.link)
-        Button { actions.discard(block) } label: { Text("Supprimer", bundle: .module).frame(minHeight: 44).contentShape(.rect) }
+        Button { actions.discard(block) } label: { Text("Supprimer", bundle: .module).frame(minHeight: Touch.size).contentShape(.rect) }
             .foregroundStyle(Palette.link)
     }
 }

@@ -39,7 +39,7 @@ struct IncognitoToggle: View {
                 .foregroundStyle(model.isIncognito ? Palette.incognito : Palette.text)
                 .frame(width: 36, height: 36)
                 .background(model.isIncognito ? Palette.text : .clear, in: .circle)
-                .frame(width: 44, height: 44)
+                .frame(width: Touch.size, height: Touch.size)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)

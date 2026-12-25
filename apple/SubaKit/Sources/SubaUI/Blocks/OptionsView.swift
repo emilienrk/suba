@@ -31,7 +31,7 @@ struct OptionsView: View {
             .multilineTextAlignment(.center)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: Touch.size)
             .background(isChosen ? fill : .clear, in: .rect(cornerRadius: 14))
             .overlay(alignment: .topTrailing) { if isChosen { AnswerBadge(isWaiting: sending.isWaiting) } }
             .accessibilityElement(children: .ignore)
@@ -136,7 +136,7 @@ struct QuestionView: View {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.title2)
                         .foregroundStyle(.white, Palette.accent)
-                        .frame(width: 44, height: 44)
+                        .frame(width: Touch.size, height: Touch.size)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)

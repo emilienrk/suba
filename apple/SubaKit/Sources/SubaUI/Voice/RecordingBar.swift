@@ -46,7 +46,7 @@ public struct RecordingBar: View {
             }
             .padding(.leading, 16)
             .padding(.trailing, gesture.isLocked ? 0 : 16)
-            .frame(minHeight: 44)
+            .frame(minHeight: Touch.size)
             .glassEffect(.regular, in: .rect(cornerRadius: 22))
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)  // a single line, on the width of the screen
@@ -93,7 +93,7 @@ public struct RecordingBar: View {
         Image(systemName: name)
             .font(.system(size: 18, weight: .medium))
             .foregroundStyle(color)
-            .frame(width: 44, height: 44)
+            .frame(width: Touch.size, height: Touch.size)
             .contentShape(.circle)
     }
 }

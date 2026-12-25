@@ -96,7 +96,7 @@ private struct FieldView: View {
         case .toggle:
             Toggle(isOn: Binding { value.bool ?? false } set: { value = .bool($0) }) { Text(field.label).font(.callout) }
                 .tint(Palette.accent)
-                .frame(minHeight: 44)
+                .frame(minHeight: Touch.size)
         case .date, .time:
             VStack(alignment: .leading, spacing: 0) {
                 title
@@ -198,7 +198,7 @@ private struct FieldView: View {
                     }
                     .font(.callout)
                     .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: Touch.size, alignment: .leading)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -232,7 +232,7 @@ private struct MomentField: View {
                             .padding(.horizontal, 14)
                             .frame(minHeight: 36)
                             .background(Palette.field, in: .capsule)
-                            .frame(minWidth: 44, minHeight: 44)
+                            .frame(minWidth: Touch.size, minHeight: Touch.size)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -241,13 +241,13 @@ private struct MomentField: View {
             }
             if moment != nil, !isRequired {
                 Button { value = .null } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.muted).frame(width: 44, height: 44).contentShape(.rect)
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.muted).frame(width: Touch.size, height: Touch.size).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Effacer", bundle: .module))
             }
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: Touch.size)
     }
 
     private var picker: some View {

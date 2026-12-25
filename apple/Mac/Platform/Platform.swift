@@ -16,7 +16,6 @@ enum Typing { case name, address, symbols, capitals }
 extension View {
     func inlineTitle() -> some View { self }
     func typing(_ typing: Typing) -> some View { autocorrectionDisabled() }
-    func compactSections() -> some View { self }
     func menuShape(_ shape: some Shape) -> some View { self }
 
     func covers<Item: Identifiable>(item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> some View) -> some View {

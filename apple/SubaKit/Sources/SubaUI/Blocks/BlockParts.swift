@@ -10,8 +10,9 @@ extension View {
     /// The box of a control, inside a card.
     func fieldBox() -> some View {
         padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: Touch.size, alignment: .leading)
             .background(Palette.field, in: .rect(cornerRadius: 14))
+            .textFieldStyle(.plain)
     }
 }
 
@@ -43,7 +44,7 @@ struct BlockButtonStyle: ButtonStyle {
             .multilineTextAlignment(.center)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .frame(maxWidth: .infinity, minHeight: Touch.size)
             .background(fill, in: .rect(cornerRadius: 14))
             .contentShape(.rect(cornerRadius: 14))
             .opacity(configuration.isPressed ? 0.6 : isEnabled ? 1 : 0.45)

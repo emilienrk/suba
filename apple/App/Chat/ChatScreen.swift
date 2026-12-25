@@ -72,7 +72,9 @@ struct ChatView: View {
                 model.propose(proposed.text)
                 router.proposed = nil
             }
-            .modifier(ChatDialogs(model: model))
+            .modifier(ChatDialogs(model: model, isElsewhere: model.isDetailed))
+            .sheet(isPresented: $model.isSearching) { ChatSearch(model: model) }
+            .sheet(isPresented: $model.isDetailed) { DetailsSheet(model: model) }
             .onChange(of: model.next) {
                 guard let next = model.next else { return }
                 (model.next, model.isDetailed) = (nil, false)

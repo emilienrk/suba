@@ -87,7 +87,7 @@ public struct VoiceNoteView: View {
                 }
             }
             .foregroundStyle(bubble.fill)
-            .frame(width: 44, height: 44)
+            .frame(width: Touch.size, height: Touch.size)
             .background(bubble.words, in: .circle)
         }
         .buttonStyle(.plain)
@@ -114,7 +114,7 @@ public struct VoiceNoteView: View {
                     Text(verbatim: "\(playback.speed.formatted())×").fontWeight(.semibold)
                 }
                 .font(.footnote.monospacedDigit())
-                .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                .frame(minWidth: Touch.size, minHeight: Touch.size, alignment: .trailing)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)

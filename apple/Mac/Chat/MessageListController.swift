@@ -24,6 +24,7 @@ final class MessageListController: NSViewController {
     private let place: ListPlace
     private var following = Following.newest
     private var pace = Glide()
+    private var hasOpened = false
     private var rowsChanged = false
     /// Rows with another content, whose height has to be taken again, in this order.
     private var unfitted: [RowID] = []
@@ -81,10 +82,10 @@ final class MessageListController: NSViewController {
 
     override func viewDidLayout() {
         super.viewDidLayout()
-        if list.ids.isEmpty {  // rows are as tall as the width makes them: never before it is known
-            applyRows()
-            resume()
-        }
+        guard !hasOpened, list.column > 0 else { return }  // rows are as tall as the width makes them: never before it is known
+        hasOpened = true
+        applyRows()
+        resume()
     }
 
     /// The bars above and under the list, which its messages go behind.

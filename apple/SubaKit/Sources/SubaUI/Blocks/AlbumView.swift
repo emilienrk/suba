@@ -1,4 +1,7 @@
 import ImageIO
+#if os(macOS)
+import QuickLook
+#endif
 import SubaCore
 import SwiftUI
 
@@ -9,6 +12,11 @@ public struct AlbumView: View {
     private let caption: String
     private let picture: BlockActions.Picture
     @State private var opened: Opened?
+    #if os(macOS)
+    /// In Quick Look, once they are here whole.
+    @State private var shown: URL?
+    @State private var urls: [URL] = []
+    #endif
     @Namespace private var space
 
     private struct Opened: Identifiable { let id: String }
@@ -39,6 +47,20 @@ public struct AlbumView: View {
         .fullScreenCover(item: $opened) { opened in
             PhotosView(files: files, caption: caption, first: opened.id, picture: picture)
                 .navigationTransition(.zoom(sourceID: opened.id, in: space))
+        }
+        #else
+        .quickLookPreview($shown, in: urls)
+        .task(id: opened?.id) {
+            guard let first = opened?.id else { return }
+            var found: [URL] = []
+            for file in files {
+                guard let url = try? await picture(file, .whole) else { continue }
+                found.append(url)
+                if file.id == first { (urls, shown) = (found, url) }  // the others join it as they come
+            }
+            guard !Task.isCancelled else { return }
+            urls = found
+            opened = nil
         }
         #endif
     }

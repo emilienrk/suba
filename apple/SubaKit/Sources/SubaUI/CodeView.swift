@@ -121,7 +121,7 @@ private struct CopyButton: View {
             }
             .foregroundStyle(Palette.muted)
             .padding(.horizontal, 14)
-            .frame(minHeight: 44)
+            .frame(minHeight: Touch.size)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

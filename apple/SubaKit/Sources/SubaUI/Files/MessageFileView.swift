@@ -119,7 +119,7 @@ public struct MessageFileView: View {
                     TransferRing(transfer.state, stop: cancel)
                 }
             }
-            .frame(width: 44, height: 44)
+            .frame(width: Touch.size, height: Touch.size)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: file.title).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.middle)
                 Text(verbatim: line).font(.footnote).monospacedDigit().foregroundStyle(isFailed ? Palette.danger : Palette.muted).lineLimit(1)

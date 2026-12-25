@@ -23,7 +23,7 @@ struct OutcomeView: View {
                     Text("Reprend à \(date, format: .dateTime.hour().minute())").font(.subheadline).foregroundStyle(Palette.muted)
                     button("Annuler", color: Palette.danger, action: model.stop)
                 }
-                .padding(.vertical, -10)
+                .padding(.vertical, (24 - Touch.size) / 2)
             }
             if row.message.status == .failed, let error = row.message.error, !error.isEmpty {
                 DisclosureGroup {
@@ -35,7 +35,7 @@ struct OutcomeView: View {
                 .tint(Palette.muted)
                 .foregroundStyle(Palette.muted)
             }
-            if row.message.kind != .copy { buttons.padding(.vertical, -6) }  // only the original can run again
+            if row.message.kind != .copy { buttons.padding(.vertical, (32 - Touch.size) / 2) }  // only the original can run again
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
@@ -70,7 +70,7 @@ struct OutcomeView: View {
 
     private func button(_ title: LocalizedStringKey, color: Color = Palette.link, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).foregroundStyle(color).frame(minHeight: 44).contentShape(.rect)
+            Text(title).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).foregroundStyle(color).frame(minHeight: Touch.size).contentShape(.rect)
         }
         .buttonStyle(.borderless)
         .disabled(model.errand.isRunning || model.client.isOffline || model.working != nil)
@@ -121,7 +121,7 @@ struct AnswerActions: View {
                 Button { model.changeSpeed() } label: {
                     Text(verbatim: playback.speedLabel)
                         .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .frame(minWidth: 44, minHeight: 44)
+                        .frame(minWidth: Touch.size, minHeight: Touch.size)
                         .contentShape(.rect)
                 }
                 .accessibilityLabel("Vitesse de lecture")
@@ -131,7 +131,7 @@ struct AnswerActions: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(Palette.muted)
-        .padding(.leading, -12)
+        .padding(.leading, (20 - Touch.size) / 2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: isCopied) {
             guard isCopied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
@@ -144,7 +144,7 @@ struct AnswerActions: View {
     private var listen: some View {
         Button { model.listen(to: row) } label: {
             if playback?.isLoading == true {
-                ProgressView().controlSize(.small).frame(width: 44, height: 44)
+                ProgressView().controlSize(.small).frame(width: Touch.size, height: Touch.size)
             } else {
                 icon(playback == nil ? "speaker.wave.2" : playback?.isPlaying == true ? "pause.fill" : "play.fill")
             }
@@ -154,6 +154,6 @@ struct AnswerActions: View {
     }
 
     private func icon(_ name: String) -> some View {
-        Image(systemName: name).font(.system(size: 17)).frame(width: 44, height: 44).contentShape(.rect)
+        Image(systemName: name).font(.system(size: Touch.symbol)).frame(width: Touch.size, height: Touch.size).contentShape(.rect)
     }
 }

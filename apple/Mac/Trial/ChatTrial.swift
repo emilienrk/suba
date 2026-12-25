@@ -1,9 +1,181 @@
 #if DEBUG
+import AppKit
 import SubaCore
+import SubaUI
+import SwiftUI
 
-/// A conversation.
+/// A conversation with the fake agents of the trial server.
 @MainActor
 enum ChatTrial {
-    static let scenarios: [String: Trial.Scenario] = [:]
+    static let scenarios: [String: Trial.Scenario] = [
+        "write": write, "commands": commands, "cards": cards, "files": files, "incognito": incognito, "back": goBack,
+    ]
+
+    private static func open(_ client: Client, _ chat: Router.Chat? = nil, width: CGFloat = 900, isDark: Bool = false) throws -> ChatStage {
+        try ChatStage(client, chat ?? .init(id: newID(), agent: client.agents.first?.id), width: width, isDark: isDark)
+    }
+
+    private static func ended(_ stage: ChatStage, _ count: Int) -> Bool {
+        let rows = stage.controller.model.rows
+        return rows.count >= count && rows.first?.message.role == .agent && rows.first?.message.isUnderWay == false && rows.first?.isWriting == false
+    }
+
+    /// Return sends, Shift and Return does not, and a message that joins the work is not lost.
+    private static func write(_ app: AppModel) async throws {
+        let stage = try open(try await Trial.pair(app)), model = stage.controller.model
+        try await stage.wait("the field has no cursor") { stage.window.firstResponder === stage.field && stage.field != nil }
+        let low = stage.list.contentInsets.bottom
+        stage.type("SAY premier")
+        stage.pressReturn(.shift)
+        stage.type("second")
+        try Trial.check("Shift and Return: \(model.draft.text.debugDescription)", model.draft.text == "SAY premier\nsecond")
+        try await stage.wait("the field does not grow") { stage.list.contentInsets.bottom > low + 10 }
+        stage.pressReturn()
+        try Trial.check("not sent: \(model.draft.text.debugDescription)", model.draft.text.isEmpty)
+        try await stage.wait("no answer") { ended(stage, 2) }
+        try Trial.check("the answer is \(model.rows[0].message.text)", model.rows[0].message.text.contains("second"))
+        // An accent that is being composed is not sent.
+        stage.field?.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        let before = model.rows.count
+        _ = stage.field?.delegate?.textView?(stage.field!, doCommandBy: #selector(NSResponder.insertNewline))
+        try Trial.check("sent in the middle of a composition", model.rows.count == before)
+        stage.field?.unmarkText()
+        model.draft.text = ""
+
+        stage.settle()
+        stage.type("HOLD mac")
+        stage.pressReturn()
+        try await stage.wait("not at work") { model.working?.message.status == .running }
+        stage.shoot("write-working")
+        model.stop()
+        try await stage.wait("not stopped") { model.rows.first?.message.status == .stopped }
+        try stage.checkRows("stopped")
+        stage.shoot("write-stopped")
+        stage.close()
+    }
+
+    /// The list of commands follows the keys.
+    private static func commands(_ app: AppModel) async throws {
+        let client = try await Trial.pair(app), stage = try open(client), model = stage.controller.model
+        try await stage.wait("no cursor") { stage.window.firstResponder === stage.field && stage.field != nil }
+        stage.type("/")
+        try await stage.wait("no command") { model.commands(startingWith: "").count > 1 }
+        let names = model.commands(startingWith: "").map(\.name)
+        print("  \(names)")
+        try await Task.sleep(for: .milliseconds(300))
+        stage.settle()
+        stage.press("\u{F701}", 125)
+        stage.settle()
+        stage.press("\t", 48)
+        try await stage.wait("Tab does not take the second one: \(model.draft.text)") { model.draft.text == "/\(names[1]) " }
+        model.draft.text = ""
+        stage.settle()
+        stage.type("/new")
+        stage.settle()
+        let former = stage.router.discussions.last?.id
+        stage.pressReturn()
+        try await stage.wait("/new does nothing") { stage.router.discussions.last?.id != former }
+        stage.close()
+    }
+
+    static func show(_ card: String, in stage: ChatStage) async throws {
+        let count = stage.controller.model.rows.count
+        try Trial.check("not sent", stage.controller.model.send("TOOL show \(card)"))
+        try await stage.wait("no card: \(card.prefix(40))") { ended(stage, count + 2) }
+    }
+
+    private static func cards(_ app: AppModel) async throws {
+        let client = try await Trial.pair(app)
+        let cards = [
+            #"{"type": "checklist", "title": "Avant de partir", "items": ["Fermer le gaz", "Arroser les plantes du salon et celles du balcon", "Couper l’eau"]}"#,
+            #"{"type": "buttons", "options": ["Oui, lance-le", "Pas maintenant", "Demain matin"]}"#,
+            #"{"type": "form", "title": "Réserver", "submit": "Réserver", "fields": [{"id": "name", "label": "Nom", "required": true}, {"id": "seats", "label": "Places", "type": "number"}, {"id": "day", "label": "Jour", "type": "date"}, {"id": "room", "label": "Salle", "type": "choice", "options": ["Bleue", "Verte"]}, {"id": "extras", "label": "Options", "type": "choices", "options": ["Café", "Écran"]}, {"id": "note", "label": "Remarque", "type": "long_text"}, {"id": "ok", "label": "Prévenir l’équipe", "type": "toggle"}]}"#,
+            #"{"type": "secret", "name": "MAIL_PASSWORD", "why": "Pour lire tes messages"}"#,
+            #"{"type": "chart", "kind": "bar", "title": "Place par dossier", "x": ["Photos", "Bases", "Films"], "series": [{"name": "Avant", "values": [412, 318, 120]}, {"name": "Après", "values": [412, 46, 90]}]}"#,
+        ]
+        let first = try open(client), id = first.controller.model.id
+        for card in cards {
+            do { try await show(card, in: first) } catch { print("  \((error as? Trial.Failure)?.words ?? "")") }
+            let row = first.controller.model.rows.first
+            print("  \(row?.message.blocks.map(\.type) ?? []) \(row?.message.text.prefix(120) ?? "")")
+        }
+        first.close()
+        for isDark in [false, true] {
+            let stage = try open(client, .init(id: id), isDark: isDark)
+            try await Task.sleep(for: .milliseconds(500))
+            stage.settle()
+            try stage.checkRows("cards")
+            var page = 0
+            while page < 4 {
+                stage.shoot("cards-\(isDark ? "dark" : "light")-\(page)")
+                page += 1
+                let end = stage.list.documentView!.frame.height + stage.list.contentInsets.top - stage.list.height
+                guard stage.list.offset < end - 1 else { break }
+                stage.move(to: min(stage.list.offset + stage.list.height * 0.8, end))
+                stage.settle()
+            }
+            stage.close()
+        }
+    }
+
+    /// A file and a picture of the clipboard, and what is dropped, leave with the message.
+    private static func files(_ app: AppModel) async throws {
+        let client = try await Trial.pair(app), stage = try open(client), model = stage.controller.model
+        let note = Trial.home.appending(path: "Notes de réunion.txt")
+        try Data("Bonjour".utf8).write(to: note)
+        let picture = Trial.home.appending(path: "Couleur.png")
+        let image = NSImage(size: NSSize(width: 400, height: 300), flipped: false) { NSColor.systemTeal.setFill(); $0.fill(); return true }
+        try image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .png, properties: [:])?.write(to: picture)
+        try Trial.check("not dropped", model.attachments.add(dropped: [note, picture].compactMap { NSItemProvider(contentsOf: $0) }))
+        try await stage.wait("not attached: \(model.attachments.items.map(\.state))") { model.attachments.items.count == 2 && model.attachments.isReady }
+        stage.type("SAY reçu")
+        stage.pressReturn()
+        try await stage.wait("no answer") { ended(stage, 2) }
+        try await stage.wait("the files did not leave") { model.rows.last?.message.files.allSatisfy(\.complete) == true && model.rows.last?.message.files.count == 2 }
+        print("  \(model.rows.last?.message.files.map { "\($0.name) \($0.kind)" } ?? [])")
+        stage.shoot("files")
+        stage.close()
+    }
+
+    /// What was written there is nowhere once it is left.
+    private static func incognito(_ app: AppModel) async throws {
+        let client = try await Trial.pair(app), stage = try open(client)
+        try await stage.wait("no cursor") { stage.field != nil }
+        stage.type("SAY ouistiti")
+        let turned = try require(stage.controller.model.turned())
+        stage.router.turned = turned
+        stage.router.discussions = [.init(id: turned.id, agent: turned.choice.agent, isIncognito: true)]
+        try await stage.wait("no private conversation") { stage.controller.model.isIncognito && stage.field?.string == "SAY ouistiti" }
+        stage.pressReturn()
+        try await stage.wait("no answer") { ended(stage, 2) }
+        stage.shoot("incognito")
+        try Trial.check("it is in the database", try client.store.search("ouistiti").isEmpty)
+        stage.router.discussions = []
+        stage.frame()
+        try await Trial.eventually("the server still has it") { client.live.rooms[turned.id] == nil }
+        stage.close()
+    }
+
+    /// Back to a question: what follows is erased, and the question is in the field again.
+    private static func goBack(_ app: AppModel) async throws {
+        let client = try await Trial.pair(app), stage = try open(client), model = stage.controller.model
+        for (count, words) in ["SAY un", "SAY deux"].enumerated() {
+            try Trial.check("not sent", model.send(words))
+            try await stage.wait("no answer to \(words)") { ended(stage, 2 * count + 2) }
+        }
+        let question = model.rows[1]
+        guard let rewind = model.rewind(to: question) else { throw Trial.Failure(words: "nothing to erase") }
+        model.goBack(rewind)
+        try await stage.wait("not erased") { model.rows.count == 2 }
+        try Trial.check("not in the field: \(model.draft.text)", model.draft.text == "SAY deux")
+        try await stage.wait("not in the view") { stage.field?.string == "SAY deux" }
+        try await stage.wait("still erasing") { !model.errand.isRunning }
+        try Trial.check("cannot go on elsewhere", model.canBranch(from: model.rows[0]))
+        model.branch(from: model.rows[0])
+        try await stage.wait("no other conversation: \(model.errand.problem ?? "")") { stage.router.discussions.last?.id != model.id }
+        stage.close()
+    }
+
+    private static func require<T>(_ value: T?) throws -> T { guard let value else { throw Trial.Failure(words: "nothing") }; return value }
 }
 #endif

@@ -20,9 +20,16 @@ enum Trial {
         ["pairing": pairing, "list": ListTrial.run], WindowTrial.scenarios, SettingsTrial.scenarios, ChatTrial.scenarios,
     ].reduce(into: [:]) { $0.merge($1) { $1 } }
 
+    private static var activity: (any NSObjectProtocol)?
+
     static func start() {
         setvbuf(stdout, nil, _IONBF, 0)
+        // AppKit would catch its own exceptions, and a scenario would stop without a word.
+        NSSetUncaughtExceptionHandler { print("exception: \($0.reason ?? $0.name.rawValue)") }
+        UserDefaults.standard.register(defaults: ["NSApplicationCrashOnExceptions": true])
         NSApp.setActivationPolicy(.accessory)
+        // Behind the others, macOS would let it nap in the middle of a wait.
+        activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "trial")
         for window in NSApp.windows { window.orderBack(nil) }
         Task {
             var status: Int32 = 0

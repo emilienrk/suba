@@ -15,6 +15,15 @@ struct PhoneView: View {
 
     private enum Choice { case yes, no }
 
+    /// Those of the iPhone, which a Mac cannot open.
+    private var hasSettings: Bool {
+        #if os(macOS)
+        false
+        #else
+        true
+        #endif
+    }
+
     var body: some View {
         if request.isReading { line } else { card }
     }
@@ -28,7 +37,7 @@ struct PhoneView: View {
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(minHeight: 32)
-            if block.answer == .notAllowed { settings }
+            if block.answer == .notAllowed, hasSettings { settings }
         }
         .font(.subheadline)
     }
@@ -47,7 +56,15 @@ struct PhoneView: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
-            if block.open { choices } else { outcome }
+            if !block.open {
+                outcome
+            } else {
+                #if os(macOS)
+                Text("Réponds depuis ton iPhone.", bundle: .module).font(.subheadline).foregroundStyle(Palette.muted)
+                #else
+                choices
+                #endif
+            }
         }
         .card()
         .sensoryFeedback(.error, trigger: hasFailed) { $1 }
@@ -85,7 +102,7 @@ struct PhoneView: View {
                 .font(.subheadline)
                 .foregroundStyle(isError ? Palette.danger : Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            if block.answer == .notAllowed { settings }
+            if block.answer == .notAllowed, hasSettings { settings }
         }
     }
 
@@ -98,7 +115,7 @@ struct PhoneView: View {
             Text("Ouvrir les réglages d'iOS", bundle: .module)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Palette.link)
-                .frame(minHeight: 44)
+                .frame(minHeight: Touch.size)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)

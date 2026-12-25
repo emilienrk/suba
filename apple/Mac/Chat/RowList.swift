@@ -31,6 +31,7 @@ final class RowList: NSScrollView {
     private var cells: [RowID: RowCell] = [:]
     private var pool: [String: [RowCell]] = [:]
     private var width: CGFloat = 0
+    private var knownHeight: CGFloat = 0
     private var isMovedByUs = false
     private var goesDown = false
     private var last: CGFloat = 0
@@ -217,6 +218,11 @@ final class RowList: NSScrollView {
     }
 
     func layOutRows() {
+        if knownHeight != height {
+            // The lines at the top stay where they are, not those at the bottom as AppKit would have it.
+            if knownHeight > 0 { offset = offset <= bottom + 1 ? bottom : max(offset + knownHeight - height, bottom) }
+            knownHeight = height
+        }
         let new = contentView.bounds.width
         if width != new {
             let isFirst = width == 0, before = column  // nothing is being read yet: the list opens at its bottom

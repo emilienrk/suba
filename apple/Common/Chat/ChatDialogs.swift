@@ -2,14 +2,16 @@ import SubaCore
 import SubaUI
 import SwiftUI
 
-/// What a conversation asks or shows over itself, in both apps.
+/// What a conversation asks or shows over itself.
 struct ChatDialogs: ViewModifier {
     @Bindable var model: ChatModel
+    /// Something else that is shown already tells what went wrong.
+    var isElsewhere = false
     @State private var hasQuoted = false
 
     func body(content: Content) -> some View {
         content
-            .alert(model.errand, isElsewhere: model.isDetailed)
+            .alert(model.errand, isElsewhere: isElsewhere)
             .alert("Ce fichier n’est pas parti", isPresented: Binding { model.stuck != nil } set: { if !$0 { model.stuck = nil } }, presenting: model.stuck) { file in
                 Button("Réessayer") { model.client.retryUploads() }
                 Button("Supprimer le message", role: .destructive) { model.takeBack(file) }
@@ -32,8 +34,6 @@ struct ChatDialogs: ViewModifier {
                     hasQuoted = true
                 }
             }
-            .sheet(isPresented: $model.isSearching) { ChatSearch(model: model) }
-            .sheet(isPresented: $model.isDetailed) { DetailsSheet(model: model) }
             // Here and not in the row, which may leave the screen while the page of the CLI is open.
             .sheet(item: $model.reconnecting) { row in
                 LoginSheet(backend: row.message.backend ?? model.backend) {

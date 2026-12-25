@@ -1,0 +1,87 @@
+import SubaCore
+import SubaUI
+import SwiftUI
+
+/// What there is to know about a conversation, and to do with it.
+struct DetailsSheet: View {
+    let model: ChatModel
+    @Environment(Client.self) private var client
+    @Environment(Router.self) private var router
+    @Environment(\.dismiss) private var dismiss
+    @State private var usage = Remote<Usage>()
+    @State private var renamed: Conversation?
+    @State private var deleted: [Conversation] = []
+
+    var body: some View {
+        NavigationStack {
+            SettingsForm {
+                Section {
+                    if let agent = model.agent { link(to: agent) }
+                    if let context = model.conversation?.context { ContextRow(context: context) }
+                }
+                Section { EnginePickers(model: model) }
+                if let windows, !windows.isEmpty { Section("Quotas") { ForEach(windows, id: \.label) { WindowRow(window: $0) } } }
+                actions
+            }
+            .listSectionSpacing(.compact)
+            .contentMargins(.top, 0, for: .scrollContent)
+            .navigationTitle("Détails")
+            .inlineTitle()
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { dismiss() }.tint(Palette.text) } }
+            .renaming($renamed)
+            .deleting($deleted) { leave() }
+            .alert(model.errand)
+        }
+        .presentationDetents([.medium, .large])
+        .task(id: client.isConnected) {
+            await usage.load(client.api.usage)
+            await usage.refresh(client.api)
+        }
+    }
+
+    /// Of its engine only.
+    private var windows: [Usage.Window]? { usage.value?.backends.first { $0.name == model.backend }?.windows }
+
+    private func link(to agent: Agent) -> some View {
+        NavigationLink { AgentPage(id: agent.id) } label: {
+            HStack(spacing: 12) {
+                AvatarView(agent.avatar)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(agent.name).font(.headline)
+                    if !agent.description.isEmpty { Text(agent.description).font(.subheadline).foregroundStyle(Palette.muted) }
+                }
+            }
+        }
+        .accessibilityIdentifier("details-agent")
+    }
+
+    @ViewBuilder private var actions: some View {
+        if model.isIncognito {
+            Section {
+                LabeledContent("Droits", value: String(localized: "Lecture seule"))
+                Button("Garder cette discussion", systemImage: "tray.and.arrow.down") { model.keep() }
+                    .disabled(!model.canKeep)
+                    .accessibilityIdentifier("keep")
+            }
+        } else {
+            Section {
+                HandOverMenu(agent: model.choice.agent) { model.change(ConversationChanges(agent: $0)) }
+                if let conversation = model.conversation {
+                    ConversationMenu(conversation: conversation, isInList: false) { action in
+                        switch action {
+                        case .rename(let conversation): renamed = conversation
+                        case .delete(let conversations): deleted = conversations
+                        case .putAway: leave()
+                        case .select: break
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func leave() {
+        dismiss()
+        router.leave(model.id)
+    }
+}

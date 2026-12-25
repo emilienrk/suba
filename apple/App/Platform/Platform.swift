@@ -32,8 +32,6 @@ extension View {
         }
     }
 
-    func compactSections() -> some View { listSectionSpacing(.compact) }
-
     /// What a long press lifts.
     func menuShape(_ shape: some Shape) -> some View { contentShape(.contextMenuPreview, shape) }
 

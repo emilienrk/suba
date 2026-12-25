@@ -171,7 +171,7 @@ struct RefusalView: View {
             }
             .font(.subheadline.weight(.semibold))
             .buttonStyle(.borderless)
-            .frame(minHeight: 44)
+            .frame(minHeight: Touch.size)
         }
         .padding(.top, 6)
         .frame(maxWidth: .infinity, alignment: .trailing)

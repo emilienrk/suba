@@ -64,7 +64,7 @@ struct ChecklistView: View {
             }
             .font(.callout)
             .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: Touch.size, alignment: .leading)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

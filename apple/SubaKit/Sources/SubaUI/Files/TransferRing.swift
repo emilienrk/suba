@@ -24,7 +24,7 @@ public struct TransferRing: View {
         case .failed:
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
+                .frame(width: Touch.size, height: Touch.size)
                 .background(.black.opacity(0.55), in: .circle)
                 .accessibilityHidden(true)
         }
@@ -40,7 +40,7 @@ public struct TransferRing: View {
         Image(systemName: stop == nil ? "arrow.up" : "xmark")
             .font(.system(size: 15, weight: .bold))
             .foregroundStyle(.white)
-            .frame(width: 44, height: 44)
+            .frame(width: Touch.size, height: Touch.size)
             .background(.black.opacity(0.55), in: .circle)
             .overlay {
                 Circle()

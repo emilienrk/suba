@@ -1,18 +1,217 @@
+import PhotosUI
 import SubaCore
 import SubaUI
 import SwiftUI
+import UniformTypeIdentifiers
 
+/// The field, and under it what goes with the message.
 struct Composer: View {
-    let model: ChatModel
+    @Bindable var model: ChatModel
+    @State private var isFull = false
+    /// Among the commands that are listed.
+    @State private var chosen = 0
+    /// The user does not want the list for this word.
+    @State private var isListClosed = false
+
+    private var isEmpty: Bool { model.draft.text.trimmed.isEmpty && model.attachments.isEmpty }
+    private var commands: [Command] {
+        guard !isListClosed, let start = model.commandStart else { return [] }
+        return model.commands(startingWith: start)
+    }
+    private var canSend: Bool { !isEmpty && model.attachments.isReady && !(model.isIncognito && model.errand.isRunning) }
 
     var body: some View {
         @Bindable var draft = model.draft
-        TextField("Message", text: $draft.text, axis: .vertical)
-            .textFieldStyle(.plain)
-            .onSubmit { if model.send(draft.text) { draft.text = "" } }
-            .padding(12)
-            .glassEffect(.regular, in: .rect(cornerRadius: 18))
-            .padding(12)
-            .frame(maxWidth: RowList.widest + 24)
+        VStack(alignment: .leading, spacing: 8) {
+            if !commands.isEmpty { CommandList(commands: commands, chosen: min(chosen, commands.count - 1), choose: model.choose) }
+            VStack(alignment: .leading, spacing: 10) {
+                AttachmentsRow(attachments: model.attachments)
+                MessageField(text: $draft.text, label: String(localized: "Message"), isAsking: $model.isAsking,
+                             actions: .init(send: send, paste: paste, key: press))
+                    .overlay(alignment: .topLeading) {
+                        if draft.text.isEmpty { Text("Message").foregroundStyle(Palette.muted).allowsHitTesting(false).accessibilityHidden(true) }
+                    }
+                HStack(spacing: 10) {
+                    AttachMenu(attachments: model.attachments)
+                    EngineChoice(model: model)
+                    Spacer(minLength: 0)
+                    if isEmpty, model.working != nil { stop } else { sendButton }
+                }
+            }
+            .padding(EdgeInsets(top: 12, leading: 14, bottom: 10, trailing: 10))
+            .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        }
+        .font(.body)
+        .foregroundStyle(Palette.text)
+        .frame(maxWidth: RowList.widest)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 14)
+        .frame(maxWidth: .infinity)
+        .onChange(of: model.commandStart) { (chosen, isListClosed) = (0, isListClosed && model.commandStart != nil) }
+        .task(id: [model.backend, model.choice.agent]) { await model.client.loadCommands(backend: model.backend, agent: model.choice.agent) }
+        .onAppear { model.isAsking = true }
+        .alert("Il n’y a plus de place sur ton Mac", isPresented: $isFull) {} message: {
+            Text("Ton message est resté dans le champ. Libère de la place, puis envoie-le à nouveau.")
+        }
+    }
+
+    private func send() {
+        guard canSend else { return }
+        if model.run(model.draft.text) { return }
+        if model.isIncognito { return model.sendIncognito() }
+        if model.send(model.draft.text) { model.draft.text = "" } else { isFull = true }
+    }
+
+    private func press(_ key: MessageField.Key) -> Bool {
+        let commands = commands
+        guard !commands.isEmpty else { return false }
+        switch key {
+        case .up: chosen = (min(chosen, commands.count - 1) + commands.count - 1) % commands.count
+        case .down: chosen = (min(chosen, commands.count - 1) + 1) % commands.count
+        case .escape: isListClosed = true
+        case .tab: model.choose(commands[min(chosen, commands.count - 1)])
+        case .send:
+            // The whole name is there: the user sends it, as any other message.
+            let command = commands[min(chosen, commands.count - 1)]
+            if model.draft.text == "/\(command.name)" { return false }
+            model.choose(command)
+        }
+        return true
+    }
+
+    private func paste(_ board: NSPasteboard) -> Bool {
+        if let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty {
+            model.attachments.add(chosen: files)
+            return true
+        }
+        // Words that were copied with their picture, as from a web page, are words.
+        guard board.string(forType: .string) == nil, let image = NSImage(pasteboard: board), let data = image.png else { return false }
+        let url = URL.temporaryDirectory.appending(path: "Image \(Date.now.formatted(.iso8601.year().month().day())) \(UUID().uuidString.prefix(4)).png")
+        guard (try? data.write(to: url)) != nil else { return false }
+        model.attachments.add(taken: url)
+        return true
+    }
+
+    private var sendButton: some View {
+        round("arrow.up", "Envoyer", isOn: canSend, action: send)
+            .accessibilityIdentifier("send")
+    }
+
+    /// While an agent works. What is written meanwhile can still be sent: it joins the turn.
+    private var stop: some View {
+        round("stop.fill", "Arrêter la réponse", isOn: !model.errand.isRunning && !model.client.isOffline, action: model.stop)
+            .accessibilityIdentifier("stop")
+    }
+
+    private func round(_ symbol: String, _ name: LocalizedStringKey, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 28, height: 28)
+                .background(Palette.accent.opacity(isOn ? 1 : 0.35), in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isOn)
+        .help(Text(name))
+        .accessibilityLabel(name)
+    }
+}
+
+extension NSImage {
+    fileprivate var png: Data? { tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .png, properties: [:]) }
+}
+
+/// « Sonnet 5.6 », who answers the next message.
+private struct EngineChoice: View {
+    let model: ChatModel
+
+    var body: some View {
+        Menu { EnginePickers(model: model, isInMenu: true) } label: { Text(verbatim: model.modelName) }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .foregroundStyle(Palette.muted)
+            .fixedSize()
+            .help("Moteur, modèle et effort")
+            .accessibilityLabel("Moteur, modèle et effort")
+            .accessibilityValue(model.modelName)
+            .accessibilityIdentifier("engine")
+    }
+}
+
+private struct AttachMenu: View {
+    let attachments: Attachments
+    @State private var isChoosingPhotos = false
+    @State private var isChoosingFiles = false
+    @State private var photos: [PhotosPickerItem] = []
+
+    var body: some View {
+        Menu {
+            Button("Fichier…", systemImage: "folder") { isChoosingFiles = true }
+            Button("Photos…", systemImage: "photo") { isChoosingPhotos = true }
+        } label: {
+            Image(systemName: "plus").font(.system(size: 15, weight: .medium)).frame(width: 24, height: 28).contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Joindre des fichiers ou des photos")
+        .accessibilityLabel("Joindre des fichiers ou des photos")
+        .accessibilityIdentifier("attach")
+        .photosPicker(isPresented: $isChoosingPhotos, selection: $photos, maxSelectionCount: 20, matching: .any(of: [.images, .videos]),
+                      preferredItemEncoding: .current)
+        .onChange(of: photos) {
+            guard !photos.isEmpty else { return }
+            attachments.add(photos)
+            photos = []
+        }
+        .fileImporter(isPresented: $isChoosingFiles, allowedContentTypes: [.item, .folder], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { attachments.add(chosen: urls) }
+        }
+    }
+}
+
+/// Above the field, while the name of a command is being typed. The arrows choose, Return or Tab takes.
+private struct CommandList: View {
+    let commands: [Command]
+    let chosen: Int
+    let choose: (Command) -> Void
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(commands.indices, id: \.self) { index in
+                        Button { choose(commands[index]) } label: { line(commands[index], isChosen: index == chosen) }
+                            .buttonStyle(.plain)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(index == chosen ? .isSelected : [])
+                            .accessibilityIdentifier("command-\(commands[index].name)")
+                    }
+                }
+                .padding(6)
+                .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(height, 260))
+            .onChange(of: chosen) { scroll.scrollTo(chosen) }
+        }
+        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+    }
+
+    private func line(_ command: Command, isChosen: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(verbatim: "/\(command.name)").fontWeight(.medium)
+            Text(verbatim: command.description).foregroundStyle(isChosen ? .white.opacity(0.85) : Palette.muted).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(isChosen ? .white : Palette.text)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(isChosen ? Palette.accent : .clear, in: .rect(cornerRadius: 10))
+        .contentShape(.rect)
     }
 }

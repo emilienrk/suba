@@ -17,7 +17,7 @@ struct WorkView: View {
                 }
                 .font(.subheadline)
                 .foregroundStyle(Palette.muted)
-                .frame(minHeight: 44)
+                .frame(minHeight: Touch.size)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
