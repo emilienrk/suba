@@ -31,6 +31,11 @@ extension SearchFieldPlacement {
     static var underTitle: Self { .automatic }
 }
 
+extension Voice {
+    static let microphoneSettings = "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
+    static let nothingRecorded: LocalizedStringResource = "Rien n’a été enregistré."
+}
+
 extension Preferences {
     static let canVibrate = false
 }

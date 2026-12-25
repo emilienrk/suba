@@ -8,7 +8,7 @@ import SwiftUI
 @MainActor
 enum ChatTrial {
     static let scenarios: [String: Trial.Scenario] = [
-        "write": write, "commands": commands, "cards": cards, "files": files, "incognito": incognito, "back": goBack, "panel": panel,
+        "write": write, "commands": commands, "cards": cards, "files": files, "incognito": incognito, "back": goBack, "panel": panel, "dictate": dictate,
     ]
 
     private static func open(_ client: Client, _ chat: Router.Chat? = nil, width: CGFloat = 900, isDark: Bool = false) throws -> ChatStage {
@@ -173,6 +173,20 @@ enum ChatTrial {
         try Trial.check("cannot go on elsewhere", model.canBranch(from: model.rows[0]))
         model.branch(from: model.rows[0])
         try await stage.wait("no other conversation: \(model.errand.problem ?? "")") { stage.router.discussions.last?.id != model.id }
+        stage.close()
+    }
+
+    /// Without a microphone: the words are given.
+    private static func dictate(_ app: AppModel) async throws {
+        UserDefaults.standard.register(defaults: ["hear": "bonjour tout le monde"])
+        let client = try await Trial.pair(app), stage = try open(client), model = stage.controller.model
+        model.draft.text = "Il dit"
+        model.voice.perform(.dictate, field: Bindable(model.draft).text)
+        try await stage.wait("not written: \(model.draft.text)") { model.draft.text.lowercased().contains("tout le monde") }
+        try Trial.check("it is not over what was there", model.draft.text.hasPrefix("Il dit"))
+        model.voice.perform(.dictate, field: Bindable(model.draft).text)
+        try await stage.wait("it does not stop") { !model.voice.isDictating }
+        try await stage.wait("not in the view: \(stage.field?.string ?? "")") { stage.field?.string == model.draft.text }
         stage.close()
     }
 

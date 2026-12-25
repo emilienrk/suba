@@ -13,6 +13,7 @@ struct Composer: View {
     /// The user does not want the list for this word.
     @State private var isListClosed = false
 
+    private var voice: VoiceInput { model.voice }
     private var isEmpty: Bool { model.draft.text.trimmed.isEmpty && model.attachments.isEmpty }
     private var commands: [Command] {
         guard !isListClosed, let start = model.commandStart else { return [] }
@@ -24,6 +25,7 @@ struct Composer: View {
         @Bindable var draft = model.draft
         VStack(alignment: .leading, spacing: 8) {
             if !commands.isEmpty { CommandList(commands: commands, chosen: min(chosen, commands.count - 1), choose: model.choose) }
+            VoiceNotice(voice: voice)
             VStack(alignment: .leading, spacing: 10) {
                 AttachmentsRow(attachments: model.attachments)
                 MessageField(text: $draft.text, label: String(localized: "Message"), isAsking: $model.isAsking,
@@ -31,12 +33,7 @@ struct Composer: View {
                     .overlay(alignment: .topLeading) {
                         if draft.text.isEmpty { Text("Message").foregroundStyle(Palette.muted).allowsHitTesting(false).accessibilityHidden(true) }
                     }
-                HStack(spacing: 10) {
-                    AttachMenu(attachments: model.attachments)
-                    EngineChoice(model: model)
-                    Spacer(minLength: 0)
-                    if isEmpty, model.working != nil { stop } else { sendButton }
-                }
+                if voice.gesture.isRecording { recording } else { buttons }
             }
             .padding(EdgeInsets(top: 12, leading: 14, bottom: 10, trailing: 10))
             .glassEffect(.regular, in: .rect(cornerRadius: 20))
@@ -55,6 +52,60 @@ struct Composer: View {
         }
     }
 
+    private var buttons: some View {
+        HStack(spacing: 10) {
+            AttachMenu(attachments: model.attachments, record: record)
+            EngineChoice(model: model)
+            Spacer(minLength: 0)
+            microphone
+            if isEmpty, model.working != nil { stop } else { sendButton }
+        }
+    }
+
+    // MARK: The voice
+
+    /// What is said is written in the field, until the next click.
+    private var microphone: some View {
+        Button(action: dictate) {
+            Image(systemName: voice.isDictating ? "waveform" : "mic")
+                .font(.system(size: 15))
+                .symbolEffect(.variableColor, isActive: voice.isDictating)
+                .foregroundStyle(voice.isDictating ? Palette.danger : Palette.text)
+                .frame(width: 24, height: 28)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(voice.isDictating ? "Arrêter la dictée" : "Dicter")
+        .accessibilityLabel(voice.isDictating ? "Arrêter la dictée" : "Dicter")
+        .accessibilityIdentifier("dictate")
+    }
+
+    private func dictate() {
+        voice.language = Preferences.dictationLocale
+        voice.words = Vocabulary.words(model.client.agents.map(\.name))
+        voice.perform(.dictate, field: Bindable(model.draft).text)
+    }
+
+    private func record() {
+        voice.language = Preferences.dictationLocale
+        voice.words = Vocabulary.words(model.client.agents.map(\.name))
+        voice.gesture.startLocked()
+        voice.perform(.start, field: Bindable(model.draft).text)
+    }
+
+    private var recording: some View {
+        HStack(spacing: 10) {
+            RecordingBar(voice.gesture, state: voice.state, seconds: voice.seconds, heights: voice.heights) { voice.perform($0) }
+            round("arrow.up", "Envoyer le vocal", isOn: voice.state != .starting) {
+                voice.gesture.end()
+                voice.perform(.send, field: Bindable(model.draft).text)
+            }
+            .accessibilityIdentifier("voice-send")
+        }
+    }
+
+    // MARK: What is written
+
     private func send() {
         guard canSend else { return }
         if model.run(model.draft.text) { return }
@@ -63,6 +114,10 @@ struct Composer: View {
     }
 
     private func press(_ key: MessageField.Key) -> Bool {
+        if key == .escape, voice.isDictating {
+            dictate()
+            return true
+        }
         let commands = commands
         guard !commands.isEmpty else { return false }
         switch key {
@@ -142,6 +197,7 @@ private struct EngineChoice: View {
 
 private struct AttachMenu: View {
     let attachments: Attachments
+    let record: () -> Void
     @State private var isChoosingPhotos = false
     @State private var isChoosingFiles = false
     @State private var photos: [PhotosPickerItem] = []
@@ -150,6 +206,7 @@ private struct AttachMenu: View {
         Menu {
             Button("Fichier…", systemImage: "folder") { isChoosingFiles = true }
             Button("Photos…", systemImage: "photo") { isChoosingPhotos = true }
+            Button("Enregistrer un vocal", systemImage: "waveform", action: record)
         } label: {
             Image(systemName: "plus").font(.system(size: 15, weight: .medium)).frame(width: 15, height: 28).contentShape(.rect.inset(by: -6))
         }

@@ -50,6 +50,11 @@ extension SearchFieldPlacement {
     static var underTitle: Self { .navigationBarDrawer(displayMode: .always) }
 }
 
+extension Voice {
+    static let microphoneSettings = UIApplication.openSettingsURLString
+    static let nothingRecorded: LocalizedStringResource = "Touche le micro pour dicter, maintiens-le pour un vocal."
+}
+
 extension Preferences {
     static let canVibrate = true
 }
