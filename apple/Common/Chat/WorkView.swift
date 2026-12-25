@@ -50,9 +50,11 @@ struct WorkView: View {
                 ForEach(steps) { step in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: step.symbol).frame(width: 18).accessibilityHidden(true)
-                        Text(step.label)
-                            .font(step.kind == .text ? .footnote : .footnote.monospaced())
-                            .lineLimit(step.kind == .text ? 4 : 2)
+                        if step.kind == .text {
+                            Text(step.words).fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Text(step.label).font(.footnote.monospaced()).lineLimit(2)
+                        }
                     }
                     .foregroundStyle(step.ok == false ? Palette.danger : Palette.muted)
                     .accessibilityElement(children: .combine)
@@ -72,6 +74,12 @@ struct WorkView: View {
 }
 
 extension Step {
+    /// The whole of what the agent said, on its lines, without the marks of the bold and of the code.
+    fileprivate var words: AttributedString {
+        let text = detail.isEmpty ? label : detail
+        return (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    }
+
     var symbol: String {
         switch kind {
         case .text: "text.quote"
