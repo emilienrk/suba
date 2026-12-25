@@ -20,22 +20,24 @@ struct MemoryPage: View {
 
     var body: some View {
         SettingsForm {
-            RemoteRow(remote: memory, retry: load)
-            if let known = memory.value {
-                ForEach(known.files) { file in Section(Self.title(file.name)) { facts(of: nil, file) } }
-                ForEach(known.agents ?? []) { own in
-                    if let agent = client.agent(own.id) {
-                        Section { ForEach(own.files) { facts(of: agent, $0) } } header: {
-                            HStack(spacing: 8) { AvatarView(agent.avatar, size: 24); Text(agent.name) }
+            Group {
+                RemoteRow(remote: memory, retry: load)
+                if let known = memory.value {
+                    ForEach(known.files) { file in Section(Self.title(file.name)) { facts(of: nil, file) } }
+                    ForEach(known.agents ?? []) { own in
+                        if let agent = client.agent(own.id) {
+                            Section { ForEach(own.files) { facts(of: agent, $0) } } header: {
+                                HStack(spacing: 8) { AvatarView(agent.avatar, size: 24); Text(agent.name) }
+                            }
                         }
                     }
-                }
-                if !known.history.isEmpty {
-                    Section { NavigationLink("Historique", value: SettingsPage.memoryHistory).accessibilityIdentifier("history") }
+                    if !known.history.isEmpty {
+                        Section { NavigationLink("Historique", value: SettingsPage.memoryHistory).accessibilityIdentifier("history") }
+                    }
                 }
             }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
         .navigationTitle("Mémoire")
         .inlineTitle()
         .refreshable { await load() }
@@ -72,13 +74,15 @@ struct MemoryHistoryPage: View {
 
     var body: some View {
         SettingsForm {
-            RemoteRow(remote: memory, retry: load)
-            if let known = memory.value {
-                if known.history.isEmpty { Text("Rien pour l’instant").foregroundStyle(Palette.muted) }
-                ForEach(known.history, id: \.change.id) { change($0.change, of: $0.agent) }
+            Group {
+                RemoteRow(remote: memory, retry: load)
+                if let known = memory.value {
+                    if known.history.isEmpty { Text("Rien pour l’instant").foregroundStyle(Palette.muted) }
+                    ForEach(known.history, id: \.change.id) { change($0.change, of: $0.agent) }
+                }
             }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
         .navigationTitle("Historique")
         .inlineTitle()
         .refreshable { await load() }
@@ -142,7 +146,7 @@ private struct FactSheet: View {
         NavigationStack {
             SettingsForm {
                 Section {
-                    TextField("Parle français, réponses courtes", text: $text, axis: .vertical).lineLimit(2...10).accessibilityIdentifier("text")
+                    TextField("Un fait", text: $text, prompt: Text("Parle français, réponses courtes"), axis: .vertical).labelsHidden().lineLimit(2...10).accessibilityIdentifier("text")
                 } footer: {
                     Group {
                         if let agent = edited.agent { Text("Une phrase courte. \(agent.name) la lira au prochain message.") } else {

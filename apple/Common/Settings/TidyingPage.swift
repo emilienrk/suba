@@ -11,9 +11,7 @@ struct TidyingPage: View {
     @State private var wanted: Int??
     @State private var errand = Errand()
     @State private var export = Errand()
-    @State private var archive: Archive?
-
-    private struct Archive: Identifiable { let url: URL; var id: URL { url } }
+    @State private var archive: URL?
 
     private static let size = ByteCountFormatStyle(style: .file, spellsOutZero: false)
     private static let choices = [7, 14, 30, 90, 180, 365]
@@ -57,7 +55,7 @@ struct TidyingPage: View {
         .inlineTitle()
         .task(id: client.isConnected) { await load() }
         .onChange(of: client.settings) { wanted = nil }
-        .sheet(item: $archive, onDismiss: Self.clean) { ShareSheet(urls: [$0.url]) }
+        .handsOver($archive, onDone: Self.clean)
         .alert(errand)
         .alert(export)
     }
@@ -85,7 +83,7 @@ struct TidyingPage: View {
             try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
             let day = Date.now.formatted(.iso8601.year().month().day()), url = Self.folder.appending(path: "suba-\(day).tar.gz")
             try FileManager.default.moveItem(at: received, to: url)
-            archive = Archive(url: url)
+            archive = url
         }
     }
 }
