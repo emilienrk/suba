@@ -16,3 +16,12 @@ struct SettingsForm<Content: View>: View {
             .offlineBanner(client)
     }
 }
+
+extension View {
+    /// Asks where a file goes. `onDone`: the app has no more use for it.
+    func handsOver(_ file: Binding<URL?>, onDone: @escaping () -> Void) -> some View {
+        sheet(isPresented: Binding { file.wrappedValue != nil } set: { if !$0 { file.wrappedValue = nil } }, onDismiss: onDone) {
+            if let url = file.wrappedValue { ShareSheet(urls: [url]) }
+        }
+    }
+}

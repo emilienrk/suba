@@ -2,11 +2,10 @@ import SubaCore
 import SubaUI
 import SwiftUI
 
-/// A symbol and a color.
-struct AvatarSheet: View {
+/// A color and a symbol.
+struct AvatarChoices: View {
     @Binding var draft: AgentDraft
-    @Environment(\.dismiss) private var dismiss
-    @ScaledMetric private var cell = 48
+    let cell: CGFloat
 
     private static let symbols: [(id: String, name: LocalizedStringKey)] = [
         ("sparkle", "Étincelle"), ("star", "Étoile"), ("heart", "Cœur"), ("bolt", "Éclair"), ("flame", "Flamme"), ("leaf", "Feuille"),
@@ -26,32 +25,19 @@ struct AvatarSheet: View {
     ]
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 28) {
-                    AvatarView(symbol: draft.symbol, color: Color(hex: draft.color) ?? Palette.accent, size: 96)
-                    grid(Self.colors, id: \.hex) { color in
-                        choice(isOn: draft.color == color.hex) { draft.color = color.hex } label: {
-                            Circle().fill(Color(hex: color.hex) ?? .clear).padding(6)
-                        }
-                        .accessibilityLabel(color.name)
-                    }
-                    grid(Self.symbols, id: \.id) { symbol in
-                        choice(isOn: draft.symbol == symbol.id) { draft.symbol = symbol.id } label: {
-                            Image(systemName: symbol.id).font(.system(size: cell * 0.45)).frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .background(Palette.card, in: .circle).padding(4)
-                        }
-                        .accessibilityLabel(symbol.name)
-                        .accessibilityIdentifier(symbol.id)
-                    }
-                }
-                .padding(20)
+        grid(Self.colors, id: \.hex) { color in
+            choice(isOn: draft.color == color.hex) { draft.color = color.hex } label: {
+                Circle().fill(Color(hex: color.hex) ?? .clear).padding(6)
             }
-            .foregroundStyle(Palette.text)
-            .background(Palette.background)
-            .navigationTitle("Avatar")
-            .inlineTitle()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
+            .accessibilityLabel(color.name)
+        }
+        grid(Self.symbols, id: \.id) { symbol in
+            choice(isOn: draft.symbol == symbol.id) { draft.symbol = symbol.id } label: {
+                Image(systemName: symbol.id).font(.system(size: cell * 0.45)).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Palette.card, in: .circle).padding(4)
+            }
+            .accessibilityLabel(symbol.name)
+            .accessibilityIdentifier(symbol.id)
         }
     }
 
@@ -92,6 +78,7 @@ struct VoiceSheet: View {
             .inlineTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer", systemImage: "xmark") { dismiss() } } }
         }
+        .presentationSizing(.form)  // a list has no size of its own on a Mac
     }
 
     private struct Group { var language: String, name: String, voices: [ServerVoice] }

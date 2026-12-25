@@ -128,7 +128,7 @@ private struct NewSecretSheet: View {
         NavigationStack {
             SettingsForm {
                 Section {
-                    TextField("GITHUB_TOKEN", text: $name).font(.body.monospaced()).typing(.capitals)
+                    TextField("Nom", text: $name, prompt: Text(verbatim: "GITHUB_TOKEN")).font(.body.monospaced()).typing(.capitals)
                         .accessibilityIdentifier("name")
                     SecureField("Valeur", text: $value).accessibilityIdentifier("value")
                 } footer: {

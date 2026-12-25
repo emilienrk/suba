@@ -138,7 +138,7 @@ struct LoginSheet: View {
         }
         if login.takesCode {
             Section("2. Le code que la page te donne") {
-                TextField("Colle-le ici", text: $code).font(.body.monospaced()).typing(.name)
+                TextField("Colle-le ici", text: $code, prompt: Text("Colle-le ici")).labelsHidden().font(.body.monospaced()).typing(.name)
                     .textContentType(.oneTimeCode).onSubmit(give).accessibilityIdentifier("answer")
                 Button("Valider", action: give).disabled(code.trimmingCharacters(in: .whitespaces).isEmpty || errand.isRunning)
             }

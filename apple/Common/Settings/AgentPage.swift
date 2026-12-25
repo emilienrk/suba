@@ -2,15 +2,29 @@ import SubaCore
 import SubaUI
 import SwiftUI
 
+/// What is being changed on the page of an agent. Kept outside of the page, it outlives it.
+@MainActor @Observable
+final class AgentEdit {
+    /// As the server has it.
+    var base: AgentDraft?
+    var draft: AgentDraft?
+    var isChanged: Bool { draft != base }
+
+    init(_ agent: Agent? = nil) {
+        base = agent.map(AgentDraft.init)
+        draft = base
+    }
+}
+
 /// Everything about an agent. Nothing leaves before « Enregistrer », or « Créer » for a new one, whose `id` is null.
 struct AgentPage: View {
     let id: String?
+    @State private var edit: AgentEdit
+    /// Where to go once the agent is made, or deleted: null. Without it, the page closes.
+    private let onDone: ((Agent?) -> Void)?
     @Environment(Client.self) private var client
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// As the server has it.
-    @State private var base: AgentDraft?
-    @State private var draft: AgentDraft?
     @State private var backends = Remote<[Backend]>()
     @State private var secrets = Remote<[SecretName]>()
     @State private var voices = Remote<[ServerVoice]>()
@@ -23,17 +37,30 @@ struct AgentPage: View {
     @State private var deleted: Agent?
     @State private var server = ""
 
-    private enum Sheet: String, Identifiable { case avatar, voice, login; var id: Self { self } }
+    private enum Sheet: String, Identifiable { case voice, login; var id: Self { self } }
 
     private static let mostInstructions = 4_000
 
-    private var isChanged: Bool { draft != base }
+    init(id: String?, edit: AgentEdit = AgentEdit(), onDone: ((Agent?) -> Void)? = nil) {
+        (self.id, self.onDone) = (id, onDone)
+        _edit = State(initialValue: edit)
+    }
+
+    private var base: AgentDraft? {
+        get { edit.base }
+        nonmutating set { edit.base = newValue }
+    }
+    private var draft: AgentDraft? {
+        get { edit.draft }
+        nonmutating set { edit.draft = newValue }
+    }
+    private var isChanged: Bool { edit.isChanged }
     private var backend: Backend? { backends.value?.first { $0.name == draft?.backend } }
     private var backendName: String { backend?.label ?? Backend.name(draft?.backend ?? "") }
 
     var body: some View {
         Group {
-            if let draft = Binding($draft) {
+            if let draft = Binding($edit.draft) {
                 form(draft)
             } else {
                 ContentUnavailableView("Cet agent n’existe plus", systemImage: "person.crop.circle.badge.questionmark").background(Palette.background)
@@ -47,14 +74,14 @@ struct AgentPage: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Annuler") { isLeaving = true }
                         .confirmationDialog("Abandonner les changements ?", isPresented: $isLeaving, titleVisibility: .visible) {
-                            Button("Abandonner", role: .destructive) { if id == nil { dismiss() } else { draft = base } }
+                            Button("Abandonner", role: .destructive) { if id == nil { leave(nil) } else { draft = base } }
                         }
                 }
             }
             if id == nil || isChanged {
                 ToolbarItem(placement: .confirmationAction) {
                     if errand.isRunning { ProgressView() } else {
-                        Button(id == nil ? "Créer" : "Enregistrer", action: save).disabled(draft?.isComplete != true || !isChanged)
+                        Button(id == nil ? "Créer" : "Enregistrer", action: save).disabled(draft?.isComplete != true || !isChanged).keyboardShortcut("s")
                     }
                 }
             }
@@ -74,8 +101,7 @@ struct AgentPage: View {
         }
         .sheet(item: $sheet) { sheet in
             switch sheet {
-            case .avatar: if let draft = Binding($draft) { AvatarSheet(draft: draft) }
-            case .voice: if let draft = Binding($draft) { VoiceSheet(voice: draft.voice, voices: voices.value ?? []) }
+            case .voice: if let draft = Binding($edit.draft) { VoiceSheet(voice: draft.voice, voices: voices.value ?? []) }
             case .login:
                 LoginSheet(backend: draft?.backend ?? "", accounts: backend?.accounts) {
                     Task {
@@ -90,30 +116,10 @@ struct AgentPage: View {
 
     private func form(_ draft: Binding<AgentDraft>) -> some View {
         SettingsForm {
-            Section {
-                VStack(spacing: 12) {
-                    Button { sheet = .avatar } label: {
-                        AvatarView(symbol: draft.wrappedValue.symbol, color: Color(hex: draft.wrappedValue.color) ?? Palette.accent, size: 84)
-                            .overlay(alignment: .bottomTrailing) {
-                                Image(systemName: "pencil").font(.system(size: 13, weight: .bold)).foregroundStyle(Palette.text)
-                                    .frame(width: 30, height: 30)
-                                    .background(Palette.field, in: .circle)
-                                    .overlay { Circle().stroke(Palette.background, lineWidth: 3) }
-                            }
-                    }
-                    .accessibilityLabel("Changer l’avatar")
-                    TextField("Nom", text: draft.name).font(.title.bold()).minimumScaleFactor(0.5).multilineTextAlignment(.center).accessibilityIdentifier("name")
-                    TextField("À quoi il sert", text: draft.description, axis: .vertical)
-                        .foregroundStyle(Palette.muted).multilineTextAlignment(.center).accessibilityIdentifier("description")
-                }
-                .buttonStyle(.plain)
-                .frame(maxWidth: .infinity)
-            }
-            .listRowBackground(Color.clear)
+            Section { AgentHeader(draft: draft) }.listRowBackground(Color.clear)
             Section {
                 if let instructions = Binding(draft.instructions) {
-                    TextField("Comment il parle, ce qu’il sait, ce qu’il ne fait jamais…", text: instructions, axis: .vertical)
-                        .lineLimit(3...16)
+                    InstructionsField(prompt: "Comment il parle, ce qu’il sait, ce qu’il ne fait jamais…", text: instructions)
                         .accessibilityIdentifier("instructions")
                 } else {
                     Text(client.isOffline ? "Elles viendront avec la connexion." : "Un instant…").foregroundStyle(Palette.muted)
@@ -135,7 +141,7 @@ struct AgentPage: View {
                     Button("Supprimer cet agent", role: .destructive) { deleted = agent }
                         .foregroundStyle(Palette.danger)
                         .disabled(client.agents.count < 2)
-                        .deletion(of: $deleted, errand) { dismiss() }
+                        .deletion(of: $deleted, errand) { leave(nil) }
                 } footer: {
                     if client.agents.count < 2 { Text("Il en faut au moins un.").foregroundStyle(Palette.muted) }
                 }
@@ -165,7 +171,7 @@ struct AgentPage: View {
                 ForEach(backend?.efforts ?? [], id: \.self) { Text(Backend.effortName($0)).tag(String?($0)) }
             }
             LabeledContent("Dossier") {
-                TextField("Aucun", text: draft.folder).multilineTextAlignment(.trailing).typing(.address).accessibilityIdentifier("folder")
+                TextField("Dossier", text: draft.folder, prompt: Text("Aucun")).labelsHidden().multilineTextAlignment(.trailing).typing(.address).accessibilityIdentifier("folder")
             }
             Button { sheet = .voice } label: {
                 LabeledContent("Voix") {
@@ -272,7 +278,7 @@ struct AgentPage: View {
             }
             if isOld, let chosen = Binding(draft.mcpServers) {
                 HStack {
-                    TextField("Ajouter par son nom", text: $server).typing(.name)
+                    TextField("Ajouter par son nom", text: $server, prompt: Text("Ajouter par son nom")).labelsHidden().typing(.name)
                         .onSubmit { add(to: chosen) }
                     Button("Ajouter", systemImage: "plus.circle.fill") { add(to: chosen) }
                         .labelStyle(.iconOnly).disabled(server.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -329,6 +335,8 @@ struct AgentPage: View {
     private struct Version: Equatable { var rev: Int?; var isConnected: Bool }
     private var version: Version { Version(rev: id.flatMap(client.agent)?.rev, isConnected: client.isConnected) }
 
+    private func leave(_ made: Agent?) { if let onDone { onDone(made) } else { dismiss() } }
+
     private func start() {
         if let id {
             base = client.agent(id).map(AgentDraft.init)
@@ -359,8 +367,7 @@ struct AgentPage: View {
                 let saved = AgentDraft(try await client.api.changeAgent(id, changes))
                 (base, self.draft) = (saved, saved)
             } else {
-                _ = try await client.api.addAgent(changes)
-                dismiss()
+                leave(try await client.api.addAgent(changes))
             }
         }
     }

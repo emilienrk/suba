@@ -9,9 +9,3 @@ struct PageScreen: View {
 
     var body: some View { Text(verbatim: file.title) }
 }
-
-struct ShareSheet: View {
-    let urls: [URL]
-
-    var body: some View { ShareLink(items: urls).padding() }
-}
