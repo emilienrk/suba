@@ -21,6 +21,8 @@ final class PhoneTool {
         errands = Errands(organizer, folder: folder)
         func follow(_ name: Notification.Name, _ isActive: Bool) -> Task<Void, Never> {
             Task { [weak self] in
+                // An app that has just started may have become active before this began.
+                self?.isActive = UIApplication.shared.applicationState == .active
                 for await _ in NotificationCenter.default.notifications(named: name).map({ _ in }) { self?.isActive = isActive }
             }
         }
