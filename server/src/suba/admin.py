@@ -29,7 +29,7 @@ from .review import MemoryReview
 from .scheduler import Scheduler
 from .service import Refused
 from .store import Store, Task
-from .task_runs import TaskRuns
+from .task_runs import TaskRuns, hear_done, hear_not_done
 from .updates import Updates
 from .vault import Vault
 
@@ -85,6 +85,31 @@ class Admin:
     def delete_task(self, identifier: str) -> None:
         try:
             self._scheduler.delete(self._task(identifier))
+        except ValueError as error:
+            raise Refused("conflict", str(error)) from error
+
+    def finish_task(self, identifier: str, wake: bool) -> dict[str, Any]:
+        """Twice is once: its agent hears of it only the first time."""
+        task = self._task(identifier)
+        if task.done_at is not None:
+            return task.view()
+        if wake and (task.command or task.conversation_id is None):
+            raise Refused("conflict", "no agent knows of this task")
+        task = self._finished(task, done=True)
+        hear_done(self._store, self._engine, task, wake)
+        return task.view()
+
+    def unfinish_task(self, identifier: str) -> dict[str, Any]:
+        task = self._task(identifier)
+        if task.done_at is None:
+            return task.view()
+        task = self._finished(task, done=False)
+        hear_not_done(self._store, task)
+        return task.view()
+
+    def _finished(self, task: Task, *, done: bool) -> Task:
+        try:
+            return self._scheduler.done(task, done)
         except ValueError as error:
             raise Refused("conflict", str(error)) from error
 

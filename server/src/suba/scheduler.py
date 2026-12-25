@@ -72,7 +72,7 @@ class Scheduler:
         if "schedule" in values:
             next_run = next_time(values["schedule"], self._tz, time.time())
             values["next_run"] = None if task.next_run is None and not task.over else next_run
-            values["over"] = False
+            values |= {"over": False, "done_at": None}
         return self._write(task, values)
 
     def _write(self, task: Task, values: dict[str, Any]) -> Task:
@@ -100,6 +100,12 @@ class Scheduler:
             raise ValueError(f"{task.name} is built in: pause it, or disable it in config.yaml")
         self._store.delete_task(task.id)
         self._changed.set()
+
+    def done(self, task: Task, done: bool = True) -> Task:
+        """The user is done with a task that ran, or takes that back. Raises ValueError."""
+        if not task.over or task.id in self._running:
+            raise ValueError(f"{task.name}: only what had a date and ran can be done")
+        return self._write(task, {"done_at": time.time() if done else None})
 
     def start(self, task: Task) -> bool:
         """Run a task now. False when it is already running."""
@@ -155,5 +161,5 @@ class Scheduler:
         if task.next_run is not None and task.next_run > time.time():
             return {}
         if task.once:
-            return {"next_run": None, "over": True}
+            return {"next_run": None, "over": True, "done_at": None}
         return {} if task.next_run is None else {"next_run": next_time(task.schedule, self._tz, time.time())}

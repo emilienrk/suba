@@ -211,6 +211,100 @@ async def test_a_reminder(suba: Harness, monkeypatch: pytest.MonkeyPatch) -> Non
     assert call["session"] and f"agent (task): {task.text}\nReminder: Paul\n(It is still in their list, as the task {task.id}." in call["prompt"]
 
 
+async def over(suba: Harness, name: str = "Visa", **more: Any) -> dict[str, Any]:
+    """A task that ran in a conversation of its own, where the user talked with its agent."""
+    task = suba.suba.admin._scheduler.add(name, "2099-01-01 10:00", **{"prompt": "SAY ready", "own": True, **more})
+    done = await once(suba, task)
+    await suba.exchange("SAY first", conversation=done["conversation"])
+    return done
+
+
+async def test_the_agent_hears_that_a_task_is_done(suba: Harness) -> None:
+    await suba.start()
+    client, task = await suba.client(), await over(suba)
+    room, path = task["conversation"], f"/tasks/{task['id']}/done"
+    await client.call("PATCH", "/conversations", {"ids": [room], "archived": True})
+    before, count = suba.store.conversation(room), len(suba.calls())
+    done = await client.call("POST", path)
+    assert (done["over"], done["next_run"]) == (False, None) and time.time() - done["done_at"] < 5
+    assert (await client.call("POST", path))["done_at"] == done["done_at"]  # twice is once
+    note = await suba.until(lambda: suba.app.messages(room)[-1]["kind"] == "event" and suba.app.messages(room)[-1])
+    assert (note["role"], note["status"], note["text"]) == ("user", "done", '(The user marked the task "Visa" as done, in the app.)')
+    after = suba.store.conversation(room)
+    assert before and after and (after.archived, after.active_at) == (1, before.active_at) and len(suba.calls()) == count
+    await suba.exchange("SAY and now", conversation=room)
+    call = suba.calls()[-1]
+    assert call["session"] and call["prompt"].count('User: (The user marked the task "Visa" as done') == 1
+    # The agent has it: it has to hear that this is not true any more.
+    back = await client.call("DELETE", path)
+    assert (back["over"], back["done_at"]) == (True, None)
+    await suba.exchange("SAY really", conversation=room)
+    assert 'the task "Visa" is not done' in suba.calls()[-1]["prompt"]
+
+
+async def test_what_is_taken_back_at_once_leaves_nothing(suba: Harness) -> None:
+    await suba.start()
+    client, task = await suba.client(), await over(suba)
+    room, path = task["conversation"], f"/tasks/{task['id']}/done"
+    count = len(suba.app.messages(room))
+    for _ in range(2):
+        await client.call("POST", path)
+        await client.call("DELETE", path)
+    await suba.until(lambda: len(suba.app.messages(room)) == count)
+    await suba.exchange("SAY hi", conversation=room)
+    assert "marked the task" not in suba.calls()[-1]["prompt"] and "not done" not in suba.calls()[-1]["prompt"]
+
+
+async def test_done_and_tell_the_agent(suba: Harness) -> None:
+    await suba.start()
+    client, task = await suba.client(), await over(suba)
+    room, count = task["conversation"], len(suba.calls())
+    await client.call("POST", f"/tasks/{task['id']}/done", {"wake": True})
+    await suba.until(lambda: len(suba.calls()) == count + 1)
+    answer = await suba.ends(conversation=room)
+    assert answer["kind"] == "chat" and "brought up to date now" in suba.calls()[-1]["prompt"] and suba.calls()[-1]["session"]
+    # It has begun: to take it back is told.
+    await client.call("DELETE", f"/tasks/{task['id']}/done")
+    await suba.until(lambda: "is not done" in suba.app.texts(room)[-1])
+
+
+async def test_what_can_be_done(suba: Harness) -> None:
+    await suba.start()
+    client = await suba.client()
+    later, daily = add(suba, "SAY hi", "2099-01-01 10:00"), add(suba, "SAY hi")
+    for task in (later, daily):
+        await refused(client.call("POST", f"/tasks/{task.id}/done"), "conflict", 409)
+    script = await once(suba, add(suba, schedule="2099-01-01 10:00", command="echo hi"))
+    await refused(client.call("POST", f"/tasks/{script['id']}/done", {"wake": True}), "conflict", 409)
+    await client.call("POST", f"/tasks/{script['id']}/done")
+    assert suba.app.texts(script["conversation"]) == ["hi"]  # no agent to tell
+    # A new date puts it among those to come.
+    changed = await client.call("PATCH", f"/tasks/{script['id']}", {"schedule": "2099-02-01 10:00"})
+    assert (changed["over"], changed["done_at"]) == (False, None) and changed["next_run"]
+    # What is done goes after a while, and not what waits.
+    kept, gone = await over(suba, "Kept"), await over(suba, "Gone")
+    for task in (kept, gone):
+        await client.call("POST", f"/tasks/{task['id']}/done")
+    suba.store.update_task(gone["id"], {"done_at": time.time() - 31 * 86400})
+    suba.service.keep_house()
+    assert suba.store.task(gone["id"]) is None and suba.store.task(kept["id"]) and suba.store.conversation(gone["conversation"])
+
+
+async def test_the_agent_marks_a_task_as_done(suba: Harness) -> None:
+    await suba.start()
+    task = await over(suba)
+    room = task["conversation"]
+    count = len(suba.app.messages(room))
+    assert "Visa: done done." in await suba.exchange(tool("task", action="done", id=task["id"]), conversation=room)
+    assert suba.store.task(task["id"]).done_at and len(suba.app.messages(room)) == count + 2  # type: ignore[union-attr]
+    assert "own conversation, done)" in await suba.exchange(tool("task", action="list"))
+    # From elsewhere, the agent of its conversation has to hear of it.
+    other = await over(suba, "Lease")
+    await suba.exchange(tool("task", action="done", id=other["id"]))
+    assert suba.store.messages(other["conversation"])[-1].text == '(The user marked the task "Lease" as done, in the app.)'
+    assert "can be done" in await suba.exchange(tool("task", action="done", id=add(suba, "SAY hi").id))
+
+
 async def test_a_reminder_that_repeats_keeps_one_conversation(suba: Harness) -> None:
     await suba.start()
     client, task = await suba.client(), add(suba, text="Pills")

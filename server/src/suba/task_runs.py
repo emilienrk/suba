@@ -17,6 +17,34 @@ _COMMAND_TIMEOUT_S = 600.0
 _ERROR_CHARS = 500
 
 
+def hear_done(store: Store, engine: Engine, task: Task, wake: bool = False) -> None:
+    """The conversation of a task that the user is done with keeps a line of it, for its agent to know. With `wake`, it
+    works on it at once."""
+    if task.conversation_id is None or task.command:
+        return
+    identifier = f"{_noted(task)}{new_id()}"[:64]
+    if wake:
+        store.receive(identifier, task.conversation_id, prompts.TASK_DONE_NOW.format(name=task.name), kind="event")
+        engine.wake(task.conversation_id)
+    else:
+        store.note(identifier, task.conversation_id, prompts.TASK_DONE.format(name=task.name))
+
+
+def hear_not_done(store: Store, task: Task) -> None:
+    """Nothing is left of what no agent has heard. Otherwise, it hears that it is not true any more."""
+    if task.conversation_id is None or task.command:
+        return
+    noted = [message for message in store.messages(task.conversation_id) if message.id.startswith(_noted(task))]
+    if noted and not store.is_known(noted[-1]):
+        store.delete_message(noted[-1])
+    elif noted:
+        store.note(f"{_noted(task)}{new_id()}"[:64], task.conversation_id, prompts.TASK_NOT_DONE.format(name=task.name))
+
+
+def _noted(task: Task) -> str:
+    return f"done-{task.id}-"
+
+
 class TaskRuns:
     def __init__(self, config: Config, store: Store, engine: Engine, nightly: Callable[[], Awaitable[str]]) -> None:
         self._config = config

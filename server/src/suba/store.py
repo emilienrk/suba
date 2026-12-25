@@ -23,6 +23,7 @@ TITLE_CHARS = 60
 PREVIEW_CHARS = 140
 PAGE = 40  # messages, or files, at once
 ARCHIVE_AFTER_DAYS = 30  # until the user chooses
+_DONE_DAYS = 30
 _DAY_S = 86400
 
 
@@ -175,7 +176,8 @@ class Task:
     runs: str  # one of RUNS
     text: str  # a reminder: sent as it is, instead of waking an agent with `prompt`
     own: int  # with a date: it has a conversation of its own, instead of answering where it was asked for
-    over: int  # with a date: it ran, and the user is not done with it
+    over: int  # with a date: it ran
+    done_at: float | None  # when the user was done with it, once it is over
 
     @property
     def once(self) -> bool:
@@ -186,10 +188,15 @@ class Task:
         """The iPhone rings when it succeeds. It always does for a failure."""
         return bool(self.ring) if self.ring is not None else self.once or bool(self.command or self.text)
 
+    @property
+    def waits(self) -> bool:
+        """It is over, and the user is not done with it."""
+        return bool(self.over) and self.done_at is None
+
     def view(self) -> dict[str, Any]:
         return {"id": self.id, "rev": self.rev, "agent": self.agent_id, "conversation": self.conversation_id,
                 "name": self.name, "schedule": self.schedule, "prompt": self.prompt, "command": self.command,
-                "text": self.text, "own": bool(self.own), "over": bool(self.over),
+                "text": self.text, "own": bool(self.own), "over": self.waits, "done_at": self.done_at,
                 "next_run": self.next_run, "once": self.once, "rings": self.rings, "builtin": bool(self.builtin),
                 "runs": self.runs, "last": self.last}
 
@@ -668,6 +675,21 @@ class Store:
             self.add_files(identifier, complete or [])
             self.add_files(identifier, files or [], key)
             self.release(conversation_id)
+
+    def note(self, identifier: str, conversation_id: str, text: str) -> None:
+        """What the user did elsewhere: the agent hears of it with their next message, and nothing else moves."""
+        conversation = self.conversation(conversation_id)
+        assert conversation is not None
+        with self.write() as revision:
+            self._insert(identifier, revision, conversation_id, "user", "event", "done", text)
+            self._update(identifier, finished=revision)
+            self._set("conversations", conversation_id, {"active_at": conversation.active_at,
+                                                         "archived": conversation.archived})
+
+    def is_known(self, message: Message) -> bool:
+        """An agent has it, or is about to."""
+        return message.turn_id is not None or message.finished is None or any(
+            session.given_through >= message.finished for session in self.sessions(message.conversation_id))
 
     def release(self, conversation_id: str) -> bool:
         """Queue the messages whose files are all there, up to the first one that still waits. True if there is one."""
@@ -1239,6 +1261,10 @@ class Store:
     def update_task(self, identifier: str, values: dict[str, Any]) -> None:
         with self.write():
             self._set("tasks", identifier, values)
+
+    def forget_done_tasks(self) -> None:
+        for task in self._all(Task, "SELECT * FROM tasks WHERE done_at < ?", time.time() - _DONE_DAYS * _DAY_S):
+            self.delete_task(task.id)
 
     def delete_task(self, identifier: str) -> None:
         with self.write():

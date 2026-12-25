@@ -140,6 +140,11 @@ class TaskChanges:
 
 
 @dataclass
+class TaskDone:
+    wake: bool = False
+
+
+@dataclass
 class MemoryChanges:
     file: str
     text: str
@@ -273,6 +278,8 @@ class Api:
             route("PATCH", "/tasks/{id}", self.change_task),
             route("DELETE", "/tasks/{id}", self.delete_task),
             route("POST", "/tasks/{id}/run", self.run_task),
+            route("POST", "/tasks/{id}/done", self.finish_task),
+            route("DELETE", "/tasks/{id}/done", self.unfinish_task),
             route("POST", "/webhook/{name}", self.webhook),
             route("GET", "/memory", self.memory),
             route("PATCH", "/memory", self.change_memory),
@@ -521,6 +528,13 @@ class Api:
     async def run_task(self, request: Request) -> Response:
         self._admin.run_task(request.path_params["id"])
         return _reply(request, {}, 202)
+
+    async def finish_task(self, request: Request) -> Response:
+        body = await _body(request, TaskDone)
+        return _reply(request, self._admin.finish_task(request.path_params["id"], body.wake))
+
+    async def unfinish_task(self, request: Request) -> Response:
+        return _reply(request, self._admin.unfinish_task(request.path_params["id"]))
 
     async def webhook(self, request: Request) -> Response:
         payload = (await _content(request)).decode(errors="replace")

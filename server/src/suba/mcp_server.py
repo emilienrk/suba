@@ -65,12 +65,13 @@ TOOLS: list[dict[str, Any]] = [
                        "it fails. The output is shown as Markdown: put aligned columns and raw text between ``` "
                        "lines.\n"
                        "List them before you change one, or say that there is none. What has a date stays in the "
-                       "user's list once it ran, until they are done with it: delete it when they say so.",
+                       "user's list once it ran, until they are done with it: done when they say so, delete only for "
+                       "what they do not want any more.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "action": {"type": "string", "enum": ["create", "list", "run", "update", "pause", "resume",
-                                                       "delete"]},
+                                                       "done", "delete"]},
                 "name": {"type": "string", "description": "Short name (create, update)"},
                 "schedule": {"type": "string", "description": "In the user's time zone: a cron expression such as "
                              "\"0 8 * * 1-5\", or a date such as \"2026-01-31 18:00\" to run once (create, "

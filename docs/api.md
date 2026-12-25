@@ -144,7 +144,7 @@ that, once. Only `why` comes from the agent: show it as its words.
   `changed` (what was shown is not true any more) or `failed`. Nothing was done in either case.
 
 **Task**: `id`, `rev`, `agent` (null: the default one), `conversation`, `name`, `schedule`, `prompt`, `command` or
-`text`, `next_run` (null: paused, or `over`), `once`, `own`, `over`, `rings`, `builtin`, `runs`, `last: {started_at, backend, result, message}`.
+`text`, `next_run` (null: paused, or `over`), `once`, `own`, `over`, `done_at`, `rings`, `builtin`, `runs`, `last: {started_at, backend, result, message}`.
 
 - One of three is not empty. `prompt` wakes an agent. `command` runs a script. `text` is a reminder, sent as it is at its
   time, without any agent.
@@ -158,8 +158,9 @@ that, once. Only `why` comes from the agent: show it as its words.
 - With `once`, whatever `runs` says, the answer goes where it was asked for, in `conversation`. With `own`, or when a
   `prompt` is for another agent than the one of that conversation, it goes in a new one with the task's agent, and its
   name as its title: `conversation` is then this one, from the first run on.
-- `over`: a task with `once` that ran, and that waits for the user to be done with it. `DELETE` it then: its conversation
-  stays. A new `schedule` puts it off. It goes by itself when it had nothing to say, and with its conversation.
+- `over`: a task with `once` that ran, and that waits for the user to be done with it. A new `schedule` puts it off. It
+  goes by itself when it had nothing to say, and with its conversation.
+- `done_at`: when the user was done with it. `over` is then false. It goes 30 days later, and its conversation stays.
 - A run with nothing to say leaves no message and no conversation: `last.message` is then null. It may also be the id of
   a message that was deleted since.
 
@@ -228,6 +229,7 @@ conversation like the others. `DELETE /incognito/{id}` forgets it, as do 15 minu
 | `GET /skills` | `{"skills": [{name, description}]}`: the names that an agent's `skills` accepts. |
 | `GET /secrets`, `PUT`, `DELETE /secrets/{name}` | `{"value", "agents"}`. Values never come back. |
 | `PATCH`, `DELETE /tasks/{id}`, `POST /tasks/{id}/run` | `paused`, `ring`, `runs`, `own`, `name`, `schedule`, `prompt`, `command`, `text`, `agent`. |
+| `POST`, `DELETE /tasks/{id}/done` | The user is done with a task that is `over`, or takes that back. Its conversation gets an `event` of the user, which its agent hears of with the next message. `{"wake": true}`: at once, to bring up to date what it keeps, and `conflict` for a `command`. Nothing is left of an event that no agent has heard. |
 | `GET /memory` | `{"files", "changes", "agents": [{"id", "files", "changes"}]}`: the general one, then that of each agent that writes in its own. `changes` holds all that the server did, the latest first: `before` has one line for each fact that was replaced, `after` is empty when they were removed. |
 | `PATCH /memory` | `{"file", "text"}`, and `agent` for its own memory. |
 | `POST /memory/changes/{id}/undo` | For both kinds. `conflict`: the fact has changed since. `too_large`: no room for what it would give back. |

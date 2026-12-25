@@ -200,9 +200,15 @@ with them as usual.)
 {prompt}"""
 
 REMINDED = """\
-(It is still in their list, as the task {task}. As soon as they say that it is done, delete it with `task`, without
+(It is still in their list, as the task {task}. As soon as they say that it is done, call `task` with `done`, without
 asking. To put it off, give it a new schedule.)"""
 
+# The app has its own words for these three: see `inUserWords`.
+TASK_DONE = '(The user marked the task "{name}" as done, in the app.)'
+TASK_DONE_NOW = """\
+(The user marked the task "{name}" as done, in the app. They want what you keep about it brought up to date now: files,
+notes, other tasks. Do it, then say in one or two sentences what changed. If nothing has to, say so in a few words.)"""
+TASK_NOT_DONE = '(The user took that back, in the app: the task "{name}" is not done.)'
 TASK_FOLLOWS = """\
 (What was said lately in the conversation of the scheduled task below, by its previous runs and by the user. It is only
 context.)

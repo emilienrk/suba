@@ -14,6 +14,7 @@ from .pilot import Pilot
 from .scheduler import Scheduler
 from .service import Refused, Service
 from .store import Agent, Store, Task
+from .task_runs import hear_done
 
 _TURNS_KEPT = 20  # more than can work at once
 
@@ -111,8 +112,7 @@ class Tools:
             return "\n".join(f"{task.id}: {task.name} ({task.schedule}"
                              f"{'' if task.once or task.runs == 'apart' else f', {task.runs}'}"
                              f"{', own conversation' if task.once and task.own else ''}"
-                             f"{', over' if task.over else ', paused' if task.next_run is None else ''})\n"
-                             f"  {_content(task)}"
+                             f"{_state(task)})\n  {_content(task)}"
                              for task in self._store.tasks()) or "No task."
         if action == "create":
             once = date(given.get("schedule", "")) is not None
@@ -129,6 +129,11 @@ class Tools:
         if action == "update":
             values: dict[str, Any] = {**given, **flags, **({} if other is None else {"agent_id": str(other)})}
             self._scheduler.update(task, values)
+        elif action == "done":
+            if task.done_at is None:
+                task = self._scheduler.done(task)
+                if task.conversation_id != turn.conversation_id:  # otherwise its agent is the one that says so
+                    hear_done(self._store, self._engine, task)
         elif action == "delete":
             self._scheduler.delete(task)
         elif action == "pause":
@@ -167,6 +172,10 @@ class Tools:
                  f"{found.conversation_id} ({found.title}): {found.extract or 'its title matches'}"
                  for found in results if not found.locked]
         return "\n".join(lines) or "Nothing found."
+
+
+def _state(task: Task) -> str:
+    return ", over" if task.waits else ", done" if task.done_at else ", paused" if task.next_run is None else ""
 
 
 def _content(task: Task) -> str:

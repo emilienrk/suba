@@ -340,6 +340,9 @@ ALTER TABLE tasks ADD COLUMN over INTEGER NOT NULL DEFAULT 0;
 UPDATE clock SET rev = rev + 1;
 UPDATE tasks SET rev = (SELECT rev FROM clock), over = schedule GLOB '[0-9][0-9][0-9][0-9]-*' AND next_run IS NULL
     AND last ->> 'result' IS NOT NULL;
+""", """\
+-- When the user was done with a task that is `over`. It stays a while, for them to take that back.
+ALTER TABLE tasks ADD COLUMN done_at REAL;
 """)
 
 

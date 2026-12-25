@@ -83,6 +83,7 @@ class Service:
         """Every hour."""
         self._store.archive_inactive()
         self._store.drop_old_copy()
+        self._store.forget_done_tasks()
         for file in self._store.unfinished_files():
             if is_late(file.created_at) and (message := self._store.message(file.message_id)):
                 self._remove_message(message)  # its files will not come any more
