@@ -252,6 +252,11 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		C0AA0000000000000000C001 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Common;
+			sourceTree = "<group>";
+		};
 		07FC17E10DB8801601E7069E = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Widgets;
@@ -380,6 +385,7 @@
 		FAD58DE7366495DB4650CFEF = {
 			isa = PBXGroup;
 			children = (
+				C0AA0000000000000000C001,
 				3FB46D847EA41686272E5B64,
 				07FC17E10DB8801601E7069E,
 				DCED213503053BCFCCD8564A,
@@ -413,6 +419,7 @@
 				FE6D270924AA49C99A9C725A,
 			);
 			fileSystemSynchronizedGroups = (
+				C0AA0000000000000000C001,
 				3FB46D847EA41686272E5B64,
 				38AD5D00A69942E5C5DAC92E,
 			);
