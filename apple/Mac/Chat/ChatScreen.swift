@@ -49,6 +49,7 @@ struct ChatView: View {
         .background(model.isIncognito ? Palette.incognito : Palette.background)
         .navigationTitle(model.isIncognito ? String(localized: "Incognito") : model.conversation?.name ?? String(localized: "Nouvelle discussion"))
         .modifier(ChatDialogs(model: model))
+        .focusedSceneValue(\.chat, model)
         .task(id: reveal) { if let reveal { await model.reveal(reveal) } }
     }
 
@@ -63,6 +64,11 @@ struct ChatView: View {
         .allowsHitTesting(place.isFar)
         .animation(.easeOut(duration: 0.2), value: place.isFar)
     }
+}
+
+extension FocusedValues {
+    /// The conversation that is open, for the menus of the app.
+    @Entry var chat: ChatModel?
 }
 
 private struct MessageList: NSViewControllerRepresentable {

@@ -15,7 +15,10 @@ enum Trial {
     static var isAsked: Bool { environment["SUBA_TRIAL"] != nil }
     static let home = URL(filePath: environment["SUBA_TRIAL_HOME"] ?? NSTemporaryDirectory(), directoryHint: .isDirectory)
 
-    private static let scenarios: [String: Scenario] = ["pairing": pairing, "list": ListTrial.run]
+    /// Each part of the app has its own, in a file of this folder.
+    private static let scenarios: [String: Scenario] = [
+        ["pairing": pairing, "list": ListTrial.run], WindowTrial.scenarios, SettingsTrial.scenarios, ChatTrial.scenarios,
+    ].reduce(into: [:]) { $0.merge($1) { $1 } }
 
     static func start() {
         setvbuf(stdout, nil, _IONBF, 0)
