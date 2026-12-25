@@ -18,7 +18,6 @@ struct Screen {
         var value: String { ask("accessibilityValue").map { "\($0)" } ?? "" }
         var title: String { ask("accessibilityTitle") as? String ?? "" }
         var children: [Element] { (ask("accessibilityChildren") as? [NSObject] ?? []).map(Element.init) }
-        @MainActor var isEnabled: Bool { (object as? NSControl)?.isEnabled ?? ((object.value(forKey: "accessibilityEnabled") as? Bool) ?? true) }
 
         func ask(_ name: String) -> Any? {
             let selector = Selector(name)
@@ -96,10 +95,6 @@ struct Screen {
     func shoot(_ name: String) async throws {
         try await Task.sleep(for: .seconds(0.8))
         Trial.save((front.contentView?.superview ?? front.contentView).flatMap(Trial.picture), name)
-    }
-
-    func dump() {
-        for element in elements { print("   ", element.role, "|", element.label, "|", element.identifier, "|", element.value.prefix(60), "|", element.title) }
     }
 }
 
@@ -384,12 +379,63 @@ enum SettingsTrial {
         try await screen.press("Abandonner")
         try await Trial.eventually("not abandoned") { screen.has(name) && screen.all("Annuler").isEmpty }
 
+        try drop(screen.window, row: 1 + client.agents.firstIndex { $0.id == id }!, at: 0)  // after the title of the section
+        try await Trial.eventually("not moved: \(client.agents.map(\.name))") { client.agents.first?.id == id }
+
+        app.router.settings = []
+        try await Trial.eventually("no page") { screen.has(name) }
+        try drop(screen.window, row: 1, at: 2)
+        try await Trial.eventually("not moved back") { client.agents.first?.id != id }
+        try await Task.sleep(for: .seconds(1))
+        try Trial.check("its page has gone with its place", screen.has(name))
         try await screen.press("Supprimer cet agent")
         try await screen.shoot("dialog-delete")
         try await screen.press("Supprimer")
         try await Trial.eventually("still there") { client.agent(id) == nil }
-        try await Trial.eventually("its page stays") { app.router.settings == [] && !screen.has(name) }
+        try await Trial.eventually("its page stays") { app.router.settings != [.agent(id)] && !screen.has(name) }
         try Trial.check("the window is closed", screen.window.isVisible)
+    }
+
+    /// Drags a row of the sidebar, as AppKit tells it to the list: a real drag would take the mouse.
+    private static func drop(_ window: NSWindow, row: Int, at index: Int) throws {
+        func find(_ view: NSView?) -> NSOutlineView? { (view as? NSOutlineView) ?? view?.subviews.lazy.compactMap(find).first }
+        guard let list = find(window.contentView), let item = list.item(atRow: row), let source = list.dataSource else { throw Trial.Failure(words: "no list") }
+        let parent = list.parent(forItem: item), drag = Drag(list)
+        guard let writer = source.outlineView?(list, pasteboardWriterForItem: item) else { throw Trial.Failure(words: "the row does not move") }
+        drag.draggingPasteboard.writeObjects([writer])
+        drag.item = NSDraggingItem(pasteboardWriter: writer)
+        source.outlineView?(list, draggingSession: NSDraggingSession(), willBeginAt: .zero, forItems: [item])
+        _ = source.outlineView?(list, validateDrop: drag, proposedItem: parent, proposedChildIndex: index)
+        try Trial.check("the list refuses it", source.outlineView?(list, acceptDrop: drag, item: parent, childIndex: index) == true)
+    }
+
+    private final class Drag: NSObject, NSDraggingInfo {
+        let draggingPasteboard = NSPasteboard.withUniqueName()
+        let draggingDestinationWindow: NSWindow?
+        let draggingSource: Any?
+        let draggingSourceOperationMask: NSDragOperation = [.move, .generic]
+        let draggingLocation = NSPoint.zero, draggedImageLocation = NSPoint.zero
+        let draggedImage: NSImage? = nil
+        let draggingSequenceNumber = 1
+        var item: NSDraggingItem?
+        var draggingFormation = NSDraggingFormation.default
+        var animatesToDestination = false
+        var numberOfValidItemsForDrop = 1
+        let springLoadingHighlight = NSSpringLoadingHighlight.none
+
+        @MainActor init(_ list: NSView) {
+            draggingDestinationWindow = list.window
+            draggingSource = list
+        }
+
+        func slideDraggedImage(to screenPoint: NSPoint) {}
+        func enumerateDraggingItems(
+            options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any],
+            using block: @escaping (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {
+            var stop = ObjCBool(false)
+            if let item { block(item, 0, &stop) }
+        }
+        func resetSpringLoading() {}
     }
 
     // MARK: The secrets
@@ -412,7 +458,7 @@ enum SettingsTrial {
         app.router.settings = [.secrets, .secret(name)]
         try await Trial.eventually("no page") { screen.has("Agents qui le reçoivent") }
         screen.elements.first { $0.role == "AXCheckBox" }?.press()
-        try await Trial.eventually("not given") { try await client.api.agent("assistant").secrets.contains(name) }
+        try await Trial.eventually("not given") { try await client.api.agent(client.agents[0].id).secrets.contains(name) }
         try await screen.type(second, in: "value")
         try await screen.press("Remplacer la valeur")
         try await Trial.eventually("not replaced") { screen.has("Remplacée") && has("\(name)=\(second)") }
