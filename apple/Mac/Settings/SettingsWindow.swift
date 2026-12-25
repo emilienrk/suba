@@ -88,6 +88,8 @@ private struct SettingsView: View {
         .alert(errand)
         .onChange(of: client.agents.map(\.id)) { former, now in
             order = nil
+            // The page that is open stays there when another agent becomes the first.
+            if router.settings.isEmpty, let first = former.first { router.settings = [.agent(first)] }
             if case .agent(let id) = section, former.contains(id), !now.contains(id) { router.settings = [] }
         }
     }
