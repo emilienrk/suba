@@ -17,7 +17,7 @@ struct IncognitoWelcome: View {
     var body: some View {
         VStack(spacing: 12) {
             Icon.ghost.sized(56)
-            Text("Rien n’est gardé").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            Text("Incognito").font(.title2.bold()).accessibilityAddTraits(.isHeader)
         }
         .foregroundStyle(Palette.text)
         .multilineTextAlignment(.center)

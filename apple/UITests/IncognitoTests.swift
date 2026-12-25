@@ -20,7 +20,7 @@ final class IncognitoTests: TrialCase {
     private func turn(private isPrivate: Bool) {
         wait(for: [expectation(for: NSPredicate(format: "exists == true AND isEnabled == true"), evaluatedWith: toggle)], timeout: 20)
         toggle.tap()
-        let welcome = app.staticTexts["Rien n’est gardé"]
+        let welcome = app.descendants(matching: .any)["incognito-welcome"].firstMatch
         XCTAssert(isPrivate ? welcome.waitForExistence(timeout: 5) : welcome.waitForNonExistence(timeout: 5))
     }
 
