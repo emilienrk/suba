@@ -2,8 +2,8 @@ import LocalAuthentication
 import SubaUI
 import SwiftUI
 
-/// A locked conversation asks for Touch ID, or the password, each time. It locks again when it is left, and with the Mac: its screen
-/// or its lid. Not when another app comes in front, which happens all day long.
+/// A locked conversation asks for Touch ID, or the password, each time. It locks again when it is left, when its window
+/// closes, and with the Mac: its screen or its lid. Not when another app comes in front, which happens all day long.
 struct LockGate<Content: View>: View {
     let isLocked: Bool
     @ViewBuilder let content: Content
@@ -19,6 +19,9 @@ struct LockGate<Content: View>: View {
                 .onReceive(DistributedNotificationCenter.default().publisher(for: .init("com.apple.screenIsLocked"))) { _ in isOpen = false }
                 .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidSleepNotification)) { _ in isOpen = false }
                 .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.sessionDidResignActiveNotification)) { _ in isOpen = false }
+                .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) {
+                    if ($0.object as? NSWindow)?.identifier?.rawValue == SubaMacApp.window { isOpen = false }
+                }
         } else {
             ContentUnavailableView {
                 Label("Discussion verrouillée", systemImage: "lock.fill")

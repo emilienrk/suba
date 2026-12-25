@@ -4,11 +4,13 @@ import SwiftUI
 
 @main
 struct SubaMacApp: App {
+    static let window = "main"
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 
     var body: some Scene {
-        Window("Suba", id: "main") { RootView(app: .shared) }
+        Window("Suba", id: Self.window) { RootView(app: .shared) }
             .defaultSize(width: 1080, height: 760)
+            .commands { Menus(app: .shared, window: .shared) }
         Settings { SettingsWindow(app: .shared) }
     }
 }
@@ -18,12 +20,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isLeaving = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Task { await countUnread() }
         #if DEBUG
         if Trial.isAsked { return Trial.start() }
         #endif
         AppModel.shared.start()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
             Task { await AppModel.shared.client?.reconnect() }
+        }
+    }
+
+    /// On the icon in the Dock, the window closed or not.
+    private func countUnread() async {
+        var counting: Task<Void, Never>?
+        for await client in Observations({ AppModel.shared.client }) {
+            counting?.cancel()
+            NSApp.dockTile.badgeLabel = nil
+            guard let store = client?.store else { continue }
+            counting = Task {
+                do {
+                    for try await count in store.followingUnread() where !Task.isCancelled {
+                        NSApp.dockTile.badgeLabel = count > 0 ? count.formatted() : nil
+                    }
+                } catch {}
+            }
         }
     }
 

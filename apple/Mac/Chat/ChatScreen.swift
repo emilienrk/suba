@@ -49,7 +49,8 @@ struct ChatView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            MessageList(model: model, place: place, top: geometry.safeAreaInsets.top, bottom: composerHeight).ignoresSafeArea()
+            MessageList(model: model, place: place, top: geometry.safeAreaInsets.top, bottom: composerHeight)
+                .ignoresSafeArea(edges: .vertical)  // not under the sidebar
         }
         .overlay { if model.isIncognito, model.isEmpty { IncognitoWelcome().allowsHitTesting(false) } }
         .overlay(alignment: .bottom) { bar }
@@ -81,7 +82,6 @@ struct ChatView: View {
             router.discussions = [next]
         }
         .onChange(of: model.isOver) { if model.isOver { router.leave(model.id) } }
-        .onChange(of: router.tab) { if model.isIncognito, router.discussions.last?.id == model.id { router.discussions = [] } }
     }
 
     private var background: Color { model.isIncognito ? Palette.incognito : Palette.background }

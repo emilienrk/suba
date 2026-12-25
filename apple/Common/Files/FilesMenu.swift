@@ -28,9 +28,6 @@ struct FilesMenu: View {
     @Environment(Client.self) private var client
     private var choices = FileChoices()
 
-    /// More would not be a menu any more.
-    private static let limit = 20
-
     init(conversations: [Conversation], addFolder: (() -> Void)?, select: @escaping () -> Void) {
         (self.conversations, self.addFolder, self.select) = (conversations, addFolder, select)
     }
@@ -43,7 +40,7 @@ struct FilesMenu: View {
             }
             Section {
                 if let addFolder { Button("Nouveau dossier", systemImage: "folder.badge.plus", action: addFolder).disabled(client.isOffline) }
-                Menu("Filtrer", systemImage: "line.3.horizontal.decrease") { filters }
+                Menu("Filtrer", systemImage: "line.3.horizontal.decrease") { FilePickers(conversations: conversations) }
                 Menu {
                     Picker("Trier par", selection: choices.$order) {
                         ForEach(FileQuery.Order.allCases, id: \.self) { Text($0.name).tag($0) }
@@ -58,8 +55,20 @@ struct FilesMenu: View {
         }
         .menuOrder(.fixed)
     }
+}
 
-    @ViewBuilder private var filters: some View {
+/// What to show, in a menu.
+struct FilePickers: View {
+    let conversations: [Conversation]
+    @Environment(Client.self) private var client
+    private var choices = FileChoices()
+
+    /// More would not be a menu any more.
+    private static let limit = 20
+
+    init(conversations: [Conversation]) { self.conversations = conversations }
+
+    var body: some View {
         Picker("Type", selection: choices.$kind) {
             Text("Tout").tag(File.Kind?.none)
             ForEach(File.Kind.several, id: \.self) { Label($0.names, systemImage: $0.symbol).tag(File.Kind?.some($0)) }
@@ -152,7 +161,7 @@ extension File.Kind {
     /// Those that can be looked for.
     fileprivate static let several: [Self] = [.page, .image, .video, .document, .audio, .voice]
 
-    fileprivate var names: LocalizedStringKey {
+    var names: LocalizedStringKey {
         switch self {
         case .page: "Pages"
         case .image: "Images"
@@ -165,7 +174,7 @@ extension File.Kind {
 }
 
 extension FileQuery.Order {
-    fileprivate var name: LocalizedStringKey {
+    var name: LocalizedStringKey {
         switch self {
         case .date: "Date"
         case .name: "Nom"
