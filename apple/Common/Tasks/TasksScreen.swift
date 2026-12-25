@@ -31,6 +31,7 @@ struct TasksScreen: View {
                                 Text("Récurrent").tag(Kind.recurring)
                             }
                             .pickerStyle(.segmented)
+                            .labelsHidden()
                             .padding(.bottom, 6)
                             switch kind {
                             case .upcoming:
@@ -42,6 +43,8 @@ struct TasksScreen: View {
                             Text(kind == .upcoming ? Self.adviceOnce : Self.advice).font(.subheadline).foregroundStyle(Palette.muted).padding(.horizontal, 4).padding(.top, 8)
                         }
                         .padding(16)
+                        .frame(maxWidth: 760)
+                        .frame(maxWidth: .infinity)
                     }
                 }
             }
@@ -84,7 +87,7 @@ struct TasksScreen: View {
                     .rotationEffect(.degrees(isUnfolded.wrappedValue ? 180 : 0)).accessibilityHidden(true)
             }
             .padding(.horizontal, 16)
-            .frame(minHeight: 48)
+            .frame(minHeight: Target.size + 4)
             .background(Palette.card, in: .rect(cornerRadius: 20))
             .contentShape(.rect)
         }
@@ -157,7 +160,7 @@ private struct TaskCard: View {
     private func round(_ name: LocalizedStringKey, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(name, systemImage: symbol, action: action)
             .labelStyle(.iconOnly).font(.headline).foregroundStyle(Palette.text)
-            .frame(width: 44, height: 44).background(Palette.field, in: .circle).contentShape(.circle)
+            .frame(width: Target.size, height: Target.size).background(Palette.field, in: .circle).contentShape(.circle)
             .buttonStyle(.plain).disabled(isRunning || client.isOffline || errand.isRunning)
     }
 

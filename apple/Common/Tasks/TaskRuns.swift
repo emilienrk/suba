@@ -10,7 +10,7 @@ struct TaskRuns: View {
 
     var body: some View {
         List(rows ?? []) { row in
-            NavigationLink(value: Router.Chat(id: row.id)) { RunRow(row: row) }
+            NavigationLink(value: Router.Chat(id: row.id)) { RunRow(row: row).frame(maxWidth: 760).frame(maxWidth: .infinity) }
                 .navigationLinkIndicatorVisibility(.hidden)
                 .archiving([row.id], isArchived: row.conversation.archived)
                 .listRowInsets(EdgeInsets(top: 9, leading: 16, bottom: 9, trailing: 16))
