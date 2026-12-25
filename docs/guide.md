@@ -87,8 +87,9 @@ The answer shows as it is written, with the work behind it. A message that you s
   sees in the conversation.
 - **What it can ask**: when it needs a decision, you get a question. Without an answer after ten minutes, it must not go on with
   what it was asking about.
-- **The iPhone**: if you let an agent use it, it reads your calendar and your reminders. It asks you before it adds anything to them
-  or gets your position.
+- **The iPhone**: if you let an agent use it, it reads your calendar and your reminders. It asks you before it adds or changes
+  anything there, or gets your position. In Apple's Reminders, it can add one, even one that repeats, change it, check it and delete it.
+  A reminder that repeats or has no time goes there, unless you say otherwise. One with a time is a [task](#scheduled-tasks) of Suba.
 - **The ring around the agent** shows how full its context is. Touch it for the CLI, the model, the effort, the quotas, and to hand
   the conversation over to another agent.
 - **The model** is also above the field. Another CLI gets the exchanges that it missed. When they are too long, it gets the latest
@@ -208,18 +209,30 @@ memory searches its own. Locked ones stay out of reach of that search.
 ## Scheduled tasks
 
 Ask in your own words, in a conversation: "every Monday at 9, list my meetings". The task then shows in **Tâches**, where you can run
-it, pause it, change its schedule or its agent, and delete it.
+it, pause it, change its schedule or its agent, and delete it. **Récurrent** has what repeats, and **À venir** what happens once.
+
+A reminder is a task that only tells you something: "tomorrow at 6 pm, remind me to call Paul". It comes at its time, word for word,
+without waking an agent, as a card in the conversation where you asked for it. Answer there, and the agent knows what it is about.
+
+What happens once stays under **À traiter** after its time, until you touch **Fait**. The tab shows how many are waiting. What it said
+stays in its conversation. A task that had nothing to say goes by itself. To put one off, use **Changer l’horaire**, or ask.
+
+What happens once answers in the conversation where you asked for it. With **Sa propre discussion**, in the menu of a long press, it
+gets a new one, with its agent and its name. That is always so for a task that you give to another agent. To change several at once,
+ask an agent: "give each of my Stage tasks its own conversation".
+
+What repeats has three ways to keep its conversations:
 
 | **Discussions** | |
 |---|---|
 | **Une par exécution** | Each run has its own conversation. This is the default. |
-| **Toutes ensemble** | One conversation, but each run knows nothing of the ones before. |
+| **Toutes ensemble** | One conversation, but each run knows nothing of the ones before. This is the default of a reminder. |
 | **Qui se suivent** | One conversation, and each run gets what was said there lately, your replies included. |
 
 - A task missed while the server was off runs once when it is back. A run cut by a restart does not start again by itself.
 - When no judgment is needed, ask for a script. It runs without an agent and uses no quota. You get what it prints, nothing when it
   prints nothing, and its error when it fails. It has 10 minutes at most. Only an agent with its terminal can make one.
-- The answer of a recurring task arrives without ringing. Scripts, tasks that run once and failures ring. **Sonner** and
+- The answer of a recurring task arrives without ringing. Reminders, scripts, tasks that run once and failures ring. **Sonner** and
   **Ne plus sonner** change it.
 - `fallback` in `config.yaml` names the CLI and the model that take over when the chosen one has no quota left or does not answer.
   It is only for tasks and webhooks.
