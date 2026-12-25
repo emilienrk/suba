@@ -13,6 +13,17 @@ def result(text: str, session: str, **more: object) -> None:
     emit({"type": "result", "subtype": "success", "is_error": False, "session_id": session, "result": text, **more})
 
 
+def read_joined() -> list[str]:
+    """The messages that came while it worked: it takes them between two actions, and says so."""
+    texts = []
+    while select.select([sys.stdin], [], [], 0)[0] and (line := sys.stdin.readline()):
+        message = json.loads(line)
+        texts.append(message["message"]["content"])
+        for state in ("queued", "started") if message.get("uuid") else ():
+            emit({"type": "command_lifecycle", "command_uuid": message["uuid"], "state": state})
+    return texts
+
+
 def transcript(session: str) -> Path:
     return HOME / ".claude" / "projects" / "folder" / f"{session}.jsonl"
 
@@ -82,10 +93,12 @@ def main() -> None:
     work(mode("claude"))
     emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}})
     text = answer(prompt, server)
-    while mode("claude") == "steer" and select.select([sys.stdin], [], [], 0)[0]:
-        text += " ALSO " + json.loads(sys.stdin.readline())["message"]["content"]
+    joined = read_joined() if mode("claude") == "steer" else []
+    text += "".join(f" ALSO {message}" for message in joined)
     emit({"type": "stream_event", "event": {"type": "message_start"}})
     emit({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": text}}})
+    for message in joined:
+        answer(message, server)
     if mode("claude") == "child":
         leave_child()
     anchor = str(uuid.uuid4())

@@ -54,8 +54,9 @@ class Claude(Backend):
             arguments.append("--fork-session")
         return [*arguments, *self.settings.extra_args], self.input_line(prompt)
 
-    def input_line(self, prompt: str) -> str:
-        return json.dumps({"type": "user", "message": {"role": "user", "content": prompt}}) + "\n"
+    def input_line(self, prompt: str, message: str = "") -> str:
+        identity = {"uuid": message} if message else {}
+        return json.dumps({"type": "user", **identity, "message": {"role": "user", "content": prompt}}) + "\n"
 
     def environment(self, env: dict[str, str], access: Access = Access()) -> dict[str, str]:  # noqa: B008
         return {**env, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
@@ -71,8 +72,7 @@ class Claude(Backend):
         elif kind == "stream_event" and not event.get("parent_tool_use_id"):
             inner = event.get("event") or {}
             if inner.get("type") == "message_start":
-                run.step += 1
-                run.settled = False
+                run.model_answers()
             elif (inner.get("delta") or {}).get("type") == "text_delta":
                 run.add_text(inner["delta"].get("text", ""))
         elif kind == "assistant":
@@ -90,6 +90,8 @@ class Claude(Backend):
             for block in _blocks(event, "tool_result"):
                 if block.get("tool_use_id") in run.open_tools:
                     run.tool_ended(block["tool_use_id"], ok=not block.get("is_error"))
+        elif kind == "command_lifecycle" and event.get("state") == "started":
+            run.taken.append(str(event.get("command_uuid")))
         elif kind == "rate_limit_event":
             run.usage = event.get("rate_limit_info")
         elif kind == "result":

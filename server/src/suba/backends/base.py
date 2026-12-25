@@ -73,8 +73,8 @@ class Backend(ABC):
     def on_event(self, run: Run, event: dict[str, Any]) -> None:
         """Record one JSON event of the CLI in the run."""
 
-    def input_line(self, prompt: str) -> str:
-        """A message for a CLI with live_input."""
+    def input_line(self, prompt: str, message: str = "") -> str:
+        """A message for a CLI with live_input. With an id, a UUID, the CLI says when it is read: see Run.on_read."""
         raise NotImplementedError
 
     # ── understanding its failures ──

@@ -231,6 +231,40 @@ async def test_a_message_during_a_turn_is_given_to_claude_live(suba: Harness) ->
     assert {message["turn"] for message in suba.app.messages()[:2]} == {answer["id"]}
 
 
+@pytest.mark.parametrize("cut", ["stopped", "interrupted"])
+async def test_a_message_that_claude_did_not_read_is_given_again(suba: Harness, cut: str) -> None:
+    suba.mode("claude", "slow")
+    await suba.start()
+    suba.app.say("first")
+    await suba.until(lambda: suba.app.answers() and suba.app.live.get(suba.app.answers()[0]["id"], {}).get(2))
+    second = suba.app.say("second")
+    await suba.until(lambda: suba.app.rows["messages"].get(second, {}).get("turn"))
+    await (suba.service.stop("main") if cut == "stopped" else suba.restart())
+    await suba.ends(cut)
+    suba.mode("claude", "ok")
+    await suba.exchange("third")
+    prompt = suba.calls()[-1]["prompt"]
+    assert "User: second" in prompt and "first" not in prompt
+    await suba.exchange("fourth")
+    assert "second" not in suba.calls()[-1]["prompt"]
+
+
+async def test_a_message_that_claude_read_is_not_given_again(suba: Harness) -> None:
+    suba.mode("claude", "steer")
+    await suba.start()
+    suba.app.say("first")
+    await suba.works()
+    second = suba.app.say("HOLD second")
+    await suba.until(lambda: suba.app.rows["messages"].get(second, {}).get("turn"))
+    suba.release("steer")
+    await suba.until(lambda: "ALSO" in suba.app.live[suba.app.answers()[0]["id"]].get(3, ""))
+    await suba.service.stop("main")
+    await suba.ends("stopped")
+    suba.mode("claude", "ok")
+    await suba.exchange("third")
+    assert "second" not in suba.calls()[-1]["prompt"]
+
+
 @pytest.mark.parametrize("agent", ["agy", "opencode", "codex"])
 async def test_a_message_during_a_turn_pauses_then_resumes(suba: Harness, agent: str) -> None:
     suba.mode(agent, "steer")

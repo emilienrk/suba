@@ -98,6 +98,7 @@ class Run:
     fork: bool = False
     on_session: Callable[[str], None] | None = None  # called as soon as the CLI gives its session id
     on_ready: Callable[[], None] | None = None  # called once the CLI has its prompt
+    on_read: Callable[[str], None] | None = None  # called with the id of a message sent while it works, once it is read
     observer: Observer = field(default_factory=Observer)
     access: Access = field(default_factory=Access)
 
@@ -108,6 +109,7 @@ class Run:
     step: int = 0
     actions: list[tuple[Action, bool]] = field(default_factory=list)  # those that ended, and whether they worked
     open_tools: dict[str, Action] = field(default_factory=dict)  # by call id
+    taken: list[str] = field(default_factory=list)  # the messages that the CLI puts in its next request to the model
     result: Result | None = None
     settled: bool = False  # the result is in, and nothing says that more is coming
     usage: Any = None
@@ -131,6 +133,15 @@ class Run:
         self.settled = True
         if ok:
             self.observer.answered(self.result.text)
+
+    def model_answers(self) -> None:
+        """A new message of the agent begins: it has read what the CLI took for it."""
+        self.step += 1
+        self.settled = False
+        taken, self.taken = self.taken, []
+        for message in taken:
+            if self.on_read:
+                self.on_read(message)
 
     def add_text(self, text: str) -> None:
         self.texts[self.step] = self.texts.get(self.step, "") + text
