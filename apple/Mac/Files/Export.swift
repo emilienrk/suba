@@ -25,8 +25,14 @@ enum Export {
 
     /// The user has said yes to the panel, if there was one with this name.
     static func copy(_ url: URL, over target: URL) throws {
-        try? FileManager.default.removeItem(at: target)
-        try FileManager.default.copyItem(at: url, to: target)
+        let files = FileManager.default
+        guard files.fileExists(atPath: target.path(percentEncoded: false)) else { return try files.copyItem(at: url, to: target) }
+        // The former one only goes once the new one is there whole.
+        let folder = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true)
+        defer { try? files.removeItem(at: folder) }
+        let new = folder.appending(path: target.lastPathComponent)
+        try files.copyItem(at: url, to: new)
+        _ = try files.replaceItemAt(target, withItemAt: new)
     }
 
     /// « Carte.png », then « Carte 2.png ».
@@ -41,10 +47,10 @@ enum Export {
     }
 
     /// The menu of macOS, where the mouse is.
-    static func share(_ urls: [URL]) {
+    static func share(_ items: [Any]) {
         guard let window = NSApp.keyWindow ?? NSApp.mainWindow, let view = window.contentView else { return }
         let mouse = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        NSSharingServicePicker(items: urls).show(relativeTo: CGRect(origin: mouse, size: CGSize(width: 1, height: 1)), of: view, preferredEdge: .minY)
+        NSSharingServicePicker(items: items).show(relativeTo: CGRect(origin: mouse, size: CGSize(width: 1, height: 1)), of: view, preferredEdge: .minY)
     }
 }
 

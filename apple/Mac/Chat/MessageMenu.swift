@@ -14,7 +14,7 @@ struct MessageMenu: View {
             let isPlaying = model.playback(of: row.id)?.isPlaying == true
             Button(isPlaying ? "Mettre en pause" : "Écouter", systemImage: isPlaying ? "pause" : "speaker.wave.2") { model.listen(to: row) }
         }
-        if !row.message.text.isEmpty { ShareLink("Partager", item: row.message.text) }
+        if !row.message.text.isEmpty { Button("Partager…", systemImage: "square.and.arrow.up") { Export.share([row.message.text]) } }
         Divider()
         if model.canBranch(from: row) {
             Button("Continuer dans une nouvelle discussion", systemImage: "arrow.triangle.branch") { model.branch(from: row) }

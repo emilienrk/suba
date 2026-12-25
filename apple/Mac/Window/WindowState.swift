@@ -7,7 +7,7 @@ import SwiftUI
 final class WindowState {
     static let shared = WindowState()
 
-    enum Field { case everywhere, files }
+    enum Field { case everywhere, files, conversation }
 
     var columns = NavigationSplitViewVisibility.automatic
     /// Which conversations the sidebar shows.

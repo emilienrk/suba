@@ -36,6 +36,11 @@ extension Voice {
     static let nothingRecorded: LocalizedStringResource = "Rien n’a été enregistré."
 }
 
+extension Owner {
+    /// macOS puts it in a sentence: « Suba » souhaite ouvrir…
+    static func phrase(_ reason: String) -> String { reason.prefix(1).lowercased() + reason.dropFirst() }
+}
+
 extension Preferences {
     static let canVibrate = false
 }

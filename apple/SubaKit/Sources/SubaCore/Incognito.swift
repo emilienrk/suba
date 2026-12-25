@@ -32,6 +32,11 @@ extension Client {
         await closeLeftIncognito()
     }
 
+    /// The app ends.
+    public func closeEveryIncognito() async {
+        for id in shownIncognito.keys { await closeIncognito(id) }
+    }
+
     /// Makes it a conversation like the others, with what was being written in it.
     public func keepIncognito(_ id: String, draft: String) async throws {
         let first = live.rooms[id]?.messages.first { $0.role == .user }

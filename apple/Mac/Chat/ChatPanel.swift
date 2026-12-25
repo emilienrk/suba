@@ -16,8 +16,6 @@ private struct DetailsPanel: View {
     @Environment(Client.self) private var client
     @Environment(Router.self) private var router
     @State private var usage = Remote<Usage>()
-    @State private var renamed: Conversation?
-    @State private var deleted: [Conversation] = []
 
     var body: some View {
         Form {
@@ -40,7 +38,10 @@ private struct DetailsPanel: View {
                 }
                 if let context = model.conversation?.context { ContextRow(context: context) }
             }
-            Section { EnginePickers(model: model) }
+            Section {
+                EnginePickers(model: model)
+                if !model.isIncognito { HandOverMenu(agent: model.choice.agent) { model.change(ConversationChanges(agent: $0)) } }
+            }
             if let windows, !windows.isEmpty { Section("Quotas") { ForEach(windows, id: \.label) { WindowRow(window: $0) } } }
             if model.isIncognito {
                 Section {
@@ -75,6 +76,7 @@ private struct SearchPanel: View {
             TextField("Rechercher dans la discussion", text: $query)
                 .textFieldStyle(.roundedBorder)
                 .focused($isTyping)
+                .accessibilityLabel("Rechercher dans la discussion")
                 .onExitCommand { model.isSearching = false }
                 .padding(12)
             List {
@@ -96,6 +98,7 @@ private struct SearchPanel: View {
             .scrollContentBackground(.hidden)
         }
         .onAppear { isTyping = true }
+        .onChange(of: WindowState.shared.wanted) { if WindowState.shared.wanted == .conversation { (isTyping, WindowState.shared.wanted) = (true, nil) } }
         .task(id: query) { await search() }
     }
 

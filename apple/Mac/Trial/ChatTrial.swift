@@ -8,7 +8,7 @@ import SwiftUI
 @MainActor
 enum ChatTrial {
     static let scenarios: [String: Trial.Scenario] = [
-        "write": write, "commands": commands, "cards": cards, "attach": files, "incognito": incognito, "rewind": goBack, "panel": panel, "dictate": dictate, "click": click,
+        "write": write, "commands": commands, "cards": cards, "attach": files, "incognito": incognito, "rewind": goBack, "panel": panel, "dictate": dictate, "click": click, "between": between, "undo": undo, "menu": menu, "early": sendTooEarly, "quit": quit,
     ]
 
     private static func open(_ client: Client, _ chat: Router.Chat? = nil, width: CGFloat = 900, isDark: Bool = false) throws -> ChatStage {
@@ -191,6 +191,103 @@ enum ChatTrial {
         stage.close()
     }
 
+    /// What the agent says before its action is there once, at work and afterwards.
+    private static func between(_ app: AppModel) async throws {
+        UserDefaults.standard.set(true, forKey: Preferences.asides)
+        defer { UserDefaults.standard.removeObject(forKey: Preferences.asides) }
+        let client = try await Trial.pair(app), stage = try open(client), model = stage.controller.model
+        let hold = "between\(Int.random(in: 1_000...9_999))"
+        try Trial.check("not sent", model.send("HOLD \(hold)"))
+        try await stage.wait("not at work") { model.working?.steps?.contains { $0.kind == .shell } == true }
+        try await Task.sleep(for: .milliseconds(300))
+        stage.settle()
+        stage.shoot("between")
+        try Trial.check("not once", model.working?.answer?.isEmpty == true && model.working?.parts.count == 2)
+        guard let folder = ProcessInfo.processInfo.environment["SUBA_TRIAL_FOLDER"] else { return }
+        try Data().write(to: URL(filePath: folder).appending(path: "fakes/\(hold).released"))
+        try await stage.wait("no answer") { ended(stage, 2) }
+        try stage.checkRows("answered")
+        stage.close()
+    }
+
+    /// Undoing is about what was typed, never about a text that the app has put there or taken away.
+    private static func undo(_ app: AppModel) async throws {
+        let stage = try open(try await Trial.pair(app)), model = stage.controller.model
+        try await stage.wait("no cursor") { stage.window.firstResponder === stage.field && stage.field != nil }
+        stage.type("SAY un message")
+        stage.pressReturn()
+        try await stage.wait("no answer") { ended(stage, 2) }
+        try Trial.check("something is left to undo", stage.field?.undoManager?.canUndo == false)
+        stage.field?.undoManager?.undo()
+        stage.type("abc")
+        try await Task.sleep(for: .milliseconds(100))
+        stage.field?.undoManager?.undo()
+        stage.frame()
+        try Trial.check("not undone: \(model.draft.text)", model.draft.text.isEmpty && stage.field?.string.isEmpty == true)
+        stage.close()
+    }
+
+    /// A right click on a text, which can be selected since the mouse went over it, is for the message.
+    private static func menu(_ app: AppModel) async throws {
+        let stage = try open(try await Trial.pair(app)), model = stage.controller.model, list = stage.list
+        try Trial.check("not sent", model.send("SAY une phrase assez longue"))
+        try await stage.wait("no answer") { ended(stage, 2) }
+        for id in list.ids where id.isText || id.part == .bubble {
+            list.onHover(id)
+            stage.settle()
+            guard let cell = list.cell(of: id), cell.selects else { throw Trial.Failure(words: "not selectable") }
+            let inside = CGPoint(x: (cell.bounds.width + list.column) / 2 - (id.isText ? list.column - 60 : 50), y: cell.bounds.height / 2)
+            for kind in [NSEvent.EventType.leftMouseDown, .rightMouseDown] {
+                // As if it came from the mouse, but nobody gets it: a menu would wait for the user.
+                NSEvent.mouseEvent(
+                    with: kind, location: cell.convert(inside, to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: stage.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1).map { NSApp.postEvent($0, atStart: true) }
+                guard let event = NSApp.nextEvent(matching: .init(type: kind), until: .now, inMode: .default, dequeue: true) else { throw Trial.Failure(words: "no event") }
+                let hit = cell.hitTest(cell.convert(inside, to: cell.superview))
+                if kind == .leftMouseDown {
+                    try Trial.check("the text cannot be clicked", hit !== cell && hit != nil)
+                } else {
+                    let names = hit?.menu(for: event)?.items.map(\.title) ?? []
+                    try Trial.check("\(id.part): \(names)", names.contains("Continuer dans une nouvelle discussion"))
+                }
+            }
+        }
+        stage.close()
+    }
+
+    /// Return in the middle of a dictation ends it, and sends nothing: the last words are not there yet.
+    private static func sendTooEarly(_ app: AppModel) async throws {
+        UserDefaults.standard.register(defaults: ["hear": "SAY un deux trois quatre cinq six sept huit neuf dix"])
+        let stage = try open(try await Trial.pair(app)), model = stage.controller.model
+        try await stage.wait("no field") { stage.field != nil }
+        model.voice.perform(.dictate, field: Bindable(model.draft).text)
+        try await stage.wait("nothing heard") { model.draft.text.split(separator: " ").count >= 4 }
+        stage.pressReturn()
+        try await stage.wait("it does not stop") { !model.voice.isDictating }
+        try Trial.check("sent too early", model.rows.isEmpty)
+        let words = model.draft.text
+        stage.pressReturn()
+        try await stage.wait("not sent") { model.rows.last?.message.text == words }
+        stage.close()
+    }
+
+    /// Nothing of a private conversation outlives the app, not even what had not been sent.
+    private static func quit(_ app: AppModel) async throws {
+        let client = try await Trial.pair(app), id = newID(), stage = try open(client, .init(id: id, agent: client.agents.first?.id, isIncognito: true))
+        try await stage.wait("no private conversation") { client.live.rooms[id] != nil }
+        let note = Trial.home.appending(path: "privé.txt")
+        try Data("ouistiti".utf8).write(to: note)
+        stage.controller.model.attachments.add(chosen: [note])
+        try await stage.wait("not attached") { stage.controller.model.attachments.isReady && !stage.controller.model.attachments.isEmpty }
+        let folder = URL.temporaryDirectory.appending(path: "Incognito")
+        func left() -> [String] { (FileManager.default.enumerator(atPath: folder.path(percentEncoded: false))?.allObjects as? [String] ?? []).filter { $0.contains("priv") } }
+        try Trial.check("the file is not where it was thought to be", !left().isEmpty)
+        await client.closeEveryIncognito()
+        try Trial.check("still there: \(left())", left().isEmpty)
+        try await Trial.eventually("the server still has it") { client.live.rooms[id] == nil }
+        stage.close()
+    }
+
     /// Without a microphone: the words are given.
     private static func dictate(_ app: AppModel) async throws {
         UserDefaults.standard.register(defaults: ["hear": "bonjour tout le monde"])
@@ -211,6 +308,12 @@ enum ChatTrial {
         try Trial.check("not sent", model.send("SAY une phrase à retrouver"))
         try await stage.wait("no answer") { ended(stage, 2) }
         await client.loadBackends()
+        let width = stage.list.frame.width
+        model.isDetailed = true
+        try await stage.wait("no panel") { stage.list.frame.width < width - 200 }
+        try stage.checkRows("beside the panel")
+        model.isDetailed = false
+        try await stage.wait("the panel stays") { stage.list.frame.width == width }
         for isDark in [false, true] {
             let name = isDark ? "dark" : "light"
             func shoot(_ view: some View, _ what: String, _ size: CGSize) async {

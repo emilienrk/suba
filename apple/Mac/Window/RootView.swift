@@ -13,7 +13,6 @@ struct RootView: View {
                 MainView(router: app.router, window: .shared)
                     .environment(client)
                     .environment(app.router)
-                    .onChange(of: client.isRemoved) { if client.isRemoved { Task { await app.unpair(.removed) } } }
                     .id(ObjectIdentifier(client))
             } else {
                 PairScreen(app: app)

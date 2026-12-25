@@ -6,7 +6,7 @@ import SwiftUI
 /// The sidebar, the tasks and the files.
 @MainActor
 enum WindowTrial {
-    static let scenarios: [String: Trial.Scenario] = ["window": look, "tasks": tasks, "files": files, "handling": handling, "everywhere": everywhere, "schedule": schedule, "engine": engine, "sidebar": sidebar, "leave": leave, "back": back, "life": life]
+    static let scenarios: [String: Trial.Scenario] = ["window": look, "tasks": tasks, "files": files, "handling": handling, "everywhere": everywhere, "schedule": schedule, "engine": engine, "sidebar": sidebar, "life": life, "removed": removed]
 
     static var window: NSWindow? { NSApp.windows.first { $0.identifier?.rawValue.contains("main") == true } }
 
@@ -296,9 +296,11 @@ enum WindowTrial {
         try await Trial.eventually("not stopped") { try client.store.conversations(.all).contains { $0.id == work && !$0.isAtWork } }
         try Trial.check("⌘F", press(.f))
         try await pause(1)
-        try Trial.check("no search in the conversation", window?.attachedSheet != nil)
-        shoot("chat-search", window?.attachedSheet)
-        window?.attachedSheet.map { window?.endSheet($0) }
+        try Trial.check("no search in the conversation", tree().contains { $0.contains("Rechercher dans la discussion") })
+        shoot("chat-search")
+        func list(_ view: NSView?) -> RowList? { (view as? RowList) ?? view?.subviews.lazy.compactMap(list).first }
+        (list(window?.contentView)?.nextResponder as? MessageListController)?.model.isSearching = false  // it has a list too
+        try await pause(1)
         client.change([first], ConversationChanges(archived: true))
         state.filter = .archived
         try await pause(1)
@@ -316,6 +318,18 @@ enum WindowTrial {
         let event = NSAppleEventDescriptor(eventClass: code(kind), eventID: code(id), targetDescriptor: .currentProcess(), returnID: -1, transactionID: 0)
         if let text { event.setParam(NSAppleEventDescriptor(string: text), forKeyword: code("----")) }
         try event.sendEvent(options: .noReply, timeout: 1)
+    }
+
+    /// Its window closed, a Mac that was removed forgets everything all the same.
+    static func removed(_ app: AppModel) async throws {
+        let client = try await fresh(app)
+        _ = try await talk(client, "SAY secret gardé.", "Une discussion")
+        window?.performClose(nil)
+        try await pause(1)
+        _ = try? await client.api.removeDevice(client.api.pairing.device)
+        try await Trial.eventually("still paired") { app.client == nil }
+        try await Trial.eventually("its key is still there") { !FileManager.default.fileExists(atPath: Trial.home.appending(path: "credentials").path) }
+        try await Trial.eventually("its database is still there") { !FileManager.default.fileExists(atPath: AppModel.folder.appending(path: "suba.db").path) }
     }
 
     static func life(_ app: AppModel) async throws {
@@ -353,22 +367,6 @@ enum WindowTrial {
         try Trial.check("still private: \(app.router.discussions)", app.router.discussions.isEmpty)
         try tell("aevt", "rapp")
         try await Trial.eventually("not open for what follows", 5) { window?.isVisible == true }
-    }
-
-    /// Two launches, the second one with `KEEP=1`.
-    static func leave(_ app: AppModel) async throws {
-        _ = try await Trial.pair(app)
-        window?.setFrame(CGRect(x: 140, y: 150, width: 880, height: 620), display: true)
-        try await pause(2)
-        print("  \(window?.frameAutosaveName ?? "no name")", UserDefaults.standard.string(forKey: "NSWindow Frame main") ?? "nothing")
-        NSApp.terminate(nil)
-        try await pause(10)
-    }
-
-    static func back(_ app: AppModel) async throws {
-        try await pause()
-        print("  \(window?.frameAutosaveName ?? "no name")", UserDefaults.standard.string(forKey: "NSWindow Frame main") ?? "nothing")
-        try Trial.check("it is at \(window?.frame ?? .zero)", window?.frame == CGRect(x: 140, y: 150, width: 880, height: 620))
     }
 
     // MARK: The tasks

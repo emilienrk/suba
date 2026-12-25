@@ -55,6 +55,10 @@ extension Voice {
     static let nothingRecorded: LocalizedStringResource = "Touche le micro pour dicter, maintiens-le pour un vocal."
 }
 
+extension Owner {
+    static func phrase(_ reason: String) -> String { reason }
+}
+
 extension Preferences {
     static let canVibrate = true
 }

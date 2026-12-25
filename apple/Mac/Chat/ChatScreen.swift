@@ -42,10 +42,7 @@ struct ChatView: View {
     @State private var composerHeight: CGFloat = 60
     @State private var isShown = false
     @State private var isTargeted = false
-
-    private var hasPanel: Binding<Bool> {
-        Binding { model.isDetailed || model.isSearching } set: { if !$0 { (model.isDetailed, model.isSearching) = (false, false) } }
-    }
+    @State private var hasPanel = false
 
     var body: some View {
         GeometryReader { geometry in
@@ -62,13 +59,20 @@ struct ChatView: View {
         .navigationTitle(model.isIncognito ? String(localized: "Incognito") : model.conversation?.name ?? String(localized: "Nouvelle discussion"))
         .navigationSubtitle(subtitle)
         .toolbar { ToolbarItemGroup(placement: .primaryAction) { tools } }
-        .inspector(isPresented: hasPanel) { ChatPanel(model: model).inspectorColumnWidth(min: 260, ideal: 300, max: 380) }
+        .inspector(isPresented: $hasPanel) { ChatPanel(model: model).inspectorColumnWidth(min: 260, ideal: 300, max: 380) }
+        .onChange(of: model.isDetailed || model.isSearching) { _, isWanted in
+            // At once: each frame of its animation would give the messages another width, and all their heights again.
+            var atOnce = Transaction()
+            atOnce.disablesAnimations = true
+            withTransaction(atOnce) { hasPanel = isWanted }
+        }
+        .onChange(of: hasPanel) { if !hasPanel { (model.isDetailed, model.isSearching) = (false, false) } }
         .modifier(ChatDialogs(model: model))
         .opensFiles(with: model.opener, onReply: { model.propose($1) }, onChange: { model.attachments.add($0) })
         .focusedSceneValue(\.chat, model)
         .onAppear { (isShown, router.turned) = (true, nil) }
         .onDisappear { isShown = false; model.draft.save() }
-        .onChange(of: isShown && isActive, initial: true) { model.setVisible($1) }
+        .onChange(of: isShown && isActive && !Presence.shared.isAway, initial: true) { model.setVisible($1) }
         .task(id: reveal) { if let reveal { await model.reveal(reveal) } }
         .task(id: model.client.isConnected) { if model.client.isConnected { await model.client.loadBackends() } }
         .onChange(of: router.proposed, initial: true) {

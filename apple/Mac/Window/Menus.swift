@@ -25,7 +25,12 @@ struct Menus: Commands {
                 if router.tab == .files {
                     Button("Rechercher un fichier") { inWindow { window.look(in: .files) } }.keyboardShortcut("f").disabled(app.client == nil)
                 } else {
-                    Button("Rechercher dans la discussion") { chat?.isSearching = true }.keyboardShortcut("f").disabled(chat == nil || chat?.isEmpty == true)
+                    Button("Rechercher dans la discussion") {
+                        chat?.isSearching = true
+                        window.wanted = .conversation
+                    }
+                    .keyboardShortcut("f")
+                    .disabled(chat?.isEmpty != false || chat?.isIncognito == true)
                 }
                 Button("Rechercher partout", systemImage: "magnifyingglass") { inWindow { window.look(in: .everywhere) } }
                     .keyboardShortcut("f", modifiers: [.command, .shift])
@@ -43,7 +48,8 @@ struct Menus: Commands {
         CommandMenu("Discussion") {
             Button("Arrêter", systemImage: "stop") { chat?.stop() }.keyboardShortcut(".").disabled(chat?.working == nil)
             Divider()
-            if let client = app.client, let conversation = chat?.conversation, chat?.isIncognito == false {
+            if let client = app.client, let chat, let conversation = chat.conversation, !chat.isIncognito {
+                HandOverMenu(agent: chat.choice.agent) { chat.change(ConversationChanges(agent: $0)) }.environment(client)
                 ConversationMenu(conversation: conversation, isInList: false) { window.act($0, on: conversation, router) }.environment(client)
             }
         }

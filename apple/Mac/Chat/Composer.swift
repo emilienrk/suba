@@ -46,7 +46,11 @@ struct Composer: View {
         .frame(maxWidth: .infinity)
         .onChange(of: model.commandStart) { (chosen, isListClosed) = (0, isListClosed && model.commandStart != nil) }
         .task(id: [model.backend, model.choice.agent]) { await model.client.loadCommands(backend: model.backend, agent: model.choice.agent) }
-        .onAppear { model.isAsking = true }
+        .onAppear {
+            // The arrows go on from one conversation to the next: the cursor stays in the sidebar.
+            let isBrowsing = NSApp.currentEvent?.type == .keyDown && NSApp.keyWindow?.firstResponder is NSTableView
+            if model.isNew || !isBrowsing { model.isAsking = true }
+        }
         .alert("Il n’y a plus de place sur ton Mac", isPresented: $isFull) {} message: {
             Text("Ton message est resté dans le champ. Libère de la place, puis envoie-le à nouveau.")
         }
@@ -107,6 +111,8 @@ struct Composer: View {
     // MARK: What is written
 
     private func send() {
+        // The last words are still to come: they are read first, then sent.
+        if voice.isDictating { return dictate() }
         guard canSend else { return }
         if model.run(model.draft.text) { return }
         if model.isIncognito { return model.sendIncognito() }

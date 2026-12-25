@@ -10,17 +10,16 @@ struct LockGate<Content: View>: View {
     @State private var isOpen = false
     @State private var problem: LocalizedStringKey?
     @State private var isAsking = false
+    @State private var hasLocked = false
 
     var body: some View {
         if !isLocked {
             content
         } else if isOpen {
             content
-                .onReceive(DistributedNotificationCenter.default().publisher(for: .init("com.apple.screenIsLocked"))) { _ in isOpen = false }
-                .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.screensDidSleepNotification)) { _ in isOpen = false }
-                .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.sessionDidResignActiveNotification)) { _ in isOpen = false }
+                .onChange(of: Presence.shared.isAway) { if Presence.shared.isAway { lock() } }
                 .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) {
-                    if ($0.object as? NSWindow)?.identifier?.rawValue == SubaMacApp.window { isOpen = false }
+                    if ($0.object as? NSWindow)?.identifier?.rawValue == SubaMacApp.window { lock() }
                 }
         } else {
             ContentUnavailableView {
@@ -32,9 +31,12 @@ struct LockGate<Content: View>: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Palette.background)
-            .task { await ask() }
+            .task { if !hasLocked { await ask() } }
         }
     }
+
+    /// Nobody asked for it again: only the button is there.
+    private func lock() { (isOpen, hasLocked) = (false, true) }
 
     private func ask() async {
         guard !isAsking else { return }
@@ -43,7 +45,7 @@ struct LockGate<Content: View>: View {
         do {
             isOpen = try await Owner.confirm(String(localized: "Ouvrir une discussion verrouillée"))
         } catch let error as LAError where error.code == .passcodeNotSet {
-            problem = "Choisis un mot de passe pour ta session de Mac pour pouvoir l’ouvrir."
+            problem = "Mets un mot de passe à ta session pour pouvoir l’ouvrir."
         } catch {}  // cancelled: the button is there
     }
 }

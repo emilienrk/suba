@@ -32,6 +32,7 @@ struct MessageField: NSViewRepresentable {
         field.drawsBackground = false
         field.isRichText = false
         field.allowsUndo = true
+        field.isContinuousSpellCheckingEnabled = true
         // What is written may be code, or a command.
         field.isAutomaticQuoteSubstitutionEnabled = false
         field.isAutomaticDashSubstitutionEnabled = false
@@ -60,6 +61,7 @@ struct MessageField: NSViewRepresentable {
         // Not in the middle of a composition: the text is not the user's last word yet.
         if field.string != text, !field.hasMarkedText() {
             field.string = text
+            context.coordinator.undo.removeAllActions()  // they are about a text that is not there any more
             field.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
             field.scrollRangeToVisible(field.selectedRange())
         }
@@ -84,8 +86,12 @@ struct MessageField: NSViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: MessageField
+        /// Its own: that of the window would mix it with the other fields.
+        let undo = UndoManager()
 
         init(_ parent: MessageField) { self.parent = parent }
+
+        func undoManager(for view: NSTextView) -> UndoManager? { undo }
 
         func textDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSTextView else { return }

@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task { await countUnread() }
+        Task { await followRemoval() }
         #if DEBUG
         if Trial.isAsked { return Trial.start() }
         #endif
@@ -28,6 +29,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
             Task { await AppModel.shared.client?.reconnect() }
         }
+    }
+
+    /// This Mac was removed from another device: everything goes at once, whether its window is there or not.
+    private func followRemoval() async {
+        for await isRemoved in Observations({ AppModel.shared.client?.isRemoved == true }) where isRemoved { await AppModel.shared.unpair(.removed) }
     }
 
     /// On the icon in the Dock, the window closed or not.
@@ -61,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             application.reply(toApplicationShouldTerminate: true)
         }
         Task {
+            await client.closeEveryIncognito()  // first: nothing of them may stay on the disk
             await client.pause()
             leave()
         }
