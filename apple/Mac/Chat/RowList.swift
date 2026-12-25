@@ -318,6 +318,7 @@ final class RowCell: NSView {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .group }
 
     /// The view has the width of the column, and says itself how tall it is.
     func fill(_ view: some View) {

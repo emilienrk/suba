@@ -51,6 +51,7 @@ struct ChatView: View {
         GeometryReader { geometry in
             MessageList(model: model, place: place, top: geometry.safeAreaInsets.top, bottom: composerHeight)
                 .ignoresSafeArea(edges: .vertical)  // not under the sidebar
+                .accessibilitySortPriority(1)  // before the field
         }
         .overlay { if model.isIncognito, model.isEmpty { IncognitoWelcome().allowsHitTesting(false) } }
         .overlay(alignment: .bottom) { bar }
