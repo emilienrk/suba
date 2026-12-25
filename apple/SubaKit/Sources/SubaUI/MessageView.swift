@@ -63,6 +63,26 @@ public struct AnswerBlockView: View {
     }
 }
 
+/// Something that an agent said, and that is over: drawn as its answer is.
+public struct SaidView: View {
+    private let blocks: [MarkdownBlock]
+    private let margin: CGFloat
+
+    public init(_ blocks: [MarkdownBlock], margin: CGFloat) {
+        (self.blocks, self.margin) = (blocks, margin)
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(blocks.indices, id: \.self) { index in
+                BlockView(block: blocks[index]).padding(.top, index == 0 ? 0 : blocks[index].spaceAbove)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.bleed, margin)
+    }
+}
+
 private struct ThinkingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isBright = false

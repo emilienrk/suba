@@ -81,6 +81,12 @@ final class RowList: UIScrollView {
         (cells[id] ?? build(id)).fit(width)
     }
 
+    /// The same, when the content has just changed: its cell would only know it one frame later.
+    func measureNow(_ id: RowID) -> CGFloat {
+        if let cell = cells[id] { fill(id, cell) }
+        return measure(id)
+    }
+
     /// Nothing is right any more: the size of the text changed. The first row that begins on the screen stays where it is.
     func measureAgain() {
         let ceiling = bounds.maxY - contentInset.bottom

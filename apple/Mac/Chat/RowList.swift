@@ -140,6 +140,15 @@ final class RowList: NSScrollView {
         (cells[id] ?? build(id)).asked
     }
 
+    /// The same, when the content has just changed: its cell would only know it one frame later.
+    func measureNow(_ id: RowID) -> CGFloat {
+        if let cell = cells[id] {
+            cell.selects = false
+            fill(id, cell)
+        }
+        return measure(id)
+    }
+
     /// The column has another width. The first row that begins on the screen stays where it is.
     private func measureAgain() {
         let ceiling = offset + height - contentInsets.top
@@ -181,7 +190,7 @@ final class RowList: NSScrollView {
     private func build(_ id: RowID) -> RowCell {
         hasBuilt = true
         let kind = kind(id), cell = pool[kind]?.popLast() ?? RowCell(kind: kind)
-        cell.selects = false
+        (cell.selects, cell.makeMenu) = (false, nil)
         fill(id, cell)
         cell.isHidden = false
         if cell.superview == nil { rows.addSubview(cell) }
@@ -316,6 +325,18 @@ final class RowCell: NSView {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    /// Null: the content has its own.
+    var makeMenu: (() -> NSMenu?)?
+
+    /// A right click is for the message, even on its text, whose own menu would only copy.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let found = super.hitTest(point)
+        guard found != nil, makeMenu != nil, let event = NSApp.currentEvent else { return found }
+        return event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control) ? self : found
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? { makeMenu?() ?? super.menu(for: event) }
 
     override var isFlipped: Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .group }

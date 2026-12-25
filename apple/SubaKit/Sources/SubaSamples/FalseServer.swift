@@ -45,6 +45,42 @@ public final class FalseServer {
         client.live.settle([id])
     }
 
+    /// An agent that says what it does between its actions, and only answers at the end.
+    public func work() async {
+        let id = UUID().uuidString, answer = "C’est réparé : la prochaine sauvegarde part cette nuit."
+        await change(Self.message("q-\(id)", position + 1, "Répare la sauvegarde."), Self.message(id, position + 2, "", status: "running", rev: revision + 1))
+        position += 2
+        var step = 0
+        func say(_ text: String) async {
+            step += 1
+            for piece in Self.words(text) {
+                client.live.apply(event: Self.data(["message": id, "step": step, "add": piece.text]))
+                try? await Task.sleep(for: .milliseconds(25))
+            }
+        }
+        func act(_ label: String) async {
+            step += 1
+            func event(_ ended: [String: any Sendable]) -> Data {
+                let action: [String: any Sendable] = ["n": step, "kind": "shell", "label": label, "detail": "", "started_at": 1_766_400_000 + step]
+                return Self.data(["message": id, "step": step, "action": action.merging(ended) { $1 }])
+            }
+            client.live.apply(event: event([:]))
+            try? await Task.sleep(for: .milliseconds(150))
+            client.live.apply(event: event(["ok": true, "ended_at": 1_766_400_002 + step]))
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        await say("Je regarde d’abord les **journaux** de cette nuit.")
+        await act("journalctl -u backup")
+        await act("df -h")
+        await say(Samples.answer("disque-plein"))
+        await act("du -sh /srv/*")
+        await say("Il reste à relancer le service, avec `systemctl` :\n\n- d’abord un essai à vide ;\n- puis le vrai.")
+        await act("systemctl restart backup")
+        await say(answer)
+        await change(Self.message(id, position, answer, rev: revision + 1, actions: 4))
+        client.live.settle([id])
+    }
+
     private func change(_ messages: [String: any Sendable]...) async {
         revision += 1
         _ = try? await client.store.apply(change: Self.data(["messages": messages]), revision: revision)
@@ -62,10 +98,10 @@ public final class FalseServer {
         "archived": false, "created_at": 1_766_400_000, "active_at": 1_766_400_000, "read_through": 1_000_000, "preview": "", "unread": 0,
     ]
 
-    private nonisolated static func message(_ id: String, _ position: Int, _ text: String, status: String = "done", rev: Int = 1) -> [String: any Sendable] {
+    private nonisolated static func message(_ id: String, _ position: Int, _ text: String, status: String = "done", rev: Int = 1, actions: Int = 0) -> [String: any Sendable] {
         let isUser = !position.isMultiple(of: 2)
         return ["id": id, "rev": rev, "conversation": conversation, "position": position, "role": isUser ? "user" : "agent", "kind": "chat",
-                "status": status, "text": text, "created_at": 1_766_400_000, "files": [String](), "blocks": [String](), "actions": 0]
+                "status": status, "text": text, "created_at": 1_766_400_000, "files": [String](), "blocks": [String](), "actions": actions]
     }
 
     // MARK: Its words

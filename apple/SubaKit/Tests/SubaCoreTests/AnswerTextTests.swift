@@ -83,4 +83,16 @@ import Testing
         #expect(text.blocks.map(\.content) == MarkdownParser.blocks(source))
         #expect(Array(known.prefix(text.blocks.count)) == MarkdownParser.blocks(source))
     }
+
+    /// What was said before an action goes to the steps, even when the screen had not shown it yet.
+    @Test func leavesNothingBehind() {
+        let text = AnswerText()
+        #expect(text.isEmpty)
+        text.follow("Je regarde.\n\nPuis je répare.")
+        #expect(!text.isEmpty && text.blocks.isEmpty)
+        while text.isBehind { text.advance(1 / 60) }
+        _ = text.takeChanged()
+        text.follow("")
+        #expect(text.isEmpty && !text.isBehind && text.takeChanged() == [0, 1])
+    }
 }

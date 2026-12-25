@@ -98,6 +98,13 @@ final class ChatStage {
         }
     }
 
+    /// While something is written, a height may be late by a frame, but every row has its cell.
+    func checkHoles(_ when: String) throws {
+        for index in list.visible where list.rect(at: index).height > 0 && list.cell(of: list.ids[index]) == nil {
+            throw Trial.Failure(words: "\(when): a hole in the place of \(list.ids[index].part)")
+        }
+    }
+
     func shoot(_ name: String) {
         let seen = CGRect(x: 0, y: list.offset, width: list.contentView.bounds.width, height: list.height)
         guard let context = CGContext(

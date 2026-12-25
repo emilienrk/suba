@@ -6,6 +6,7 @@ import SwiftUI
 struct ApplicationPage: View {
     @AppStorage(Preferences.theme) private var theme = Preferences.Theme.system
     @AppStorage(Preferences.haptics) private var haptics = true
+    @AppStorage(Preferences.asides) private var asides = false
     @AppStorage(Preferences.dictationLanguage) private var language = ""
     @AppStorage(Preferences.speechRate) private var rate = 1.0
     @AppStorage(SharedFolder.originalPhotos, store: SharedFolder.choices) private var originals = false
@@ -25,6 +26,7 @@ struct ApplicationPage: View {
                     Text("Une vibration légère marque la fin d’une réponse. La taille du texte suit celle de ton iPhone.").foregroundStyle(Palette.muted)
                 }
             }
+            Section { Toggle("Messages intermédiaires", isOn: $asides) }
             Section("Voix") {
                 Picker("Langue de la dictée", selection: $language) {
                     Text(ThisDevice.name).tag("")

@@ -16,6 +16,9 @@ final class ChatModel {
         case text
         /// Shows this message, which is loaded by now.
         case reveal(String)
+        /// What the agent had just said, in this message, is one of its steps from now on. The list calls `fold` when it can keep it
+        /// in its place.
+        case folding(String)
     }
 
     static let signposter = OSSignposter(subsystem: "suba", category: "chat")
@@ -95,6 +98,8 @@ final class ChatModel {
     /// The position of the first message that is loaded.
     @ObservationIgnored private var beginning = Int.max
     @ObservationIgnored private var isLoading = false
+    /// What the list has not shown yet, by message: see `Change.folding`.
+    @ObservationIgnored private var folding: [String: Live.Work] = [:]
     /// There is nothing before it, on the server either.
     @ObservationIgnored private var isWhole = false
     @ObservationIgnored private var justSent: String?
@@ -243,6 +248,7 @@ final class ChatModel {
             guard contents[id] != content else { return row }
             contents[id] = content
             let wasWriting = row.isWriting
+            if folding[id] != nil { fold(row) }
             row.update(content, blocks: blocks())
             // The list follows the text of an answer being written by itself.
             changed.formUnion(wasWriting ? row.ids.filter { !$0.isText } : row.ids)
@@ -298,11 +304,27 @@ final class ChatModel {
     private func show(_ works: [String: Live.Work]) {
         for row in rows.prefix(40) where row.message.isUnderWay {
             guard let work = works[row.id] else { continue }
+            if folding[row.id] != nil || movesText(work, row) {
+                folding[row.id] = work
+                onChange?(.folding(row.id))
+                continue
+            }
             let before = row.actionCount
             follow(work, row)
             if row.actionCount != before { onChange?(.rows([RowID(message: row.id, part: .work)])) }
             onChange?(.text)
         }
+    }
+
+    /// Its text goes from the answer to the steps, both of which show it.
+    private func movesText(_ work: Live.Work, _ row: MessageRow) -> Bool {
+        Preferences.showsAsides && row.answer?.isEmpty == false && work.steps.count { $0.kind == .text } > row.steps?.count { $0.kind == .text } ?? 0
+    }
+
+    func fold(_ row: MessageRow) {
+        guard let work = folding.removeValue(forKey: row.id) else { return }
+        row.answer?.follow("")
+        follow(work, row)
     }
 
     private func follow(_ work: Live.Work, _ row: MessageRow) {
@@ -621,11 +643,18 @@ final class ChatModel {
 
     /// Asks for what the agent did, the first time.
     func toggleWork(_ row: MessageRow) {
+        row.isTouched = true
         row.isExpanded.toggle()
         guard row.isExpanded, !row.message.isUnderWay else { return }
         Task {
             if let steps = try? await client.api.steps(row.id) { row.steps = steps }
         }
+    }
+
+    /// Before anyone asks, for what the agent said between them. Those of an answer at work come by themselves.
+    func loadSteps(_ row: MessageRow) async {
+        guard row.steps == nil, !row.message.isUnderWay, row.actionCount > 0 else { return }
+        if let steps = try? await client.api.steps(row.id), row.steps == nil { row.steps = steps }
     }
 
     /// Kept as long as the app: a half-filled form is still there after a look at another conversation.

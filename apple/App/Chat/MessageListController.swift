@@ -35,6 +35,8 @@ final class MessageListController: UIViewController {
     private var following = Following.newest
     private var pace = Glide()
     private var rowsChanged = false
+    /// The messages where something that was said becomes a step.
+    private var folding: Set<String> = []
     /// The size of the text is another one. The cells know it one frame later, and only then can they be measured.
     private var textChanged = false
     /// Rows with another content, whose height has to be taken again, in this order.
@@ -258,7 +260,7 @@ final class MessageListController: UIViewController {
             return
         }
         // Unfolded by the user, it is what they look at. A height that settles by a point is not, nor a card that was answered.
-        if id.part == .work, abs(known - height) > 8 { following = .nothing }
+        if id.part == .work, let row = model.row(id.message), row.isTouched { (row.isTouched, following) = (false, .nothing) }
         list.keepingPlace(growing: [id]) { list.setHeight(height, of: id) }
         resume()
     }
@@ -309,12 +311,29 @@ final class MessageListController: UIViewController {
         while !unfitted.isEmpty {
             let id = unfitted.removeFirst()
             guard list.index(of: id) != nil else { continue }
-            let height = list.measure(id)
+            let height = model.row(id.message)?.isEmpty(id.part) == true ? 0 : list.measure(id)
             guard height != list.height(of: id) else { return true }
             list.keepingPlace(growing: [id]) { list.setHeight(height, of: id) }
             return true
         }
         return false
+    }
+
+    /// What was just said goes from the answer to its steps, which draw it in the same way: all in one frame, and from the beginning of
+    /// the message, so that it does not move.
+    private func fold() {
+        for message in folding {
+            guard let row = model.row(message) else { continue }
+            func beginning() -> CGFloat? { list.ids.lastIndex { $0.message == message && $0.part != .wave }.map { list.rect(at: $0).maxY } }
+            let before = beginning()
+            model.fold(row)
+            list.set(model.ids)
+            for id in row.ids where id.isText || id.part == .work {
+                list.setHeight(row.isEmpty(id.part) ? 0 : list.measureNow(id), of: id)
+            }
+            if let before, let now = beginning() { list.contentOffset.y += now - before }
+        }
+        folding = []
     }
 
     private func fitLater(_ new: [RowID]) {
@@ -365,6 +384,9 @@ final class MessageListController: UIViewController {
             return resume()
         case .reveal(let message):
             return reveal(message)
+        case .folding(let message):
+            folding.insert(message)
+            return resume()
         }
         newest = model.rows.first?.id
         resume()
@@ -415,6 +437,7 @@ final class MessageListController: UIViewController {
             return
         }
         let seconds = link.targetTimestamp - link.timestamp
+        if !folding.isEmpty { fold() }
         if rowsChanged { applyRows() }
         var isBusy = fitNextRow()
         // First the height of what is already there.

@@ -65,6 +65,9 @@ public final class AnswerText {
         settled = live.settled.count
     }
 
+    /// Nothing was received: there may be some that the screen does not show yet.
+    public var isEmpty: Bool { source.isEmpty && blocks.isEmpty }
+
     /// There is text that the screen does not show yet.
     public var isBehind: Bool { isWriting && (!pace.isIdle || isOver) }
 
@@ -73,6 +76,7 @@ public final class AnswerText {
     public func follow(_ text: String) {
         if !text.utf8.starts(with: source.utf8) {
             (source, pending, live, settled, pace, tail, ahead) = ("", "", LiveMarkdown(), 0, Pace(), Tail(), 0)
+            changed.formUnion(blocks.indices)  // their rows are empty
             blocks.removeAll()
         }
         let added = String(decoding: text.utf8.dropFirst(source.utf8.count), as: UTF8.self)

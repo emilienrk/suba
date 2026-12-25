@@ -11,6 +11,8 @@ enum Preferences {
     static let speechRate = "speechRate"
     /// The conversations born from a task or a webhook leave « Tous » for a filter of their own.
     static let automaticApart = "automaticApart"
+    /// What an agent says between its actions shows in the conversation, and not only among its steps.
+    static let asides = "asides"
     /// What the menu of the files says. See `FileChoices`.
     static let filesLayout = "filesLayout", filesOrder = "filesOrder", filesKind = "filesKind", filesAgent = "filesAgent",
                filesConversation = "filesConversation"
@@ -38,6 +40,7 @@ enum Preferences {
     }
 
     static var hasHaptics: Bool { canVibrate && (UserDefaults.standard.object(forKey: haptics) as? Bool ?? true) }
+    static var showsAsides: Bool { UserDefaults.standard.bool(forKey: asides) }
     static var speed: Double { UserDefaults.standard.object(forKey: speechRate) as? Double ?? 1 }
     static var dictationLocale: Locale {
         let chosen = UserDefaults.standard.string(forKey: dictationLanguage) ?? ""

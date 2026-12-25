@@ -26,6 +26,8 @@ final class MessageListController: NSViewController {
     private var pace = Glide()
     private var hasOpened = false
     private var rowsChanged = false
+    /// The messages where something that was said becomes a step.
+    private var folding: Set<String> = []
     /// Rows with another content, whose height has to be taken again, in this order.
     private var unfitted: [RowID] = []
     /// An answer is over, and its last heights are still to come: only then is it known where the list stays.
@@ -55,7 +57,9 @@ final class MessageListController: NSViewController {
         super.viewDidLoad()
         list.kind = { [unowned self] in model.row($0.message)?.kind($0.part) ?? "" }
         list.fill = { [unowned self] id, cell in
-            if let row = model.row(id.message) { cell.fill(content(id, row)) }
+            guard let row = model.row(id.message) else { return }
+            cell.fill(content(id, row))
+            if hasMenu(id) { cell.makeMenu = { [weak self, weak cell] in self?.menu(of: row, cell?.hasKeyboard == true) } }
         }
         // The rows that wait for the text of an answer. Those that have some get their height from `fitNextRow`.
         list.firstHeight = { [unowned self] id in
@@ -117,7 +121,6 @@ final class MessageListController: NSViewController {
         // These have a state of their own, which a reused cell would give to another message.
         return Group { if ["code", "table", "part"].contains(row.kind(id.part)) { view.id(id) } else { view } }
             .modifier(Selectable(isOn: isSelectable))
-            .contextMenu { if hasMenu(id) { MessageMenu(row: row, model: model) } }
             .frame(width: column, alignment: .topLeading)
             .fixedSize(horizontal: false, vertical: true)
             // A text that has one more line is drawn a frame before its row grows: it stays at the top.
@@ -127,10 +130,19 @@ final class MessageListController: NSViewController {
     /// Text that can be selected takes twice as long to draw, so only what the mouse went over can be, once the list is still. It
     /// stays so: a selection must be there when the mouse is not any more.
     private func hovered(_ id: RowID) {
-        guard !isHeld, id.isText || id.part == .bubble, let cell = list.cell(of: id), !cell.selects, let row = model.row(id.message),
+        guard !isHeld, id.isText || id.part == .bubble || id.part == .work && Preferences.showsAsides, let cell = list.cell(of: id), !cell.selects, let row = model.row(id.message),
               !row.isWriting else { return }
         cell.fill(content(id, row, isSelectable: true))
         cell.selects = true
+    }
+
+    /// `isSelecting`: a passage of it may be selected.
+    private func menu(of row: MessageRow, _ isSelecting: Bool) -> NSMenu {
+        let menu = NSHostingMenu(rootView: MessageMenu(row: row, model: model))
+        if isSelecting {
+            menu.insertItem(NSMenuItem(title: String(localized: "Copier la sélection"), action: #selector(NSText.copy(_:)), keyEquivalent: ""), at: 0)
+        }
+        return menu
     }
 
     /// Not on a card, whose fields have a menu of their own, nor on a wave, which says nothing of the message.
@@ -149,7 +161,7 @@ final class MessageListController: NSViewController {
             return
         }
         // Unfolded by the user, it is what they look at. A height that settles by a point is not, nor a card that was answered.
-        if id.part == .work, abs(known - height) > 8 { following = .nothing }
+        if id.part == .work, let row = model.row(id.message), row.isTouched { (row.isTouched, following) = (false, .nothing) }
         list.keepingPlace(growing: [id]) { list.setHeight(height, of: id) }
         resume()
     }
@@ -177,12 +189,29 @@ final class MessageListController: NSViewController {
         while !unfitted.isEmpty {
             let id = unfitted.removeFirst()
             guard list.index(of: id) != nil else { continue }
-            let height = list.measure(id)
+            let height = model.row(id.message)?.isEmpty(id.part) == true ? 0 : list.measure(id)
             guard height != list.height(of: id) else { return true }
             list.keepingPlace(growing: [id]) { list.setHeight(height, of: id) }
             return true
         }
         return false
+    }
+
+    /// What was just said goes from the answer to its steps, which draw it in the same way: all in one frame, and from the beginning of
+    /// the message, so that it does not move.
+    private func fold() {
+        for message in folding {
+            guard let row = model.row(message) else { continue }
+            func beginning() -> CGFloat? { list.ids.lastIndex { $0.message == message && $0.part != .wave }.map { list.rect(at: $0).maxY } }
+            let before = beginning()
+            model.fold(row)
+            list.set(model.ids)
+            for id in row.ids where id.isText || id.part == .work {
+                list.setHeight(row.isEmpty(id.part) ? 0 : list.measureNow(id), of: id)
+            }
+            if let before, let now = beginning() { list.offset += now - before }
+        }
+        folding = []
     }
 
     private func fitLater(_ new: [RowID]) {
@@ -232,6 +261,9 @@ final class MessageListController: NSViewController {
             return resume()
         case .reveal(let message):
             return reveal(message)
+        case .folding(let message):
+            folding.insert(message)
+            return resume()
         }
         newest = model.rows.first?.id
         resume()
@@ -281,6 +313,7 @@ final class MessageListController: NSViewController {
             _ = prepareNext()
             return true
         }
+        if !folding.isEmpty { fold() }
         if rowsChanged { applyRows() }
         var isBusy = fitNextRow()
         // First the height of what is already there.

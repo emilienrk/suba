@@ -54,9 +54,15 @@ final class MessageRow: Identifiable {
     /// The pictures that it shows. None when those of a message before it take its own.
     private(set) var album: [File] = []
     /// What the agent did. Null until it is asked for.
-    var steps: [Step]?
+    var steps: [Step]? { didSet { if steps != oldValue { parts = steps.map(Self.parts) ?? [] } } }
+    /// The same, parted by what the agent said between its actions. A single part when it said nothing.
+    private(set) var parts: [WorkPart] = []
     /// The steps are unfolded.
     var isExpanded = false
+    /// The parts that are, when what the agent said shows between them: by their first step.
+    var expanded: Set<Int> = []
+    /// The user has just folded or unfolded something here: the list looks at it, once.
+    @ObservationIgnored var isTouched = false
     /// The words of its voice note are unfolded.
     var isUnfolded = false
 
@@ -68,6 +74,30 @@ final class MessageRow: Identifiable {
         pendingAnswers = content.answers
         guard message.role == .agent else { return }
         answer = message.isUnderWay ? AnswerText() : AnswerText(finished: blocks)
+    }
+
+    enum WorkPart: Identifiable, Equatable {
+        case actions([Step])
+        case said(Step, [MarkdownBlock])
+
+        var id: Int {
+            switch self {
+            case .actions(let steps): steps[0].n
+            case .said(let step, _): step.n
+            }
+        }
+    }
+
+    private static func parts(_ steps: [Step]) -> [WorkPart] {
+        steps.reduce(into: []) { parts, step in
+            if step.kind == .text {
+                parts.append(.said(step, MarkdownParser.blocks(step.detail.isEmpty ? step.label : step.detail)))
+            } else if case .actions(let others) = parts.last {
+                parts[parts.count - 1] = .actions(others + [step])
+            } else {
+                parts.append(.actions([step]))
+            }
+        }
     }
 
     /// What the database says of a message.

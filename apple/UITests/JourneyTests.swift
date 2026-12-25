@@ -18,6 +18,46 @@ final class JourneyTests: TrialCase {
         XCTAssert(discussion(hello).waitForExistence(timeout: 5))
     }
 
+    /// What the agent says before an action is among the steps, then in the conversation when the user prefers, at work and afterwards.
+    func testWhatIsSaidBetweenTheActions() throws {
+        func turn(_ isOn: Bool) {
+            relaunch(page: "suba://settings/application")
+            let toggle = app.switches["Messages intermédiaires"].firstMatch
+            XCTAssert(toggle.waitForExistence(timeout: 5))
+            if toggle.value as? String != (isOn ? "1" : "0") { toggle.switches.firstMatch.tap() }
+            XCTAssertEqual(toggle.value as? String, isOn ? "1" : "0")
+            app.tabBars.buttons["Discussions"].tap()
+        }
+        try launchPaired()
+        turn(false)
+        startConversation()
+        let hello = "Bonjour \(unique)"
+        write("SAY \(hello)")
+        waitFor(hello)
+        XCTAssertFalse(text("Looking.").exists)
+        turn(true)
+        discussion(hello).tap()
+        waitFor("Looking.")
+        XCTAssertFalse(text("ls projects").exists)
+        try shoot("asides")
+        app.buttons["work"].firstMatch.tap()
+        waitFor("ls projects")
+
+        let hold = "asides\(unique)"
+        write("HOLD \(hold)")
+        let said = app.staticTexts.matching(identifier: "Looking.")
+        for _ in 0..<40 where said.count < 2 { usleep(250_000) }
+        try shoot("asides-at-work")
+        XCTAssertEqual(said.count, 2, "once in each answer")
+        try server.release(hold)
+        waitFor("HELD \(hold)")
+        XCTAssertEqual(said.count, 2)
+        turn(false)
+        discussion("HELD \(hold)").tap()
+        XCTAssert(app.buttons["work"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(text("Looking.").exists)
+    }
+
     func testACodeThatWasUsed() async throws {
         let link = try server.link()
         _ = try await API.pair(XCTUnwrap(PairingLink(link)), name: "Autre")

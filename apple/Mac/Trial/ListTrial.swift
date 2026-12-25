@@ -93,5 +93,47 @@ enum ListTrial {
         let top = trial.top(of: list.ids[last])!
         try Trial.check("the long answer does not begin at the top: \(top)", abs(top - list.contentInsets.top) < 2)
     }
+
+    /// What an agent says between its actions, first among its steps, then in the conversation: it does not move as it becomes a step.
+    static func asides(_ app: AppModel) async throws {
+        for (name, shows, isFar) in [("folded", false, false), ("shown", true, false), ("shown from above", true, true)] {
+            UserDefaults.standard.set(shows, forKey: Preferences.asides)
+            defer { UserDefaults.standard.removeObject(forKey: Preferences.asides) }
+            let server = try await FalseServer(messages: FalseServer.long(40))
+            let stage = try ChatStage(server.client, .init(id: FalseServer.conversation)), list = stage.list
+            if isFar {
+                for _ in 0..<30 { stage.frame { stage.move(to: stage.list.offset + 40) } }
+                stage.settle()
+            }
+            stage.times = []
+            let read = stage.read, still = stage.top(of: read)!
+            var isDone = false, last: CGFloat?, worst: CGFloat = 0, shots = 0, parts = 0
+            Task { await server.work(); isDone = true }
+            try await stage.run { isDone } each: {
+                try stage.checkHoles(name)
+                if isFar {
+                    guard let now = stage.top(of: read), abs(now - still) < 0.6 else { throw Trial.Failure(words: "\(name): what is read moved") }
+                    return
+                }
+                guard let row = stage.controller.model.rows.first(where: { $0.message.role == .agent && $0.message.position > 40 }),
+                      let index = list.ids.lastIndex(where: { $0.message == row.id }) else { return }
+                let top = list.offset + list.height - list.rect(at: index).maxY
+                if let last { worst = max(worst, abs(top - last)) }
+                last = top
+                if row.parts.count != parts {
+                    parts = row.parts.count
+                    shots += 1
+                    if shows { stage.shoot("asides-\(shots)") }
+                }
+            }
+            stage.settle()
+            try stage.checkRows(name)
+            stage.shoot("asides-\(name)")
+            stage.report(name)
+            print("    the beginning moves by \(Int(worst)) points at most in a frame")
+            try Trial.check("\(name): it jumps", worst < 40)
+            stage.close()
+        }
+    }
 }
 #endif

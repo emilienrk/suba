@@ -2,36 +2,51 @@ import SubaCore
 import SubaUI
 import SwiftUI
 
-/// « 6 actions en 42 s », which unfolds.
+/// « 6 actions en 42 s », which unfolds. With what the agent said between them, when the user wants to see it.
 struct WorkView: View {
     let row: MessageRow
     let model: ChatModel
+    @AppStorage(Preferences.asides) private var showsAsides = false
+
+    private var hasAsides: Bool { showsAsides && row.parts.contains { if case .said = $0 { true } else { false } } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button { model.toggleWork(row) } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: row.message.isUnderWay ? "circle.dotted" : "checkmark.circle")
-                    Text(summary)
-                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).rotationEffect(.degrees(row.isExpanded ? 180 : 0))
+        VStack(alignment: .leading, spacing: 0) {
+            if hasAsides {
+                ForEach(row.parts) { part in
+                    switch part {
+                    case .actions(let steps):
+                        FoldedSteps(steps: steps, summary: summary(of: steps), isUnderWay: row.message.isUnderWay && steps.last?.ok == nil,
+                                    isExpanded: row.expanded.contains(part.id), empty: "") {
+                            row.isTouched = true
+                            row.expanded.formSymmetricDifference([part.id])
+                        }
+                    case .said(_, let blocks): SaidView(blocks, margin: MessageRowView.margin)
+                    }
                 }
-                .font(.subheadline)
-                .foregroundStyle(Palette.muted)
-                .frame(minHeight: Touch.size)
-                .contentShape(.rect)
+            } else {
+                FoldedSteps(steps: row.steps, summary: summary, isUnderWay: row.message.isUnderWay, isExpanded: row.isExpanded,
+                            empty: model.client.isOffline ? "Le détail se lit avec une connexion." : "Chargement…") { model.toggleWork(row) }
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("work")
-            .accessibilityValue(row.isExpanded ? "Déplié" : "Replié")
-            if row.isExpanded { steps }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: showsAsides) { if showsAsides { await model.loadSteps(row) } }
     }
 
     private var summary: String {
-        let actions = String(AttributedString(localized: "^[\(row.actionCount) action](inflect: true)").characters)
+        let actions = Self.actions(row.actionCount)
         guard !row.message.isUnderWay, let duration = row.message.duration else { return actions }
-        return String(localized: "\(actions) en \(WorkView.text(duration))")
+        return String(localized: "\(actions) en \(Self.text(duration))")
+    }
+
+    private func summary(of steps: [Step]) -> String {
+        let actions = Self.actions(steps.count)
+        guard let start = steps.first?.startedAt, let end = steps.last?.endedAt else { return actions }
+        return String(localized: "\(actions) en \(Self.text(end.timeIntervalSince(start)))")
+    }
+
+    private static func actions(_ count: Int) -> String {
+        String(AttributedString(localized: "^[\(count) action](inflect: true)").characters)
     }
 
     /// « 42 s », « 3 min », « 1 h 05 ».
@@ -43,10 +58,41 @@ struct WorkView: View {
         default: "\(seconds / 3_600) h \(String(format: "%02d", seconds % 3_600 / 60))"
         }
     }
+}
 
-    private var steps: some View {
+private struct FoldedSteps: View {
+    /// Null: they have not come yet, and `empty` says why.
+    let steps: [Step]?
+    let summary: String
+    let isUnderWay: Bool
+    let isExpanded: Bool
+    let empty: LocalizedStringKey
+    let toggle: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button(action: toggle) {
+                HStack(spacing: 8) {
+                    Image(systemName: isUnderWay ? "circle.dotted" : "checkmark.circle")
+                    Text(summary)
+                    Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).rotationEffect(.degrees(isExpanded ? 180 : 0))
+                }
+                .font(.subheadline)
+                .foregroundStyle(Palette.muted)
+                .frame(minHeight: Touch.size)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("work")
+            .accessibilityValue(isExpanded ? "Déplié" : "Replié")
+            if isExpanded { list }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var list: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let steps = row.steps {
+            if let steps {
                 ForEach(steps) { step in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: step.symbol).frame(width: 18).accessibilityHidden(true)
@@ -61,7 +107,7 @@ struct WorkView: View {
                     .accessibilityValue(step.ok == false ? Text("Échec") : Text(verbatim: ""))
                 }
             } else {
-                Text(model.client.isOffline ? "Le détail se lit avec une connexion." : "Chargement…").foregroundStyle(Palette.muted)
+                Text(empty).foregroundStyle(Palette.muted)
             }
         }
         .font(.footnote)
