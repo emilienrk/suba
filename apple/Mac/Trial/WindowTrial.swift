@@ -351,7 +351,8 @@ enum WindowTrial {
         window?.performClose(nil)
         try await pause()
         try Trial.check("still private: \(app.router.discussions)", app.router.discussions.isEmpty)
-        print("  kept:", UserDefaults.standard.dictionaryRepresentation().filter { $0.key.hasPrefix("NSWindow Frame") })
+        try tell("aevt", "rapp")
+        try await Trial.eventually("not open for what follows", 5) { window?.isVisible == true }
     }
 
     /// Two launches, the second one with `KEEP=1`.
