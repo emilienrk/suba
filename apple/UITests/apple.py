@@ -1,6 +1,6 @@
 """A trial server with an Apple of its own: what `push.py` sends goes to a simulator, by `simctl push`.
 
-    cd server && PYTHONPATH=. uv run python ../ios/UITests/apple.py PORT SIMULATOR
+    cd server && PYTHONPATH=. uv run python ../apple/UITests/apple.py PORT SIMULATOR
 
 It says where its folder is, for SUBA_TRIAL_FOLDER. There, `apple.jsonl` keeps all that Apple received, the Live Activities too:
 simctl has no way to give those to a simulator. While a file `apple.off` is there, nothing is shown."""

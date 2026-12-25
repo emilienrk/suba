@@ -386,14 +386,14 @@ uv run python -m tests.real claude             # the rights and the erasing, wit
 It needs Xcode 27, and an iPhone with iOS 27 or a simulator, which takes no signing. For an iPhone, say who signs the app:
 
 ```sh
-cp ios/Config/Local.example.xcconfig ios/Config/Local.xcconfig   # then write your team and a bundle identifier of your own
-open ios/Suba.xcodeproj                                          # choose your iPhone, and run
+cp apple/Config/Local.example.xcconfig apple/Config/Local.xcconfig   # then write your team and a bundle identifier of your own
+open apple/Suba.xcodeproj                                            # choose your iPhone, and run
 ```
 
 Git ignores `Local.xcconfig`. The notifications need that same bundle identifier in `push.topic`, on the server.
 
 ```sh
-cd ios/SubaKit && swift test   # everything without a screen, on the Mac, some of it against the real server, with uv
+cd apple/SubaKit && swift test   # everything without a screen, on the Mac, some of it against the real server, with uv
 ```
 
 `UITests` goes through the app against a trial server that runs on the Mac without Docker. Give it the port in

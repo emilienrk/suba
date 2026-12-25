@@ -56,8 +56,8 @@ Two things are left:
 
 ```sh
 git clone https://github.com/emilienrk/suba && cd suba
-cp ios/Config/Local.example.xcconfig ios/Config/Local.xcconfig   # then write your team and a bundle identifier of your own
-open ios/Suba.xcodeproj                                          # choose your iPhone, and run
+cp apple/Config/Local.example.xcconfig apple/Config/Local.xcconfig   # then write your team and a bundle identifier of your own
+open apple/Suba.xcodeproj                                            # choose your iPhone, and run
 ```
 
 ## Connect them
@@ -75,8 +75,8 @@ root of the repository:
 
 ```sh
 xcrun simctl boot "iPhone 17" && open -a DeviceHub   # the app that shows the simulators since Xcode 27
-xcodebuild -project ios/Suba.xcodeproj -scheme Suba -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath ios/DerivedData build
-xcrun simctl install booted ios/DerivedData/Build/Products/Release-iphonesimulator/Suba.app
+xcodebuild -project apple/Suba.xcodeproj -scheme Suba -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath apple/DerivedData build
+xcrun simctl install booted apple/DerivedData/Build/Products/Release-iphonesimulator/Suba.app
 cd server && uv run python -m tests.trial
 ```
 
@@ -103,13 +103,13 @@ Read [what the rights do not stop](docs/guide.md#security-and-the-limits-of-the-
 
 ## Development
 
-`server/` is in Python, `ios/` in Swift.
+`server/` is in Python, `apple/` in Swift.
 
 ```sh
 cd server && uv run pytest && uv run mypy && uv run ruff check .
-cd ios/SubaKit && swift test   # from the root again: everything without a screen, on the Mac
+cd apple/SubaKit && swift test   # from the root again: everything without a screen, on the Mac
 ```
 
 The guide has [the other tests](docs/guide.md#build-and-test).
 
-MIT license, for [the server](server/LICENSE) and for [the app](ios/LICENSE).
+MIT license, for [the server](server/LICENSE) and for [the app](apple/LICENSE).
