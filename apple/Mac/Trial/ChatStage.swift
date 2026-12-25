@@ -141,6 +141,18 @@ final class ChatStage {
         }
     }
 
+    /// In the content of a row, from its top left corner.
+    func click(_ id: RowID, _ point: CGPoint) {
+        guard let cell = list.cell(of: id) else { return }
+        let place = cell.convert(CGPoint(x: (cell.bounds.width - list.column) / 2 + point.x, y: point.y), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            NSEvent.mouseEvent(
+                with: type, location: place, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            ).map(window.sendEvent)
+        }
+    }
+
     func type(_ text: String) { field?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
     func pressReturn(_ flags: NSEvent.ModifierFlags = []) { press("\r", 36, flags) }
 

@@ -8,7 +8,7 @@ import SwiftUI
 @MainActor
 enum ChatTrial {
     static let scenarios: [String: Trial.Scenario] = [
-        "write": write, "commands": commands, "cards": cards, "files": files, "incognito": incognito, "back": goBack, "panel": panel, "dictate": dictate,
+        "write": write, "commands": commands, "cards": cards, "files": files, "incognito": incognito, "back": goBack, "panel": panel, "dictate": dictate, "click": click,
     ]
 
     private static func open(_ client: Client, _ chat: Router.Chat? = nil, width: CGFloat = 900, isDark: Bool = false) throws -> ChatStage {
@@ -173,6 +173,21 @@ enum ChatTrial {
         try Trial.check("cannot go on elsewhere", model.canBranch(from: model.rows[0]))
         model.branch(from: model.rows[0])
         try await stage.wait("no other conversation: \(model.errand.problem ?? "")") { stage.router.discussions.last?.id != model.id }
+        stage.close()
+    }
+
+    /// A card and the steps answer to the mouse, in rows that AppKit places.
+    private static func click(_ app: AppModel) async throws {
+        let client = try await Trial.pair(app), stage = try open(client), model = stage.controller.model
+        try await show(#"{"type": "checklist", "title": "Avant de partir", "items": ["Fermer le gaz", "Arroser"]}"#, in: stage)
+        guard let row = model.rows.first, let block = row.message.blocks.first else { throw Trial.Failure(words: "no card") }
+        stage.click(RowID(message: row.id, part: .block(block.id)), CGPoint(x: 60, y: 60))
+        try await stage.wait("nothing is checked") { model.row(row.id)?.message.blocks.first?.answer == .done([0]) }
+        let work = RowID(message: row.id, part: .work), folded = stage.list.height(of: work) ?? 0
+        stage.click(work, CGPoint(x: 60, y: 30))
+        try await stage.wait("the steps do not unfold") { row.isExpanded && row.steps != nil && stage.list.height(of: work) ?? 0 > folded + 20 }
+        try stage.checkRows("unfolded")
+        stage.shoot("unfolded")
         stage.close()
     }
 
