@@ -19,17 +19,23 @@ def now(tz: ZoneInfo) -> str:
 
 
 def compose(store: Store, messages: list[Message], words: Callable[[str], str] = str, hears: bool = False) -> str:
-    """The user's messages as one text, with the paths of their files.
+    """The user's messages as one text, with the paths of their files, after what the sub-agents did.
 
     `words` writes the commands in full. With `hears`, the agent listens to the voice notes itself."""
-    texts = [_words(store, message, words, hears) for message in messages]
-    if len(texts) == 1:
-        return texts[0]
-    return prompts.SEVERAL_MESSAGES.format(
-        messages="\n\n".join(f"{number}. {text}" for number, text in enumerate(texts, 1)))
+    reports = [message.text for message in messages if message.is_report]
+    written = [message for message in messages if not message.is_report]
+    texts = [_words(store, message, words, hears) for message in written]
+    if len(texts) > 1:
+        several = prompts.SEVERAL_WRITERS if any(message.sender for message in written) else prompts.SEVERAL_MESSAGES
+        texts = [several.format(messages="\n\n".join(f"{number}. {text}" for number, text in enumerate(texts, 1)))]
+    if reports:
+        texts = [prompts.REPORTS.format(reports="\n\n".join(reports)), *(texts or [prompts.ALL_REPORTED])]
+    return "\n\n".join(texts)
 
 
 def _words(store: Store, message: Message, words: Callable[[str], str] = str, hears: bool = False) -> str:
+    if message.sender:
+        return message.text if message.is_report else prompts.MISSION.format(text=message.text)
     files, spoken, typed = store.files(message.id), [], message.text
     for file in files:
         if file.kind == "voice":
@@ -104,7 +110,7 @@ def said(store: Store, messages: list[Message]) -> str:
 
 def _exchange(store: Store, message: Message) -> str:
     if message.role == "user":
-        return f"User: {_words(store, message)}"
+        return _words(store, message) if message.sender else f"User: {_words(store, message)}"
     author = message.backend or "agent"
     if message.kind not in ("chat", "copy"):
         author += f" ({message.kind})"

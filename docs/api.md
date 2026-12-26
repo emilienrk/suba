@@ -69,9 +69,12 @@ What the app has to do:
 ## Objects
 
 **Conversation**: `id`, `rev`, `agent`, `backend`, `model`, `effort` (null: its agent's), `title`, `origin` (`app`, `task`,
-`webhook:<name>`), `task` (the id of the task that it is a run of; null elsewhere), `parent` (the message that it
-continues from), `pinned`, `locked`, `archived`, `created_at`,
-`active_at`, `read_through` (a position), `preview`, `unread`, `context`.
+`webhook:<name>`, `agent` for a sub-agent), `task` (the id of the task that it is a run of; null elsewhere), `parent` (the
+message that it continues from), `chief` and `launched_by` (of a sub-agent; null elsewhere), `pinned`, `locked`, `archived`,
+`created_at`, `active_at`, `read_through` (a position), `preview`, `unread`, `context`.
+
+- `chief` is the conversation that gives this one its missions, and `launched_by` the answer that made it there: see
+  [Sub-agents](#sub-agents). It is not to be listed nor counted among the others.
 
 - `context` is `{tokens, limit, estimated}`: how full the session of the present CLI is. `limit` is null when the CLI does
   not say it, and `estimated` is true when the numbers are not exact.
@@ -92,7 +95,10 @@ running answer moves after the messages that join it.
   which cannot be run again nor resumed, and what a block asks of the iPhone there waits for the user, even what is only
   read.
 
-- Of the user: `shared`, `turn` (the answer), and a status among `waiting` (for its files), `queued`, `done`, `stopped`.
+- Of the user: `shared`, `turn` (the answer), `sender`, and a status among `waiting` (for its files), `queued`, `done`, `stopped`.
+- `sender`: the conversation whose agent wrote this message, null when the user did. With the kind `chat`, it is a mission of the
+  `chief`: show it under the name of the agent. With the kind `event`, it is what a sub-agent did, for its chief to read: do not
+  show it.
 - Of an agent: `backend`, `model`, `started_at`, `ended_at`, `actions`, `failure` (`quota`, `login`, `timeout`, `other`),
   `error` (what the CLI said), `notice` (`new_session`, `fallback`), `retry_at` (when a turn stopped by its quota runs
   again by itself, or null), and a status among `queued`, `running`, `done`,
@@ -165,8 +171,8 @@ that, once. Only `why` comes from the agent: show it as its words.
   a message that was deleted since.
 
 **Agent**: `id`, `rev`, `position`, `name`, `description`, `avatar`, `backend`, `models`, `effort`, `folder`, `voice`,
-`terminal`, `web`, `memory`, `memory_write`, `own_memory`, `phone`, `autonomous`, `suba`, `secrets`, `mcp_servers` (null: all),
-`skills` (null: all). The first one is the default.
+`terminal`, `web`, `memory`, `memory_write`, `own_memory`, `phone`, `autonomous`, `suba`, `delegate`, `secrets`, `mcp_servers`
+(null: all), `skills` (null: all). The first one is the default.
 
 - `memory`: it reads the general memory. `memory_write`: what it learns goes there, which needs `memory`. A change of `memory`
   without `memory_write` sets both.
@@ -174,6 +180,23 @@ that, once. Only `why` comes from the agent: show it as its words.
   nothing.
 - `suba`: it acts on Suba itself, with the tools `conversations`, `files`, `agents`, `memory` and `server`. False for all at
   first, and `mcp_servers: null` does not give it.
+- `delegate`: it gives missions to sub-agents, with the tool of this name. False for all at first.
+
+### Sub-agents
+
+An agent with `delegate` gives missions to itself, each one in a conversation of its own, with another CLI if the user wants it. That
+conversation is like any other, and takes the same routes.
+
+- 4 at most are on a mission at once for one chief. They have none of their own, and never take the last place of `parallel`.
+- The chief does not wait. Each result reaches its conversation in the transaction that ends the answer, as an `event` whose status
+  is `waiting`. When no sub-agent is on a mission any more, they are all `queued`, and start one turn. A message of the user takes
+  those that are there with it.
+- A mission that fails is a result too. One that is stopped, or cut by a restart, only leaves a note: a `done` event. `resume`,
+  `retry`, the return of a quota and the answer to a block go on with the mission, and its result comes then.
+- What the user writes there joins the mission. After it, the chief gets a note of the exchange, with its next message.
+- `stop` on the chief stops them all, even when its own answer is over. They are deleted, locked, archived and given to another agent
+  with it. Changing the `agent` of one alone is `invalid`.
+- The end of a mission sends no notification. Its questions do, and so does an answer to the user.
 
 ## Conversations and messages
 
@@ -182,7 +205,7 @@ that, once. Only `why` comes from the agent: show it as its words.
 | `POST /conversations/{id}/messages` | `{"id", "text", "shared", "files", "attach"}`. The first one creates the conversation, with `agent`, `backend`, `model` and `effort`. |
 | `GET /conversations/{id}/messages` | The last 40, or those `before` a position, or `around` it. |
 | `POST /conversations/{id}/read` | `{"position"}` |
-| `POST /conversations/{id}/stop` | Returns once the turn is over. Also cancels every `retry_at`. |
+| `POST /conversations/{id}/stop` | Returns once the turn is over, and those of its sub-agents. Also cancels every `retry_at`. |
 | `PATCH /conversations` | `{"ids", …}` with `title`, `pinned`, `locked`, `archived`, `agent`, `backend`, `model`, `effort`. From the next turn on. Another `backend` forgets the `model`, and another `agent` all three. |
 | `POST /conversations/delete` | `{"ids"}` |
 | `GET /search?q=` | `{"found"}`: titles, then messages. `agent`, and `before`, the `n` of the last one found. |

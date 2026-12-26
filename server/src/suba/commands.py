@@ -49,7 +49,8 @@ class Commands:
         return self._backend.expands_commands and text.startswith("/") and _split(text)[0] in self._backend.forwarded
 
     def is_own_message(self, message: Message) -> bool:
-        return self.is_own(message.text)
+        """Never what an agent wrote: only the user gives commands."""
+        return message.sender is None and self.is_own(message.text)
 
     def words(self, text: str) -> str:
         """The same request in words, for the commands that no CLI runs itself."""

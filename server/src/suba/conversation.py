@@ -7,9 +7,9 @@ import uuid
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from . import agents, context, prompts
+from . import agents, context, prompts, reports
 from .asking import KINDS
 from .attachments import FileProblem, NewFile
 from .events import Event, Events
@@ -192,7 +192,7 @@ class Worker:
         try:
             while store.queued(self._id):
                 choice = self._engine.choice(self._id)
-                async with self._engine.place(choice.backend.name):
+                async with self._engine.place(choice.backend.name, choice.sub_agent):
                     # The queue may have been emptied during the wait.
                     if taken := store.take(self._id, new_id(), choice.backend.name, choice.model,
                                            choice.commands.is_own_message):
@@ -226,7 +226,7 @@ class ChatTurn:
         assert conversation is not None  # it is only deleted once nothing works in it
         self._conversation = conversation
         first = next(iter(self._store.turn_messages(taken.answer.id)), None)
-        self._own_command = first is not None and self._commands.is_own(first.text)
+        self._own_command = first is not None and self._commands.is_own_message(first)
         self._unnamed = not conversation.titled and not self._own_command
         self._recorder = Recorder(self._store, engine.events, taken.answer.id, engine.vault.mask, self._on_work,
                                   titled=True)
@@ -266,24 +266,37 @@ class ChatTurn:
                     if self._turn.stopped:
                         self._store.close_blocks(self._answer.id, KINDS)
                     self._store.add_files(self._answer.id, files)
-                    self._store.finish(self._answer, outcome(self._turn), self._take_title(text),
-                                       model=self._turn.run.context.model, actions=self._recorder.actions,
-                                       failure=failure, error=self._engine.vault.mask(error), notice=self._turn.notice,
-                                       anchor=self._turn.run.anchor if self._turn.ok else "")
+                    chief = self._finish(outcome(self._turn), self._take_title(text),
+                                         model=self._turn.run.context.model, failure=failure,
+                                         error=self._engine.vault.mask(error), notice=self._turn.notice,
+                                         anchor=self._turn.run.anchor if self._turn.ok else "")
                     if self._turn.ok and not self._taken.again:
                         self._store.cancel_retries(self._conversation_id)
-                self._engine.notify(outcome(self._turn), self._answer.id)
+                if chief:
+                    self._engine.wake(chief)
+                if not self._store.is_mission(self._answer):  # its chief tells the user
+                    self._engine.notify(outcome(self._turn), self._answer.id)
                 if self._turn.run.context.limit is None and (session := self._session()):
                     self._engine.spawn(self._engine.measure(self._turn.backend, session))
                 if failure == "quota":
                     self._engine.quota_ran_out(self._answer.id, self._turn)
             except asyncio.CancelledError:  # the server stops
-                self._store.finish(self._answer, "interrupted", self._recorder.answer, actions=self._recorder.actions)
+                self._finish("interrupted", self._recorder.answer)
                 raise
             except Exception as problem:
                 logger.exception("a turn failed")
-                self._store.finish(self._answer, "failed", self._recorder.answer, actions=self._recorder.actions,
-                                   failure="other", error=f"{type(problem).__name__}: {problem}")
+                present = self._store.message(self._answer.id)
+                if present is None or present.status != "running":
+                    return  # it is over, and was told as it was: only what follows it failed
+                if chief := self._finish("failed", self._recorder.answer, failure="other",
+                                         error=f"{type(problem).__name__}: {problem}"):
+                    self._engine.wake(chief)
+
+    def _finish(self, status: str, text: str, **more: Any) -> str | None:
+        """Returns the conversation to wake, when this one is a sub-agent's: see `reports.tell`."""
+        with self._store.write():
+            self._store.finish(self._answer, status, text, actions=self._recorder.actions, **more)
+            return reports.tell(self._store, self._answer.id)
 
     # ── what the agent is told ──
 
@@ -396,9 +409,10 @@ class ChatTurn:
             self._turn.request_pause()
 
     def _joinable(self) -> list[Message]:
-        """What waits, up to a command: it needs a turn of its own, as the one that runs may be."""
-        waiting = self._store.queued(self._conversation_id)
-        own = next((n for n, message in enumerate(waiting) if self._commands.is_own(message.text)), len(waiting))
+        """What waits, up to a command: it needs a turn of its own, as the one that runs may be. Not what the sub-agents
+        did either: it is worth neither a pause nor a change of course."""
+        waiting = [message for message in self._store.queued(self._conversation_id) if not message.is_report]
+        own = next((n for n, message in enumerate(waiting) if self._commands.is_own_message(message)), len(waiting))
         return [] if self._own_command else waiting[:own]
 
     def _join(self, messages: list[Message], changed: list[Block]) -> str:

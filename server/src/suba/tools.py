@@ -9,6 +9,7 @@ from .agents import PILOT
 from .asking import Asking
 from .attachments import Attachments, FileProblem
 from .cron import date
+from .delegation import Delegation
 from .engine import Engine, Running
 from .pilot import Pilot
 from .scheduler import Scheduler
@@ -21,10 +22,12 @@ _TURNS_KEPT = 20  # more than can work at once
 
 class Tools:
     def __init__(self, store: Store, engine: Engine, service: Service, asking: Asking,
-                 attachments: Attachments, scheduler: Scheduler | None = None, pilot: Pilot | None = None) -> None:
-        """Without the last two, for a conversation that is not kept."""
+                 attachments: Attachments, scheduler: Scheduler | None = None, pilot: Pilot | None = None,
+                 delegation: Delegation | None = None) -> None:
+        """Without the last three, for a conversation that is not kept."""
         self._scheduler = scheduler
         self._pilot = pilot
+        self._delegation = delegation
         self._store = store
         self._engine = engine
         self._service = service
@@ -43,6 +46,8 @@ class Tools:
         try:
             if name in PILOT and self._pilot is not None:
                 return self._engine.vault.mask(await self._pilot.call(turn, agent, name, arguments))
+            if name == "delegate" and self._delegation is not None:
+                return await self._delegation.call(turn, agent, arguments)
             handler = {"show": self._show, "ask_user": self._ask_user, "iphone": self._iphone, "send": self._send,
                        "history": self._history, "task": self._task}[name]
             return await handler(turn, agent, arguments)
@@ -116,9 +121,11 @@ class Tools:
                              for task in self._store.tasks()) or "No task."
         if action == "create":
             once = date(given.get("schedule", "")) is not None
+            here = self._store.conversation(turn.conversation_id)
+            home = (here and here.chief) or turn.conversation_id  # the user does not see those of the sub-agents
             task = self._scheduler.add(
                 given.pop("name", ""), given.pop("schedule", ""), **given, **flags,
-                agent_id=str(other or agent.id), conversation_id=turn.conversation_id if once else None)
+                agent_id=str(other or agent.id), conversation_id=home if once else None)
             if once and not task.text and "own" not in flags:
                 self._part(turn, task)
             first = datetime.fromtimestamp(task.next_run or 0, self._engine.config.tz)

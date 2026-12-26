@@ -99,6 +99,20 @@ The answer shows as it is written, with the work behind it. A message that you s
 - **`/` at the beginning of the field** lists the commands: `/new`, `/stop`, `/btw` for a question aside, the skills, and those of
   the CLI, such as `/compact`.
 
+### Sub-agents
+
+Ask an agent for sub-agents, and give it a big job: "review this project with two sub-agents, one for security, one for the tests". Turn
+**Lancer des sous-agents** on first, on its page.
+
+- Each one is the same agent, in a conversation of its own, with the CLI and the model of the first. "One of them with Codex" gives it
+  another CLI. It only knows the mission that it was given.
+- While they work, there is a bar for each above the field, with what it does. Touch it to read the conversation and to write there: your
+  message joins the work. The arrow at the top leads back.
+- The first agent goes on once they have all finished, with their results. Under the answer that started them, **2 agents** still leads
+  to them.
+- You can write to one after its mission: it knows all that it did. The first agent hears of it with your next message.
+- They work in the same folder, four at most at once. Stopping the first agent stops them all, and deleting it deletes them.
+
 ### Go back, or continue elsewhere
 
 Press a message for a while:
@@ -171,6 +185,7 @@ An agent has a name, instructions, a CLI, a model, an effort, a folder of the se
 | **Lire la mémoire générale**, **Y écrire**, **Sa propre mémoire** | See [Memory](#memory). |
 | **Mon iPhone** | Reminders, calendar, position. |
 | **Agir sans me demander** | It no longer asks before something that cannot be undone. |
+| **Lancer des sous-agents** | See [Sub-agents](#sub-agents). They have the same rights as the agent. |
 
 The agent that the server creates has its terminal. One that you create in the app does not, until you turn it on. Then come the
 secrets, the skills and the MCP servers that it has. An agent without its terminal has no skill.
@@ -208,7 +223,7 @@ its own. So what an agent learns goes to one place at most. With neither, it kee
 
 - **After each conversation**: once it has been quiet for 45 minutes, the agent's CLI reads what you wrote or said in it, voice notes
   included, and notes the lasting facts. Most of the time there are none in the general memory. Each fact must quote your exact words.
-  Locked and incognito conversations, tasks and webhooks are left out.
+  Locked and incognito conversations, sub-agents, tasks and webhooks are left out.
 - **At night**, after 3:00, it merges the facts that say the same thing, shortens them, and removes what is over. It never adds any.
 - **At any time**, tell an agent that has its terminal to remember or forget something. You can also change a fact yourself in
   **Réglages › Mémoire**.
@@ -379,7 +394,8 @@ docker run --rm -it --init --network host -v "$PWD/server:/server:ro" -w /server
 `--network host` lets the simulator reach the server: OrbStack does it as it is, Docker Desktop has a setting for it.
 
 The link that it prints works once, for five minutes. Besides `SAY some text`, `HOLD name` makes an agent work until the file
-`name.released` exists in the folder of the fake agents.
+`name.released` exists in the folder of the fake agents, and `TOOL delegate {"action": "start", "title": "…", "text": "HOLD a"}` starts a
+sub-agent, when the agent has the right to. Each line is done in turn.
 
 ## Build and test
 

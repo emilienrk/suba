@@ -343,6 +343,21 @@ UPDATE tasks SET rev = (SELECT rev FROM clock), over = schedule GLOB '[0-9][0-9]
 """, """\
 -- When the user was done with a task that is `over`. It stays a while, for them to take that back.
 ALTER TABLE tasks ADD COLUMN done_at REAL;
+""", """\
+-- The right to give missions to sub-agents. Off for all: only the user gives it.
+ALTER TABLE agents ADD COLUMN delegate INTEGER NOT NULL DEFAULT 0;
+UPDATE clock SET rev = rev + 1;
+UPDATE agents SET rev = (SELECT rev FROM clock);
+-- Of a sub-agent: the conversation that gave it its missions, and the answer that made it there. No foreign keys: that
+-- conversation may one day be elsewhere.
+ALTER TABLE conversations ADD COLUMN chief TEXT;
+ALTER TABLE conversations ADD COLUMN launched_by TEXT;
+CREATE INDEX conversations_by_chief ON conversations (chief) WHERE chief IS NOT NULL;
+-- The conversation that wrote it: that of the chief for a mission, that of a sub-agent for a result. NULL: the user.
+ALTER TABLE messages ADD COLUMN sender TEXT;
+-- It goes on with a mission, without coming from the chief: an answer that resumes one, or what the user answered to a
+-- block of one.
+ALTER TABLE messages ADD COLUMN mission INTEGER NOT NULL DEFAULT 0;
 """)
 
 

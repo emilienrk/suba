@@ -153,7 +153,7 @@ def test_the_conversations_of_the_tasks_find_them_again(tmp_path: Path, monkeypa
     database.close()
     store = Store(file, print)
     moved = store.changes(7)  # what an app that was up to date is sent
-    assert moved is not None and moved.id == 12
+    assert moved is not None and moved.id == 13
     assert {row["id"]: row["task"] for row in moved.data["conversations"]} == {"news": "t2", "orphan": None}
     assert {row["id"]: (row["conversation"], row["runs"], row["last"]["message"]) for row in moved.data["tasks"]} == {
         "t1": ("news", "apart", "m"), "t2": ("news", "apart", "m"), "t3": ("main", "apart", "m"), "t4": (None, "apart", "m")}

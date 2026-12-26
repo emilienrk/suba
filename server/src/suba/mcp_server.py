@@ -299,6 +299,32 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["action"],
         },
     },
+    {
+        "name": "delegate",
+        "description": "Your sub-agents: yourself, each one in a conversation of its own, that the user can open and "
+                       "write to. start: a new one, with its mission. write: more for one of them, which knows all it "
+                       "did so far. Neither waits: finish your turn, and you are woken once, with the results, when "
+                       "none of them is at work any more. 4 at once at most. stop. list. read: the last answer of "
+                       "one, when its result was cut.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["start", "write", "stop", "list", "read"]},
+                "title": {"type": "string", "description": "Of the mission, two to five words in the user's language "
+                          "(start)"},
+                "text": {"type": "string", "description": "The mission (start) or the message (write): all that it has "
+                         "to know, since it sees nothing of this conversation"},
+                "id": {"type": "string", "description": "Of a sub-agent (write, stop, read)"},
+                "backend": {"type": "string", "enum": ["claude", "agy", "opencode", "codex"], "description": "Another "
+                            "engine than yours, only when the user asks for it (start)"},
+                "model": {"type": "string", "description": "Only when the user names one (start)"},
+                "effort": {"type": "string", "enum": ["none", "low", "medium", "high", "xhigh", "max"], "description":
+                           "Yours by default (start)"},
+                "from": {"type": "integer", "description": "The character to go on from (read)"},
+            },
+            "required": ["action"],
+        },
+    },
 ]
 
 _write_lock = threading.Lock()

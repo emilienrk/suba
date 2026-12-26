@@ -14,7 +14,7 @@ from typing import Any
 
 import uvicorn
 
-from . import ipc
+from . import ipc, reports
 from .admin import Admin
 from .agents import Agents
 from .api.app import Api
@@ -25,6 +25,7 @@ from .attachments import Attachments
 from .backends import create
 from .comeback import Comeback
 from .config import BACKENDS, Config, load
+from .delegation import Delegation
 from .engine import Engine
 from .erasing import Eraser
 from .events import Events
@@ -80,7 +81,7 @@ async def serve(paths: Paths, config: Config) -> AsyncIterator[Suba]:
             service = Service(store, events, engine, asking, eraser)
             auth = Auth(store, events)
             await engine.agents.prepare(_ensure_agent(store, engine))  # the memory and the CLIs need its files at once
-            store.recover()
+            reports.recover(store)
             apple = Apple(config.push) if config.push else None
             if apple is not None:
                 notifier = Notifier(apple, store, events)
@@ -98,7 +99,8 @@ async def serve(paths: Paths, config: Config) -> AsyncIterator[Suba]:
             reader = Reader(Google(config.google_voice, vault), Budget(store, config.google_voice.monthly_characters))
             admin = Admin(config, paths, store, engine, vault, scheduler, runs, review, updates, reader)
             pilot = Pilot(store, engine, service, admin, asking)
-            tools = Tools(store, engine, service, asking, attachments, scheduler, pilot)
+            tools = Tools(store, engine, service, asking, attachments, scheduler, pilot,
+                          Delegation(store, engine, service))
             requests = LocalRequests(tools, incognito, auth)
             relays = Relays(config.api.relay, vault)
             listener = socket.create_server((config.api.host, config.api.port))

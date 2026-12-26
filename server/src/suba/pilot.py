@@ -4,7 +4,7 @@ What can be taken back is free. Everything else waits for the user's approval, e
 done, from what is true at that moment, and does exactly that or nothing.
 
 The rest has no way in here, approved or not: a locked or private conversation, a lock, the value of a secret, a device,
-the login of a CLI, the export, the right to these very tools, and the answer to an approval."""
+the login of a CLI, the export, the right to these very tools or to sub-agents, and the answer to an approval."""
 
 import asyncio
 import json
@@ -38,7 +38,7 @@ _LINE_CHARS = 200
 _TEXT_CHARS = 4000
 _MOST_VOICES = 60
 _USAGE_WAIT_S = 10.0
-_RIGHTS = tuple(right for right in RIGHTS if right != "suba")
+_RIGHTS = tuple(right for right in RIGHTS if right not in ("suba", "delegate"))
 _ALL = "all"  # what the user reads instead of a null list: all the MCP servers or skills, and those to come
 
 Values = dict[str, Any]
@@ -50,6 +50,7 @@ _NEW: Values = {
     "autonomous": False, "secrets": [], "mcp_servers": None, "skills": None, "symbol": None, "color": None}
 _NEVER = {
     "suba": "only the user gives or takes back the right to these tools, in the app: Réglages, Outils",
+    "delegate": "only the user gives or takes back the right to sub-agents, in the app",
     "locked": "only the user locks a conversation, or takes its lock off",
     "value": "nobody but the user types a secret: ask for it with `show`, type secret",
 }

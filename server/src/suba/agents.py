@@ -87,6 +87,7 @@ class Agents:
         names += ["history"] if agent.memory or agent.has_own_memory else []
         names += ["iphone"] if agent.phone else []
         names += PILOT if agent.suba else []
+        names += ["delegate"] if agent.delegate else []
         return names
 
     def all_skills(self) -> dict[str, Path]:
@@ -188,6 +189,7 @@ class Agents:
             prompts.RULE_HISTORY if agent.memory else prompts.RULE_OWN_HISTORY if agent.has_own_memory else "",
             prompts.RULE_PHONE if agent.phone else "",
             prompts.RULE_SUBA if agent.suba else "",
+            prompts.RULE_DELEGATE if agent.delegate else "",
             prompts.RULE_SECRETS.format(names=", ".join(secrets)) if secrets else "")
         text = prompts.RULES.format(name=agent.name, rules="\n".join(rule for rule in rules if rule))
         return text + self._memory(agent)

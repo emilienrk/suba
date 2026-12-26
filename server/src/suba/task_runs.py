@@ -188,6 +188,8 @@ class TaskRuns:
         """The agent had nothing to say: nothing is left of its turn, nor of a conversation that only had this."""
         if answer.status != "done" or answer.text.strip() != prompts.SILENT:
             return False
+        if any(one.launched_by == answer.id for one in self._store.sub_agents(answer.conversation_id)):
+            return False  # they are at work, and will wake it
         conversation = self._store.conversation(answer.conversation_id)
         alone = [message.id for message in self._store.messages(answer.conversation_id)] == [answer.id]
         if conversation and conversation.origin == "task" and alone:

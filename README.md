@@ -20,6 +20,7 @@ keeps your conversations. The app talks to that server only. No API key is neede
 | **More than text** | Files, photos, voice notes, checklists, forms, charts and web pages. |
 | **Go back, or branch off** | Return to any message, or continue from it in a new conversation. |
 | **An agent that runs the app** | It tidies your conversations and makes other agents for you. What matters waits for your approval. |
+| **Sub-agents** | A big job is shared between several, maybe on another CLI. You can open each one and write to it. |
 | **Scheduled tasks** | "Every Monday at 9, list my meetings." Ask for it in a conversation. |
 | **Memory that you control** | Shared by the agents, or private to one. You see each change, and can undo it. |
 | **On your Mac** | The same conversations, tasks, files and settings, in an app made for the keyboard and the mouse. |

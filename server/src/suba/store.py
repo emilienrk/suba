@@ -27,7 +27,7 @@ _DONE_DAYS = 30
 _DAY_S = 86400
 
 
-RIGHTS = ("terminal", "web", "memory", "memory_write", "own_memory", "phone", "autonomous", "suba")
+RIGHTS = ("terminal", "web", "memory", "memory_write", "own_memory", "phone", "autonomous", "suba", "delegate")
 
 
 @dataclass(frozen=True)
@@ -54,6 +54,7 @@ class Agent:
     mcp_servers: list[str] | None
     skills: list[str] | None
     suba: int  # acts on Suba itself, see pilot.py
+    delegate: int  # gives missions to sub-agents, see delegation.py
 
     @property
     def writes_memory(self) -> bool:
@@ -89,14 +90,16 @@ class Conversation:
     active_at: float
     read_through: int
     task_id: str | None  # the task that it is a run of, which may be gone
+    chief: str | None  # of a sub-agent: the conversation that gives it its missions
+    launched_by: str | None  # and the answer that made it there
 
     def view(self) -> dict[str, Any]:
         """Without its preview, which Store.view adds."""
         return {"id": self.id, "rev": self.rev, "agent": self.agent_id, "backend": self.backend, "model": self.model,
                 "effort": self.effort, "title": self.title, "origin": self.origin, "task": self.task_id,
-                "parent": self.parent, "pinned": bool(self.pinned), "locked": bool(self.locked),
-                "archived": bool(self.archived), "created_at": self.created_at,
-                "active_at": self.active_at, "read_through": self.read_through}
+                "parent": self.parent, "chief": self.chief, "launched_by": self.launched_by,
+                "pinned": bool(self.pinned), "locked": bool(self.locked), "archived": bool(self.archived),
+                "created_at": self.created_at, "active_at": self.active_at, "read_through": self.read_through}
 
 
 @dataclass(frozen=True)
@@ -127,13 +130,20 @@ class Message:
     retry_at: float | None
     fresh: int  # the agent knows nothing of what comes before
     source: str | None  # of a copy: its first original, which may be gone
+    sender: str | None  # the conversation of the agent that wrote it, None for the user
+    mission: int  # it goes on with one without a word of the chief: a resumed answer, or the user's to a block
+
+    @property
+    def is_report(self) -> bool:
+        """What a sub-agent did, told to its chief. The app does not show it: it shows the sub-agent."""
+        return self.sender is not None and self.kind == "event"
 
     def view(self) -> dict[str, Any]:
         view = {"id": self.id, "rev": max(self.rev, 0), "conversation": self.conversation_id, "position": self.position,
                 "role": self.role, "kind": self.kind, "status": self.status, "text": self.text,
                 "fresh": bool(self.fresh), "source": self.source, "created_at": self.created_at}
         if self.role == "user":
-            return {**view, "shared": self.shared, "turn": self.turn_id}
+            return {**view, "shared": self.shared, "turn": self.turn_id, "sender": self.sender}
         return {**view, "backend": self.backend, "model": self.model, "started_at": self.started_at,
                 "ended_at": self.ended_at, "actions": self.actions, "failure": self.failure, "error": self.error,
                 "notice": self.notice, "retry_at": self.retry_at}
@@ -405,7 +415,8 @@ class Store:
         if not isinstance(row, Conversation):
             return row.view()
         last = self._db.execute("SELECT text FROM messages WHERE conversation_id = ? AND text != '' "
-                                "ORDER BY position DESC LIMIT 1", (row.id,)).fetchone()
+                                "AND (sender IS NULL OR kind != 'event') ORDER BY position DESC LIMIT 1",
+                                (row.id,)).fetchone()
         unread = self._db.execute("SELECT count(*) FROM messages WHERE conversation_id = ? AND position > ? "
                                   "AND role = 'agent' AND finished IS NOT NULL", (row.id, row.read_through)).fetchone()
         preview = " ".join(last["text"][:4 * PREVIEW_CHARS].split())[:PREVIEW_CHARS] if last else ""
@@ -542,14 +553,15 @@ class Store:
                                     (conversation_id,)).fetchone()[0])
 
     def add_conversation(self, identifier: str, agent_id: str, title: str, *, titled: bool = False,
-                         origin: str = "app", task_id: str | None = None) -> None:
+                         origin: str = "app", task_id: str | None = None, chief: str | None = None,
+                         launched_by: str | None = None) -> None:
         now = time.time()
         with self.write() as revision:
             self._db.execute(
-                "INSERT INTO conversations (id, rev, agent_id, title, titled, origin, task_id, created_at, active_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (identifier, revision, agent_id, " ".join(title.split())[:TITLE_CHARS], titled, origin, task_id, now,
-                 now))
+                "INSERT INTO conversations (id, rev, agent_id, title, titled, origin, task_id, chief, launched_by, "
+                "created_at, active_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (identifier, revision, agent_id, " ".join(title.split())[:TITLE_CHARS], titled, origin, task_id, chief,
+                 launched_by, now, now))
             self._touch("conversations", identifier)
 
     def delete_conversation(self, identifier: str) -> None:
@@ -666,22 +678,25 @@ class Store:
                                   "AND kind = 'chat' AND id != ? ORDER BY position DESC LIMIT 1", conversation_id, but)
 
     def receive(self, identifier: str, conversation_id: str, text: str, *, shared: str = "", kind: str = "chat",
-                files: list[NewFile] | None = None, complete: list[NewFile] | None = None, key: str = "") -> None:
+                files: list[NewFile] | None = None, complete: list[NewFile] | None = None, key: str = "",
+                sender: str | None = None, mission: bool = False) -> None:
         """A message of the user, which waits for its files if some are still to come, then for a turn.
 
-        `shared` comes from elsewhere: it is not the user's words."""
+        `shared` comes from elsewhere: it is not the user's words. Nor is it with a `sender`, the conversation of the
+        agent that wrote it. `mission`: see Message."""
         with self.write() as revision:
-            self._insert(identifier, revision, conversation_id, "user", kind, "waiting", text, shared)
+            self._insert(identifier, revision, conversation_id, "user", kind, "waiting", text, shared, sender)
+            self._update(identifier, mission=mission)
             self.add_files(identifier, complete or [])
             self.add_files(identifier, files or [], key)
             self.release(conversation_id)
 
-    def note(self, identifier: str, conversation_id: str, text: str) -> None:
-        """What the user did elsewhere: the agent hears of it with their next message, and nothing else moves."""
+    def note(self, identifier: str, conversation_id: str, text: str, sender: str | None = None) -> None:
+        """What was done elsewhere: the agent hears of it with the next message, and nothing else moves."""
         conversation = self.conversation(conversation_id)
         assert conversation is not None
         with self.write() as revision:
-            self._insert(identifier, revision, conversation_id, "user", "event", "done", text)
+            self._insert(identifier, revision, conversation_id, "user", "event", "done", text, sender=sender)
             self._update(identifier, finished=revision)
             self._set("conversations", conversation_id, {"active_at": conversation.active_at,
                                                          "archived": conversation.archived})
@@ -692,11 +707,14 @@ class Store:
             session.given_through >= message.finished for session in self.sessions(message.conversation_id))
 
     def release(self, conversation_id: str) -> bool:
-        """Queue the messages whose files are all there, up to the first one that still waits. True if there is one."""
+        """Queue the messages whose files are all there, up to the first one that still waits. True if there is one.
+
+        Not the reports of sub-agents, which wait for one another: see `gather_reports`."""
         released = False
         with self.write():
             for message in self._all(Message, "SELECT * FROM messages WHERE conversation_id = ? AND "
-                                              "status = 'waiting' ORDER BY position", conversation_id):
+                                              "status = 'waiting' AND (sender IS NULL OR kind != 'event') "
+                                              "ORDER BY position", conversation_id):
                 if any(file.missing is not None for file in self.files(message.id)):
                     break
                 self._update(message.id, status="queued")
@@ -704,11 +722,11 @@ class Store:
         return released
 
     def _insert(self, identifier: str, revision: int, conversation_id: str, role: str, kind: str, status: str,
-                text: str = "", shared: str = "") -> None:
+                text: str = "", shared: str = "", sender: str | None = None) -> None:
         self._db.execute("INSERT INTO messages (id, rev, conversation_id, position, role, kind, status, text, shared, "
-                         "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         "sender, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                          (identifier, revision, conversation_id, self._next_position(conversation_id), role, kind,
-                          status, text, shared, time.time()))
+                          status, text, shared, sender, time.time()))
         self._touch("messages", identifier)
 
     def _update(self, identifier: str, **values: object) -> None:
@@ -875,9 +893,11 @@ class Store:
         self._db.execute("DELETE FROM activities WHERE message_id = ?", (message_id,))
 
     def unread(self) -> int:
-        """Conversations with something new, for the badge of the app. All the runs of a task count for one."""
+        """Conversations with something new, for the badge of the app. All the runs of a task count for one, and the
+        sub-agents for none: their chief says what they did."""
         return int(self._db.execute(
-            "SELECT count(DISTINCT coalesce(task_id, id)) FROM conversations c WHERE NOT archived AND EXISTS "
+            "SELECT count(DISTINCT coalesce(task_id, id)) FROM conversations c WHERE NOT archived "
+            "AND chief IS NULL AND EXISTS "
             "(SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.position > c.read_through "
             "AND m.role = 'agent' AND m.finished IS NOT NULL)",
         ).fetchone()[0])
@@ -906,6 +926,9 @@ class Store:
         waiting = _together(self.queued(conversation_id), alone)
         if not waiting:
             return None
+        # The agent has somebody to answer anyway: it is told now what its sub-agents have done so far.
+        if not alone(waiting[0]) and any(message.role == "user" and not message.is_report for message in waiting):
+            waiting = [*self.waiting_reports(conversation_id), *waiting]
         again = next((message for message in waiting if message.role == "agent"), None)
         messages = [message for message in waiting if message.role == "user"]
         answer_id = again.id if again else answer_id
@@ -940,13 +963,15 @@ class Store:
             for message in messages:
                 self._update(message.id, status="queued", finished=None, turn_id=None, session_id=None)
 
-    def drop_queue(self, conversation_id: str, among: set[str] | None = None) -> None:
-        """After a stop, what waits starts nothing: the agent gets it with the user's next message."""
-        messages = [message for message in self.queued(conversation_id) if among is None or message.id in among]
+    def drop_queue(self, conversation_id: str, among: set[str] | None = None) -> list[Message]:
+        """After a stop, what waits starts nothing: the agent gets it with the user's next message. Returns it."""
+        messages = [message for message in (*self.queued(conversation_id), *self.waiting_reports(conversation_id))
+                    if among is None or message.id in among]
         if messages:
             with self.write() as revision:
                 for message in messages:
                     self._update(message.id, status="stopped", finished=revision)
+        return messages
 
     def queue_again(self, answer: Message, backend: str | None) -> None:
         """Run a failed turn again, maybe with another CLI, which the conversation then keeps."""
@@ -975,10 +1000,61 @@ class Store:
                 for answer in planned:
                     self._update(answer.id, retry_at=None)
 
-    def queue_resume(self, answer_id: str, conversation_id: str) -> None:
-        """A new turn that goes on with the last one: a queued answer that no message asks for."""
+    def queue_resume(self, answer_id: str, cut: Message) -> None:
+        """A new turn that goes on with one that was cut: a queued answer that no message asks for."""
         with self.write() as revision:
-            self._insert(answer_id, revision, conversation_id, "agent", "chat", "queued")
+            self._insert(answer_id, revision, cut.conversation_id, "agent", "chat", "queued")
+            self._update(answer_id, mission=self.is_mission(cut))
+
+    # ── sub-agents ──
+
+    def sub_agents(self, conversation_id: str) -> list[Conversation]:
+        return self._all(Conversation, "SELECT * FROM conversations WHERE chief = ? ORDER BY created_at",
+                         conversation_id)
+
+    def is_mission(self, answer: Message) -> bool:
+        """Its chief waits for this answer: a message of the chief is among those that it answers."""
+        return bool(answer.mission) or any(message.mission or (message.sender and not message.is_report)
+                                           for message in self.turn_messages(answer.id))
+
+    def on_mission(self, conversation_id: str) -> set[str]:
+        """The sub-agents of this conversation that work for it, or are about to."""
+        return {row["id"] for row in self._db.execute(
+            "SELECT DISTINCT c.id FROM conversations c JOIN messages m ON m.conversation_id = c.id WHERE c.chief = ? "
+            "AND m.status IN ('waiting', 'queued', 'running') AND (m.sender IS NOT NULL OR m.mission OR EXISTS "
+            "(SELECT 1 FROM messages q WHERE q.turn_id = m.id AND (q.sender IS NOT NULL OR q.mission)))",
+            (conversation_id,))}
+
+    def report(self, identifier: str, conversation_id: str, text: str, sender: str) -> None:
+        """The end of a mission, for its chief. It waits for those of the other sub-agents: see `gather_reports`."""
+        with self.write() as revision:
+            self._insert(identifier, revision, conversation_id, "user", "event", "waiting", text, sender=sender)
+
+    def waiting_reports(self, conversation_id: str) -> list[Message]:
+        return self._all(Message, "SELECT * FROM messages WHERE conversation_id = ? AND status = 'waiting' "
+                                  "AND kind = 'event' AND sender IS NOT NULL ORDER BY position", conversation_id)
+
+    def hold_reports(self, conversation_id: str) -> None:
+        """Another mission begins before the chief heard of them: they wait for its end too."""
+        with self.write():
+            for message in self.queued(conversation_id):
+                if message.is_report:
+                    self._update(message.id, status="waiting")
+
+    def forget_reports(self, conversation_id: str, senders: list[str]) -> None:
+        """These sub-agents are as if they had never been."""
+        told = [message for message in self.messages(conversation_id) if message.sender in senders]
+        with self.write():
+            self._erase(told)
+            self._touch("conversations", conversation_id)
+
+    def gather_reports(self, conversation_id: str) -> bool:
+        """Queue them all for a single turn, once no sub-agent is on a mission. True if there is one."""
+        reports = [] if self.on_mission(conversation_id) else self.waiting_reports(conversation_id)
+        with self.write():
+            for report in reports:
+                self._update(report.id, status="queued")
+        return bool(reports)
 
     # ── answers ──
 
@@ -1014,10 +1090,11 @@ class Store:
                              (title[:TITLE_CHARS], conversation_id))
             self._touch("conversations", conversation_id)
 
-    def recover(self) -> None:
-        """At the start: what was at work was cut, and waits for the user's choice."""
+    def recover(self) -> list[Message]:
+        """At the start: what was at work was cut, and waits for the user's choice. Returns these answers."""
         with self.write() as revision:
-            for answer in self._all(Message, "SELECT * FROM messages WHERE status = 'running'"):
+            cut = self._all(Message, "SELECT * FROM messages WHERE status = 'running'")
+            for answer in cut:
                 last = self._db.execute("SELECT max(coalesce(ended_at, started_at)) FROM steps WHERE message_id = ?",
                                         (answer.id,)).fetchone()[0]
                 actions = sum(step.kind != "text" for step in self.steps(answer.id))
@@ -1025,6 +1102,7 @@ class Store:
                              actions=actions)
             for row in self._db.execute("SELECT message_id FROM blocks WHERE type = 'approval' AND open").fetchall():
                 self.close_blocks(row["message_id"], ("approval",))  # what waited for it is forgotten
+        return cut
 
     # ── steps ──
     # They have no revision: the app gets them live, then asks for those of a message when it shows them.
@@ -1413,7 +1491,8 @@ class Store:
                 "SELECT m.n, m.id, m.source, m.created_at, m.conversation_id, c.title, c.locked, "
                 "snippet(messages_fts, 0, '', '', '…', 24) AS extract FROM messages_fts "
                 "JOIN messages m ON m.n = messages_fts.rowid JOIN conversations c ON c.id = m.conversation_id "
-                f"WHERE messages_fts MATCH ? {among} AND messages_fts.rowid < ? AND NOT EXISTS ("
+                f"WHERE messages_fts MATCH ? {among} AND messages_fts.rowid < ? "
+                "AND (m.sender IS NULL OR m.kind != 'event') AND NOT EXISTS ("  # it is found where it was said
                 # Of a message and its copies, one is enough: the oldest that is not locked.
                 "SELECT 1 FROM messages o JOIN conversations oc ON oc.id = o.conversation_id "
                 "WHERE (o.id = coalesce(m.source, m.id) OR o.source = coalesce(m.source, m.id)) "

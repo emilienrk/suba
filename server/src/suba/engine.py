@@ -3,12 +3,13 @@
 import asyncio
 import logging
 import time
+from collections import deque
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, contextmanager
 from dataclasses import asdict, dataclass, field
 from typing import Any, Protocol
 
-from . import context, prompts
+from . import context, prompts, reports
 from .agents import Agents, digests
 from .attachments import Attachments
 from .backends import Backend
@@ -44,6 +45,7 @@ class Choice:
     model: str | None
     effort: str | None
     commands: Commands
+    sub_agent: bool = False
 
 
 @dataclass
@@ -102,6 +104,39 @@ class Gate:
             await self._open.wait()
 
 
+class Places:
+    """The turns that may run at once, first come, first served. A sub-agent never takes the last place, which is the
+    user's, unless there is only one."""
+
+    def __init__(self, count: int) -> None:
+        self._free = count
+        self._kept = 1 if count > 1 else 0
+        self._waiting: deque[tuple[bool, asyncio.Future[None]]] = deque()
+
+    @asynccontextmanager
+    async def one(self, sub_agent: bool) -> AsyncIterator[None]:
+        turn: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+        self._waiting.append((sub_agent, turn))
+        self._give()
+        try:
+            await turn
+            yield
+        finally:
+            if turn.done() and not turn.cancelled():
+                self._free += 1
+            else:
+                self._waiting.remove((sub_agent, turn))
+            self._give()
+
+    def _give(self) -> None:
+        for waiting in list(self._waiting):
+            sub_agent, turn = waiting
+            if self._free > (self._kept if sub_agent else 0) and not turn.done():
+                self._free -= 1
+                self._waiting.remove(waiting)
+                turn.set_result(None)
+
+
 class Engine:
     def __init__(self, config: Config, store: Store, events: Events, agents: Agents, backends: dict[str, Backend],
                  vault: Vault, attachments: Attachments) -> None:
@@ -119,7 +154,7 @@ class Engine:
         self.scripts: dict[str, asyncio.Task[tuple[int, str, str]]] = {}  # the commands of tasks at work, by task
         self.timeout_s = config.turn_timeout_minutes * 60.0
         self._turns: dict[str, Running] = {}  # by id
-        self._places = asyncio.Semaphore(config.parallel)
+        self._places = Places(config.parallel)
         self._gates = {name: Gate() for name in backends}
         self._background_lock = asyncio.Lock()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -173,25 +208,29 @@ class Engine:
         name = conversation.backend or agent.backend
         backend = self.backends[name]
         return Choice(agent, backend, conversation.model or agent.models.get(name), conversation.effort or agent.effort,
-                      Commands(backend, self.agents.skills(agent)))
+                      Commands(backend, self.agents.skills(agent)), conversation.chief is not None)
 
     @asynccontextmanager
-    async def place(self, backend: str) -> AsyncIterator[None]:
+    async def place(self, backend: str, sub_agent: bool = False) -> AsyncIterator[None]:
         """The right to run a turn. The CLI comes first: waiting for its update must not take a place."""
-        async with self._gates[backend].shared(), self._places:
+        async with self._gates[backend].shared(), self._places.one(sub_agent):
             yield
 
     def updating(self, backend: str) -> AbstractAsyncContextManager[None]:
         """A context without any turn of this CLI: those at work end first, and the next ones wait."""
         return self._gates[backend].alone()
 
-    async def stop(self, conversation_id: str, among: set[str] | None = None) -> None:
-        """Stop what is at work in a conversation, and empty its queue. Returns once it is over.
+    async def stop(self, *conversation_ids: str, among: set[str] | None = None) -> None:
+        """Stop what is at work in these conversations, and empty their queues. Returns once it is over.
 
-        `among` limits it to these messages."""
-        self.store.drop_queue(conversation_id, among)
-        stopped = [running for id, running in self._turns.items() if running.conversation_id == conversation_id
+        `among` limits it to these messages. A chief comes before its sub-agents: they have nothing to wake it for."""
+        for conversation_id in conversation_ids:
+            if chief := reports.drop_queue(self.store, conversation_id, among):
+                self.wake(chief)
+        stopped = [running for id, running in self._turns.items() if running.conversation_id in conversation_ids
                    and (among is None or id in among)]
+        for running in stopped:  # all at once, or one may still end well meanwhile
+            running.turn.stopped = True
         await asyncio.gather(*(running.turn.stop() for running in stopped))
         for running in stopped:
             await running.over.wait()

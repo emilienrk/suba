@@ -2,7 +2,7 @@
 
 The last lines of the prompt drive the fake, and the last one is its answer: `SAY x` answers x, `TOOL name {json}` calls the suba MCP server,
 `WRITE file text` writes a file, `HOLD name` works until the test releases that name, `HALF` answers with half an emoji.
-Anything else is echoed."""
+Anything else is echoed. In `script.json`, a test says what to do for some last lines, for them to read like a user's."""
 
 import json
 import os
@@ -77,6 +77,9 @@ def answer(prompt: str, server: dict) -> str:
         return (DIRECTORY / "review.json").read_text()
     if prompt.startswith("You are tidying the memory"):
         return (DIRECTORY / "tidy.json").read_text()
+    script = DIRECTORY / "script.json"
+    last = prompt.strip().rpartition("\n")[2]
+    prompt = (json.loads(script.read_text()) if script.exists() else {}).get(last, prompt)
     *before, line = prompt.strip().splitlines() or [""]
     if before and before[-1].partition(" ")[0] in ("SAY", "TOOL", "WRITE", "HOLD"):
         answer("\n".join(before), server)

@@ -1,7 +1,7 @@
 # Every setting, with its default value. Copy what you change to ~/.suba/config.yaml, then restart suba.
 # Secrets go in ~/.suba/.env, and are used here as ${NAME}.
 
-parallel: 4                    # conversations at work at the same time
+parallel: 4                    # conversations at work at the same time; the sub-agents leave one free for you
 api:
   host: 127.0.0.1
   port: 8766

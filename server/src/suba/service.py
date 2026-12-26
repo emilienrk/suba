@@ -54,6 +54,7 @@ class AgentChanges:
     phone: bool = False
     autonomous: bool = False
     suba: bool = False
+    delegate: bool = False
     secrets: list[str] = field(default_factory=list)
     mcp_servers: list[str] | None = None
     skills: list[str] | None = None
@@ -140,7 +141,7 @@ class Service:
 
         `files` are still to come, in parts, and `attach` are already on the server."""
         files = files or []
-        self._check_choice(choice or {})
+        self.check_choice(choice or {})
         for identifier in (conversation_id, message_id, *(file.id for file in files)):
             if not ID.fullmatch(identifier):
                 raise Refused("invalid", f"{identifier!r} is not an identifier")
@@ -202,14 +203,15 @@ class Service:
             raise Refused("conflict", "only the last turn can be resumed, once it was stopped or cut")
         self._check_idle(answer.conversation_id)
         resumed = new_id()
-        self._store.queue_resume(resumed, answer.conversation_id)
+        self._store.queue_resume(resumed, answer)
         self._engine.wake(answer.conversation_id)
         return self._view(resumed)
 
     def delete_message(self, message_id: str) -> None:
         """Take back a message that no agent has had yet."""
         message = self._message(message_id)
-        if message.status not in ("waiting", "queued", "stopped") or message.role != "user" or message.turn_id:
+        if (message.status not in ("waiting", "queued", "stopped") or message.role != "user" or message.turn_id
+                or message.sender):
             raise Refused("conflict", "the agent already has this message")
         self._remove_message(message)
 
@@ -222,6 +224,7 @@ class Service:
             await self._rewind.delete(first, through)
         except TurnAfter:
             raise Refused("conflict", "the agent has started something else since") from None
+        await self._drop_sub_agents(first.conversation_id)
         if self._store.release(first.conversation_id):
             self._engine.wake(first.conversation_id)
 
@@ -374,7 +377,8 @@ class Service:
             self._store.answer_block(block, answer.state, open=not answer.closes, told=heard)
             if answer.words and not heard:
                 kind = "event" if block.type in ("secret", "phone") else "chat"
-                self._store.receive(f"{block_id}-answer", message.conversation_id, answer.words, kind=kind)
+                self._store.receive(f"{block_id}-answer", message.conversation_id, answer.words, kind=kind,
+                                    mission=self._store.is_mission(message))
         if answer.words and not heard:
             self._engine.wake(message.conversation_id)
         return self._view(message.id)
@@ -438,7 +442,7 @@ class Service:
             raise Refused("invalid", "name: it cannot be empty")
         if "backend" in values and values["backend"] not in self._engine.backends:
             raise Refused("invalid", f"backend: unknown {values['backend']!r}")
-        self._check_choice({"effort": values.get("effort")})
+        self.check_choice({"effort": values.get("effort")})
         if values.get("position", 0) < 0:
             raise Refused("invalid", "position: from 0")
         for name in values.get("models") or {}:
@@ -529,10 +533,27 @@ class Service:
     # ── conversations ──
 
     async def stop(self, conversation_id: str) -> None:
-        """Stop its turn, and what was to run again. What still waited goes to the agent with the next message."""
+        """Stop its turn, what was to run again, and its sub-agents, even when its own answer is over. What still waited
+        goes to the agent with the next message."""
         self._check_exists(conversation_id)
-        self._store.cancel_retries(conversation_id)
-        await self._engine.stop(conversation_id)
+        those = self._with_sub_agents(conversation_id)
+        for one in those:
+            self._store.cancel_retries(one)
+        await self._engine.stop(*those)
+
+    async def _drop_sub_agents(self, conversation_id: str) -> None:
+        """Those that nothing in the conversation asks for any more."""
+        gone = [one.id for one in self._store.sub_agents(conversation_id)
+                if one.launched_by and self._store.message(one.launched_by) is None]
+        if gone:
+            self._store.forget_reports(conversation_id, gone)  # first, or the end of one would tell of the others
+            await self._engine.stop(*gone)
+            for one in gone:
+                await self.delete(one)
+            self._store.forget_reports(conversation_id, gone)
+
+    def _with_sub_agents(self, conversation_id: str) -> list[str]:
+        return [conversation_id, *(one.id for one in self._store.sub_agents(conversation_id))]
 
     def read(self, conversation_id: str, position: int) -> None:
         self._check_exists(conversation_id)
@@ -541,9 +562,13 @@ class Service:
     def change_conversations(self, identifiers: list[str], values: dict[str, Any]) -> None:
         """Its title, pinned, locked, archived, its agent, and its backend, model and effort (null: the agent's).
 
-        They count from the next turn on."""
+        They count from the next turn on. A sub-agent is the agent of its chief: it is locked, archived and given to
+        another agent with it."""
         for identifier in identifiers:
             self._check_exists(identifier)
+            conversation = self._store.conversation(identifier)
+            if "agent" in values and conversation is not None and conversation.chief is not None:
+                raise Refused("invalid", "agent: a sub-agent is that of its chief")
         if "title" in values:
             title = " ".join(values["title"].split())[:TITLE_CHARS]
             if not title:
@@ -555,20 +580,27 @@ class Service:
             values = {"backend": None, "effort": None, **values, "agent_id": agent}
         if "backend" in values:
             values = {"model": None, **values}  # a model belongs to its CLI
-        self._check_choice(values)
+        self.check_choice(values)
         if values:
-            self._store.update_conversations(identifiers, values)
+            shared: dict[str, Any] = {name: value for name, value in values.items()
+                                      if name in ("agent_id", "locked", "archived")}
+            followers = [one.id for identifier in identifiers for one in self._store.sub_agents(identifier)]
+            with self._store.write():
+                self._store.update_conversations(identifiers, values)
+                if shared:
+                    self._store.update_conversations([one for one in followers if one not in identifiers], shared)
 
     async def delete(self, conversation_id: str) -> None:
-        """Erase it, with everything it holds. Nothing to do when it is already gone."""
+        """Erase it, with everything it holds, its sub-agents included. Nothing to do when it is already gone."""
         if self._store.conversation(conversation_id) is None:
             return
-        while self._store.busy(conversation_id):  # a message may arrive while its turn stops
-            await self._engine.stop(conversation_id)
-        files = [file.id for file in self._store.files_of(conversation_id)]
-        self._store.delete_conversation(conversation_id)
-        self._attachments.remove(files)
-        self._engine.agents.forget(conversation_id)
+        while any(map(self._store.busy, self._with_sub_agents(conversation_id))):  # a message may arrive meanwhile
+            await self._engine.stop(*self._with_sub_agents(conversation_id))
+        for one in reversed(self._with_sub_agents(conversation_id)):  # the chief last: what a crash leaves has one
+            files = [file.id for file in self._store.files_of(one)]
+            self._store.delete_conversation(one)
+            self._attachments.remove(files)
+            self._engine.agents.forget(one)
         self._eraser.wake()
 
     # ── the server ──
@@ -622,7 +654,7 @@ class Service:
         if self._store.busy(conversation_id):
             raise Refused("conflict", "this conversation is at work")
 
-    def _check_choice(self, values: dict[str, Any]) -> None:
+    def check_choice(self, values: dict[str, Any]) -> None:
         if values.get("backend") is not None:
             self._check_installed(values["backend"])
         if values.get("effort") is not None and values["effort"] not in EFFORTS:
