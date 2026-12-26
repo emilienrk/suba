@@ -45,7 +45,7 @@ extension ChatModel {
         switch command {
         case .btw: lastDone != nil
         case .new: true
-        case .stop: working != nil
+        case .stop: working != nil || subAgents.contains(where: \.isAtWork)
         }
     }
 

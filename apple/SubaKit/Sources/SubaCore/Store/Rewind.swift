@@ -11,14 +11,15 @@ public struct Rewind: Equatable, Sendable {
 
     /// `shown` are the messages of the server, by position. Null when there is nothing to erase.
     public init?(to message: Message, in shown: [Message]) {
+        guard message.sender == nil else { return nil }  // a mission: the user did not write it
         let isQuestion = message.role == .user
-        guard let last = shown.last, let first = isQuestion ? message : shown.first(where: { $0.position > message.position }) else { return nil }
+        guard let last = shown.last, let first = isQuestion ? message : shown.first(where: { $0.position > message.position && !$0.isReport }) else { return nil }
         // Like the server's: an answer goes with all its questions, even those before the first message.
         let turns = Set(shown.filter { $0.position >= first.position }.map { $0.turn ?? $0.id })
         let gone = shown.filter { $0.position >= first.position || turns.contains($0.turn ?? $0.id) }
         guard isQuestion || !gone.contains(where: { $0.id == message.id }) else { return nil }
         (self.first, through, self.gone) = (first.id, last.id, Set(gone.map(\.id)))
-        text = isQuestion ? gone.filter { $0.role == .user && $0.position <= message.position && !$0.text.isEmpty }
+        text = isQuestion ? gone.filter { $0.role == .user && $0.sender == nil && $0.position <= message.position && !$0.text.isEmpty }
             .map(\.text).joined(separator: "\n\n") : ""
     }
 }

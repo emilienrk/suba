@@ -8,6 +8,8 @@ struct RowID: Hashable {
     enum Part: Hashable {
         // Of the user
         case shared, bubble, refusal
+        /// What the chief wrote to its sub-agent.
+        case mission
         /// A line in small letters, for what is not a message.
         case event
         // Of an agent
@@ -15,6 +17,8 @@ struct RowID: Hashable {
         /// A block of Markdown.
         case text(Int)
         case outcome, actions
+        /// The sub-agents that it started.
+        case agents
         // Of both
         /// Above it, when its agent knew nothing of what comes before.
         case wave
@@ -65,11 +69,16 @@ final class MessageRow: Identifiable {
     var expanded: Set<Int> = []
     /// The user has just folded or unfolded something here: the list looks at it, once.
     @ObservationIgnored var isTouched = false
-    /// The words of its voice note are unfolded.
+    /// The words of its voice note are unfolded, or its mission.
     var isUnfolded = false
+    /// How many sub-agents it started.
+    private(set) var agentCount = 0
+    /// In a sub-agent: what the agent says between its actions shows, whatever the user chose for the others.
+    let saysAll: Bool
 
     /// `blocks` were parsed away from the main thread.
-    init(_ content: Content, blocks: [MarkdownBlock]) {
+    init(_ content: Content, blocks: [MarkdownBlock], saysAll: Bool = false) {
+        self.saysAll = saysAll
         id = content.message.id
         message = content.message
         delivery = content.delivery
@@ -135,8 +144,14 @@ final class MessageRow: Identifiable {
         return true
     }
 
+    func show(agents count: Int) -> Bool {
+        guard agentCount != count else { return false }
+        agentCount = count
+        return true
+    }
+
     /// What the agent said between its actions, when the user wants to see it.
-    var hasAsides: Bool { Preferences.showsAsides && parts.contains { if case .said = $0 { true } else { false } } }
+    var hasAsides: Bool { (saysAll || Preferences.showsAsides) && parts.contains { if case .said = $0 { true } else { false } } }
 
     var actionCount: Int {
         message.isUnderWay ? steps?.count { $0.kind != .text } ?? 0 : message.actions ?? 0
@@ -145,13 +160,18 @@ final class MessageRow: Identifiable {
     /// Newest first, like the list: the end of an answer comes before its beginning.
     var ids: [RowID] {
         var parts: [RowID.Part] = []
-        if message.kind == .event {
+        if message.isReport {
+            return []
+        } else if message.sender != nil {
+            parts = [.mission]
+        } else if message.kind == .event {
             parts = [.event]
         } else if let answer {
             if actionCount > 0 || hasAsides { parts.append(.work) }
             if !message.isReminder { parts += (0..<Self.textRows(answer)).map(RowID.Part.text) }
             parts += files + message.blocks.map { .block($0.id) }
             if [.failed, .stopped, .interrupted].contains(message.status) { parts.append(.outcome) }
+            if agentCount > 0 { parts.append(.agents) }
             if message.status == .done, !message.text.isEmpty, !answer.isWriting { parts.append(.actions) }
         } else {
             if message.shared?.isEmpty == false { parts.append(.shared) }
@@ -279,6 +299,8 @@ struct MessageRowView: View {
         case .refusal: RefusalView(row: row, model: model)
         case .work: WorkView(row: row, model: model)
         case .outcome: OutcomeView(row: row, model: model)
+        case .agents: SubAgentsLine(row: row, model: model)
+        case .mission: MissionView(row: row, model: model)
         case .actions: AnswerActions(row: row, model: model)
         case .album: PicturesRow(row: row, model: model)
         case .file(let id):

@@ -10,12 +10,16 @@ public struct Conversation: Codable, Identifiable, Equatable, Sendable {
     public var model: String?
     public var effort: String?
     public var title: String
-    /// `app`, `task` or `webhook:<name>`.
+    /// `app`, `task`, `webhook:<name>`, or `agent` for a sub-agent.
     public var origin: String
     /// The task that it is a run of, which may be gone.
     public var task: String?
     /// The message that it continues from.
     public var parent: String?
+    /// Of a sub-agent: the conversation that gives it its missions. Null for the others.
+    public var chief: String?
+    /// And the answer that made it there.
+    public var launchedBy: String?
     public var pinned: Bool
     public var locked: Bool
     public var archived: Bool

@@ -152,11 +152,11 @@ extension Store {
             isEdited = true
         }
         try db.execute(sql: """
-            UPDATE conversations SET agent_id = ?, title = ?, origin = ?, task = ?, pinned = ?, locked = ?, archived = ?,
+            UPDATE conversations SET agent_id = ?, title = ?, origin = ?, task = ?, chief = ?, pinned = ?, locked = ?, archived = ?,
                 active_at = ?, edited = ? WHERE id = ?
             """, arguments: [
-                conversation.agent, conversation.title, conversation.origin, conversation.task, conversation.pinned,
-                conversation.locked, conversation.archived, conversation.activeAt.timeIntervalSince1970,
+                conversation.agent, conversation.title, conversation.origin, conversation.task, conversation.chief,
+                conversation.pinned, conversation.locked, conversation.archived, conversation.activeAt.timeIntervalSince1970,
                 isEdited ? String(decoding: Wire.encode(conversation), as: UTF8.self) : nil, id,
             ])
     }

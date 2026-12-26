@@ -25,6 +25,7 @@ struct Composer: View {
         @Bindable var draft = model.draft
         VStack(alignment: .leading, spacing: 8) {
             if !commands.isEmpty { CommandList(commands: commands, chosen: min(chosen, commands.count - 1), choose: model.choose) }
+            SubAgentBars(model: model)
             VoiceNotice(voice: voice)
             VStack(alignment: .leading, spacing: 10) {
                 AttachmentsRow(attachments: model.attachments)

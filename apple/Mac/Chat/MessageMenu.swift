@@ -35,6 +35,6 @@ struct MessageMenu: View {
     /// No agent has had it.
     private var isUntouched: Bool {
         let message = row.message
-        return message.role == .user && message.turn == nil && [.waiting, .queued, .stopped].contains(message.status)
+        return message.role == .user && message.sender == nil && message.turn == nil && [.waiting, .queued, .stopped].contains(message.status)
     }
 }

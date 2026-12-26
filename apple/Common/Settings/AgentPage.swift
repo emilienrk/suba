@@ -342,7 +342,8 @@ struct AgentPage: View {
             base = client.agent(id).map(AgentDraft.init)
         } else {
             let first = client.agents.first
-            base = AgentDraft(backend: first?.backend ?? "claude", splitsMemory: first?.memoryWrite != nil, suba: first?.suba.map { _ in false })
+            base = AgentDraft(backend: first?.backend ?? "claude", splitsMemory: first?.memoryWrite != nil, hasSubAgents: first?.delegate != nil,
+                              suba: first?.suba.map { _ in false })
         }
         draft = base
     }
@@ -395,6 +396,7 @@ extension Right {
         case .ownMemory: "Sa propre mémoire"
         case .phone: "Mon iPhone"
         case .autonomous: "Agir sans me demander"
+        case .delegate: "Lancer des sous-agents"
         }
     }
 
@@ -402,6 +404,7 @@ extension Right {
         switch self {
         case .phone: "Rappels, calendrier, position"
         case .autonomous: "Même pour ce qui ne se défait pas"
+        case .delegate: "Ils ont les mêmes droits que lui"
         default: nil
         }
     }

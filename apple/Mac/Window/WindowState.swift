@@ -81,7 +81,7 @@ extension Router {
         case .files: tab = .files
         case .chat(let chat):
             // It may be open already, behind another tab: its field is left alone.
-            if discussions.count != 1 || discussions[0].id != chat.id || chat.message != nil { discussions = [chat] }
+            if discussions.count != 1 || discussions[0].id != chat.id || chat.message != nil { show(chat) }
             tab = .discussions
         }
     }

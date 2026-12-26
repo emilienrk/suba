@@ -27,6 +27,8 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var shared: String?
     /// The answer to this message.
     public var turn: String?
+    /// The conversation whose agent wrote it. Null: the user did.
+    public var sender: String?
 
     // Of an agent
     public var backend: String?
@@ -49,6 +51,9 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
         self.status = status
         self.text = text
     }
+
+    /// What a sub-agent did, told to its chief. Never shown: the sub-agent is.
+    public var isReport: Bool { sender != nil && kind == .event }
 
     /// How long the work took.
     public var duration: TimeInterval? {

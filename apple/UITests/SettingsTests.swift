@@ -16,8 +16,8 @@ final class SettingsTests: TrialCase {
     /// A row that is under the screen does not exist yet.
     private func reach(_ element: XCUIElement, file: StaticString, line: UInt) {
         if !element.waitForExistence(timeout: 3) || !element.isHittable {
-            for _ in 0..<8 where !element.exists || !element.isHittable { app.swipeUp(velocity: .slow) }
-            for _ in 0..<8 where !element.exists || !element.isHittable { app.swipeDown(velocity: .slow) }
+            for _ in 0..<12 where !element.exists || !element.isHittable { app.swipeUp(velocity: .slow) }
+            for _ in 0..<12 where !element.exists || !element.isHittable { app.swipeDown(velocity: .slow) }
         }
         XCTAssert(element.waitForExistence(timeout: 10), "\(element) is not on the screen", file: file, line: line)
     }

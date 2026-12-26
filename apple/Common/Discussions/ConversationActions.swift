@@ -9,18 +9,25 @@ struct ConversationMenu: View {
     let act: (ConversationAction) -> Void
     @Environment(Client.self) private var client
 
+    /// It is in no list, and follows its chief for the rest.
+    private var isSubAgent: Bool { conversation.chief != nil }
+
     var body: some View {
-        Button(conversation.pinned ? "Désépingler" : "Épingler", systemImage: conversation.pinned ? "pin.slash" : "pin") {
-            client.change([conversation.id], ConversationChanges(pinned: !conversation.pinned))
-        }
-        Button(conversation.locked ? "Retirer le verrou" : "Verrouiller", systemImage: conversation.locked ? "lock.open" : "lock") {
-            client.toggleLock(of: conversation)
-            if !conversation.locked { act(.putAway) }
+        if !isSubAgent {
+            Button(conversation.pinned ? "Désépingler" : "Épingler", systemImage: conversation.pinned ? "pin.slash" : "pin") {
+                client.change([conversation.id], ConversationChanges(pinned: !conversation.pinned))
+            }
+            Button(conversation.locked ? "Retirer le verrou" : "Verrouiller", systemImage: conversation.locked ? "lock.open" : "lock") {
+                client.toggleLock(of: conversation)
+                if !conversation.locked { act(.putAway) }
+            }
         }
         Button("Renommer", systemImage: "pencil") { act(.rename(conversation)) }
-        Button(conversation.archived ? "Désarchiver" : "Archiver", systemImage: conversation.archived ? "tray.and.arrow.up" : "archivebox") {
-            client.change([conversation.id], ConversationChanges(archived: !conversation.archived))
-            if !conversation.archived { act(.putAway) }
+        if !isSubAgent {
+            Button(conversation.archived ? "Désarchiver" : "Archiver", systemImage: conversation.archived ? "tray.and.arrow.up" : "archivebox") {
+                client.change([conversation.id], ConversationChanges(archived: !conversation.archived))
+                if !conversation.archived { act(.putAway) }
+            }
         }
         if isInList {
             Button("Sélectionner", systemImage: "checkmark.circle") { act(.select(conversation)) }
@@ -161,7 +168,7 @@ struct ConversationPeek: View {
     }
 
     private var last: [Message] {
-        let ids = (try? client.store.thread(row.id))?.messages.suffix(2).map(\.id) ?? []
-        return ((try? client.store.messages(ids)) ?? []).filter { !$0.text.isEmpty }
+        let ids = (try? client.store.thread(row.id))?.messages.suffix(8).map(\.id) ?? []
+        return ((try? client.store.messages(ids)) ?? []).filter { !$0.isReport }.suffix(2).filter { !$0.text.isEmpty }
     }
 }

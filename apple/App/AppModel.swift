@@ -41,6 +41,7 @@ final class AppModel {
     private func open(_ credentials: Credentials) {
         do {
             client = try Client(credentials, folder: Self.folder, shared: .group)
+            router.chief = { [weak self] in (try? self?.client?.store.conversation($0))?.chief }
             SpokenMessage.shared.recover()
             if let client { Task { await Voice.shared.sendWaiting(client) } }
         } catch {

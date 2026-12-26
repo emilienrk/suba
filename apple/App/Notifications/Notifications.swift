@@ -59,7 +59,8 @@ final class Notifications: NSObject {
     private func open(_ notice: Notice) async {
         AppModel.shared.start()
         // It may be locked since the app was last open: what this iPhone knows of it has to be up to date before it shows.
-        if notice.category == .hidden, let client = AppModel.shared.client {
+        // The same for one that it does not know: a sub-agent opens over its chief.
+        if let client = AppModel.shared.client, notice.category == .hidden || (try? client.store.conversation(notice.conversation)) == nil {
             _ = await client.store.reaches(.seconds(3)) { (try? $0.position(of: notice.message)) != nil }
         }
         AppModel.shared.router.open(conversation: notice.conversation)

@@ -40,7 +40,7 @@ private struct DetailsPanel: View {
             }
             Section {
                 EnginePickers(model: model)
-                if !model.isIncognito { HandOverMenu(agent: model.choice.agent) { model.change(ConversationChanges(agent: $0)) } }
+                if !model.isIncognito, !model.isSubAgent { HandOverMenu(agent: model.choice.agent) { model.change(ConversationChanges(agent: $0)) } }
             }
             if let windows, !windows.isEmpty { Section("Quotas") { ForEach(windows, id: \.label) { WindowRow(window: $0) } } }
             if model.isIncognito {

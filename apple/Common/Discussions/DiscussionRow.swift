@@ -11,7 +11,7 @@ struct DiscussionRow: View {
     private var conversation: Conversation { row.conversation }
     private var isUnread: Bool { conversation.unread > 0 }
     /// Offline, nobody knows whether it still works.
-    private var isAtWork: Bool { row.isAtWork && !client.isOffline }
+    private var isAtWork: Bool { (row.isAtWork || row.crew != .idle) && !client.isOffline }
 
     var body: some View {
         let agent = client.agent(conversation.agent)
@@ -87,8 +87,15 @@ struct DiscussionRow: View {
     private var preview: Text {
         if conversation.locked { return Text("Verrouillée").foregroundStyle(Palette.muted) }
         if row.isRefused { return Text("Un message n’est pas parti").foregroundStyle(Palette.danger) }
-        if isAtWork { return Text("Répond en ce moment").foregroundStyle(Palette.live) }
+        if isAtWork { return Text(row.occupation).foregroundStyle(row.crew == .asking ? Palette.link : Palette.live) }
         return Text(verbatim: conversation.preview.inUserWords.plain).foregroundStyle(isUnread ? Palette.text : Palette.muted)
+    }
+}
+
+extension ConversationRow {
+    /// While its agent works, or those that work for it.
+    var occupation: LocalizedStringKey {
+        crew == .asking ? "Un agent attend ta réponse" : isAtWork ? "Répond en ce moment" : "Ses agents travaillent"
     }
 }
 

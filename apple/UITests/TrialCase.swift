@@ -20,15 +20,18 @@ class TrialCase: XCTestCase {
         XCTAssert(app.tabBars.buttons["Discussions"].waitForExistence(timeout: 15), "the app is not paired")
     }
 
+    /// `dark` or `light`, for the pictures. That of iOS without it.
+    private var theme: [String] { ProcessInfo.processInfo.environment["SUBA_THEME"].map { ["-theme", $0] } ?? [] }
+
     func launch(link: URL) throws {
-        app.launchArguments = ["-unpair", "YES", "-open", link.absoluteString]
+        app.launchArguments = theme + ["-unpair", "YES", "-open", link.absoluteString]
         app.launch()
     }
 
     /// Opens it again, as it was left. `page` is a `suba://` address.
     func relaunch(page: String? = nil) {
         app.terminate()
-        app.launchArguments = page.map { ["-open", $0] } ?? []
+        app.launchArguments = theme + (page.map { ["-open", $0] } ?? [])
         app.launch()
     }
 

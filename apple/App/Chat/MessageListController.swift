@@ -50,7 +50,7 @@ final class MessageListController: UIViewController {
 
     init(model: ChatModel) {
         self.model = model
-        newest = model.rows.first?.id
+        newest = model.newest
         composer = UIHostingController(rootView: ComposerView(model: model, onResize: { _ in }, onPlaceEngine: { _ in }))
         super.init(nibName: nil, bundle: nil)
         composer.rootView = ComposerView(
@@ -223,6 +223,8 @@ final class MessageListController: UIViewController {
         list.contentInset = insets
         list.verticalScrollIndicatorInsets = insets
         if !list.isTracking { list.contentOffset.y = offset }
+        // What hid the end, such as the bars of the sub-agents, is gone: the next answer comes by itself, and has to show.
+        if following == .nothing, list.contentOffset.y <= bottom + 1 { following = .newest }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -375,7 +377,7 @@ final class MessageListController: UIViewController {
             rowsChanged = true
         case .rows(let changed):
             // Only for a message that has just come: the user may have gone to the bottom to see the end of the last one.
-            if following == .newest, model.rows.first?.id != newest { following = .answer }
+            if following == .newest, model.newest != newest { following = .answer }
             fitLater(list.ids.filter(changed.contains))
             rowsChanged = true
         case .older:
@@ -388,7 +390,7 @@ final class MessageListController: UIViewController {
             folding.insert(message)
             return resume()
         }
-        newest = model.rows.first?.id
+        newest = model.newest
         resume()
     }
 

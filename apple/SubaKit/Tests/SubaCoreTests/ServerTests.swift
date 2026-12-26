@@ -49,6 +49,31 @@ import Testing
         await client.close()
     }
 
+    @Test func theSubAgentsOfAConversation() async throws {
+        let launched = try await launch(), server = launched.server
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), chief = newID()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let client = try client(await pair(server), folder: folder)
+        client.resume()
+        var right = AgentChanges()
+        right.delegate = true
+        #expect(try await client.api.changeAgent("assistant", right).delegate == true)
+        let missions = ["un", "deux"].map { #"TOOL delegate {"action": "start", "title": "\#($0)", "text": "HOLD \#($0)"}"# }
+        try client.send(OutgoingMessage(text: (missions + ["SAY lancés"]).joined(separator: "\n")), to: chief)
+        try await until("both are at work") { try client.store.subAgents(of: chief).filter { $0.answer?.status == .running }.count == 2 }
+        let answer = try #require(try client.store.messages(client.store.thread(chief).messages.map(\.id)).first { $0.role == .agent })
+        let agents = try client.store.subAgents(of: chief)
+        #expect(agents.map(\.conversation.title) == ["un", "deux"] && agents.allSatisfy { $0.conversation.launchedBy == answer.id })
+        #expect(try client.store.conversations(.all).map(\.id) == [chief])
+        for name in ["un", "deux"] { try server.release(name) }
+        try await until("their chief goes on") {
+            let messages = try client.store.messages(client.store.thread(chief).messages.map(\.id))
+            return messages.count { $0.role == .agent && $0.status == .done } == 2 && messages.count(where: \.isReport) == 2
+        }
+        #expect(try !client.store.subAgents(of: chief).contains(where: \.isAtWork))
+        await client.close()
+    }
+
     @Test func aRestoredServerAndARemovedDevice() async throws {
         let launched = try await launch(), server = launched.server, proxy = try await Proxy(to: server.port)
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), (kept, lost) = (newID(), newID())

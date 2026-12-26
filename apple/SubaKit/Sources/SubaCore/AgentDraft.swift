@@ -4,7 +4,7 @@ import Foundation
 public enum Right: String, CaseIterable, Sendable {
     case terminal, web, memory
     case memoryWrite = "memory_write", ownMemory = "own_memory"
-    case phone, autonomous
+    case phone, autonomous, delegate
 }
 
 extension Backend {
@@ -12,7 +12,7 @@ extension Backend {
     public func canWithhold(_ right: Right) -> Bool {
         switch right {
         case .terminal, .web: withholds.contains(right.rawValue)
-        case .memory, .memoryWrite, .ownMemory, .phone, .autonomous: true
+        case .memory, .memoryWrite, .ownMemory, .phone, .autonomous, .delegate: true
         }
     }
 }
@@ -34,6 +34,8 @@ public struct AgentDraft: Equatable, Sendable {
     public var rights: Set<Right> = [.web, .memory, .memoryWrite]
     /// An older server has one right for the memory: to read it and to write in it.
     public let splitsMemory: Bool
+    /// An older server knows no sub-agent.
+    public let hasSubAgents: Bool
     public var secrets: Set<String> = []
     /// Null: the server is too old for it.
     public var suba: Bool?
@@ -43,9 +45,10 @@ public struct AgentDraft: Equatable, Sendable {
     public var skills: Set<String>?
 
     /// A new one.
-    public init(backend: String, splitsMemory: Bool, suba: Bool? = nil) {
+    public init(backend: String, splitsMemory: Bool, hasSubAgents: Bool = false, suba: Bool? = nil) {
         self.backend = backend
         self.splitsMemory = splitsMemory
+        self.hasSubAgents = hasSubAgents
         self.suba = suba
         instructions = ""
     }
@@ -63,6 +66,7 @@ public struct AgentDraft: Equatable, Sendable {
         voice = agent.voice
         rights = Set(Right.allCases.filter(agent.has))
         splitsMemory = agent.memoryWrite != nil
+        hasSubAgents = agent.delegate != nil
         secrets = Set(agent.secrets)
         suba = agent.suba
         mcpServers = agent.mcpServers.map(Set.init)
@@ -89,6 +93,7 @@ public struct AgentDraft: Equatable, Sendable {
             switch right {
             case .memoryWrite: splitsMemory && rights.contains(.memory)
             case .ownMemory: splitsMemory && !writesMemory
+            case .delegate: hasSubAgents
             default: true
             }
         }
@@ -119,6 +124,7 @@ public struct AgentDraft: Equatable, Sendable {
         // `memory` alone sets both. An old server refuses these fields.
         changes.memoryWrite = splitsMemory && (differs(\.writesMemory) || changes.memory != nil) ? writesMemory : nil
         if !splitsMemory { changes.ownMemory = nil }
+        if !hasSubAgents { changes.delegate = nil }
         if differs(\.secrets) { changes.secrets = secrets.sorted() }
         if differs(\.suba) { changes.suba = suba }
         if differs(\.mcpServers) { changes.mcpServers = .some(mcpServers?.sorted()) }
@@ -148,6 +154,7 @@ extension Agent {
         case .ownMemory: ownMemory ?? false
         case .phone: phone
         case .autonomous: autonomous
+        case .delegate: delegate ?? false
         }
     }
 }
@@ -162,6 +169,7 @@ extension AgentChanges {
         case .ownMemory: ownMemory = value
         case .phone: phone = value
         case .autonomous: autonomous = value
+        case .delegate: delegate = value
         }
     }
 }

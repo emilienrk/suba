@@ -14,7 +14,7 @@ struct SearchResults: View {
     var body: some View {
         List {
             ForEach(found) { result in
-                Button { router.discussions = [.init(id: result.conversation, message: result.message)] } label: { line(result) }
+                Button { router.show(.init(id: result.conversation, message: result.message)) } label: { line(result) }
                     .buttonStyle(.plain)
                     .listRowBackground(Color.clear)
                     .accessibilityIdentifier("result")

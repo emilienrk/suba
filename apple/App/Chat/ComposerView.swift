@@ -23,6 +23,7 @@ struct ComposerView: View {
         VStack(alignment: .leading, spacing: 8) {
             if let start = model.commandStart { CommandList(model: model, start: start) }
             EngineMenu(model: model).onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).maxY }, action: onPlaceEngine)
+            SubAgentBars(model: model)
             VoiceNotice(voice: model.voice)
             AttachmentsRow(attachments: model.attachments)
             field

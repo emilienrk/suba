@@ -12,7 +12,7 @@ struct SidebarRow: View {
     private var conversation: Conversation { row.conversation }
     private var isUnread: Bool { conversation.unread > 0 }
     /// Offline, nobody knows whether it still works.
-    private var isAtWork: Bool { row.isAtWork && !client.isOffline }
+    private var isAtWork: Bool { (row.isAtWork || row.crew != .idle) && !client.isOffline }
     private var isOnAccent: Bool { prominence == .increased }
 
     var body: some View {
@@ -62,7 +62,7 @@ struct SidebarRow: View {
     private var preview: Text {
         if conversation.locked { return Text("Verrouillée").foregroundStyle(.secondary) }
         if row.isRefused { return Text("Un message n’est pas parti").foregroundStyle(color(Palette.danger)) }
-        if isAtWork { return Text("Répond en ce moment").foregroundStyle(color(Palette.live)) }
+        if isAtWork { return Text(row.occupation).foregroundStyle(color(row.crew == .asking ? Palette.link : Palette.live)) }
         return Text(verbatim: conversation.preview.inUserWords.plain).foregroundStyle(.secondary)
     }
 }

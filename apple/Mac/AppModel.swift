@@ -33,6 +33,7 @@ final class AppModel {
         do {
             let client = try Client(credentials, folder: Self.folder, shared: nil)
             self.client = client
+            router.chief = { [weak self] in (try? self?.client?.store.conversation($0))?.chief }
             client.resume()
             Task { await Voice.shared.sendWaiting(client) }
         } catch {

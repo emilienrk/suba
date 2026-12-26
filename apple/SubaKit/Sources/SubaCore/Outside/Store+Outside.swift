@@ -61,7 +61,7 @@ extension Store {
     }
 
     /// For the badge of the app: the conversations with something new, counted like the server does. All the runs of a task
-    /// count for one.
+    /// count for one, and the sub-agents for none.
     public func unread() throws -> Int {
         try database.read { try Self.unread($0) }
     }
@@ -73,8 +73,8 @@ extension Store {
 
     private static func unread(_ db: Database, isAutomatic: Bool? = nil) throws -> Int {
         try Int.fetchOne(db, sql: """
-            SELECT count(DISTINCT coalesce(task, id)) FROM conversations WHERE NOT archived AND coalesce(edited, json) ->> '$.unread' > 0
-                AND (?1 IS NULL OR (origin != 'app') = ?1)
+            SELECT count(DISTINCT coalesce(task, id)) FROM conversations WHERE NOT archived AND chief IS NULL
+                AND coalesce(edited, json) ->> '$.unread' > 0 AND (?1 IS NULL OR (origin != 'app') = ?1)
             """, arguments: [isAutomatic]) ?? 0
     }
 

@@ -206,6 +206,7 @@ extension Block.Approval {
         case .ownMemory: String(localized: "Sa propre mémoire", bundle: .module)
         case .phone: String(localized: "Mon iPhone", bundle: .module)
         case .autonomous: String(localized: "Agir sans me demander", bundle: .module)
+        case .delegate: String(localized: "Lancer des sous-agents", bundle: .module)
         }
     }
 }

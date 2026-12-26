@@ -43,6 +43,8 @@ final class Router {
     var settings: [SettingsPage] = []
     /// Where they have a window of their own, this opens it, and what is on the screen stays there.
     @ObservationIgnored var showsSettings: (() -> Void)?
+    /// The conversation that this one works for. Going back from a sub-agent leads there, however it was opened.
+    @ObservationIgnored var chief: (String) -> String? = { _ in nil }
 
     /// « Envoyer une photo », from out of the app: see `startsWithPhotos`.
     var isChoosingPhotos = false
@@ -55,7 +57,7 @@ final class Router {
 
     /// A conversation is open in one place: each field has a draft of its own, and the last to go would erase the other.
     private static func close(_ chat: Chat, in path: inout [Chat]) {
-        if !chat.isTask, path.contains(where: { $0.id == chat.id }) { path.removeAll { $0.id == chat.id } }
+        if !chat.isTask { leave(chat.id, in: &path) }
     }
 
     /// The conversation on the screen.
@@ -72,15 +74,30 @@ final class Router {
     func open(conversation: String, at message: String? = nil) {
         var path = tab == .tasks ? tasks : discussions
         if path.last?.id != conversation || message != nil {
-            path = (tab == .tasks || tab == .discussions ? path.filter(\.isTask) : []) + [Chat(id: conversation, message: message)]
+            path = (tab == .tasks || tab == .discussions ? path.filter(\.isTask) : []) + way(to: Chat(id: conversation, message: message))
         }
         if tab == .tasks { tasks = path } else { (tab, discussions) = (.discussions, path) }
     }
 
+    private func way(to chat: Chat) -> [Chat] { (chief(chat.id).map { [Chat(id: $0)] } ?? []) + [chat] }
+
+    /// In « Discussions », in place of what is open there.
+    func show(_ chat: Chat) { discussions = way(to: chat) }
+
+    /// Over its chief, which is on the screen.
+    func open(subAgent: String) {
+        if tab == .tasks { tasks.append(Chat(id: subAgent)) } else { discussions.append(Chat(id: subAgent)) }
+    }
+
     /// Goes back from it, wherever it is open.
     func leave(_ conversation: String) {
-        discussions.removeAll { !$0.isTask && $0.id == conversation }
-        tasks.removeAll { !$0.isTask && $0.id == conversation }
+        Self.leave(conversation, in: &discussions)
+        Self.leave(conversation, in: &tasks)
+    }
+
+    /// What is open over it goes too.
+    private static func leave(_ conversation: String, in path: inout [Chat]) {
+        if let index = path.firstIndex(where: { !$0.isTask && $0.id == conversation }) { path.removeSubrange(index...) }
     }
 
     func newConversation(with agent: String) {

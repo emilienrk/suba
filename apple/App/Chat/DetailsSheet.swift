@@ -65,7 +65,7 @@ struct DetailsSheet: View {
             }
         } else {
             Section {
-                HandOverMenu(agent: model.choice.agent) { model.change(ConversationChanges(agent: $0)) }
+                if !model.isSubAgent { HandOverMenu(agent: model.choice.agent) { model.change(ConversationChanges(agent: $0)) } }
                 if let conversation = model.conversation {
                     ConversationMenu(conversation: conversation, isInList: false) { action in
                         switch action {

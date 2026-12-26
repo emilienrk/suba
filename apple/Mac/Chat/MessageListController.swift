@@ -42,7 +42,7 @@ final class MessageListController: NSViewController {
 
     init(model: ChatModel, place: ListPlace) {
         (self.model, self.place) = (model, place)
-        newest = model.rows.first?.id
+        newest = model.newest
         super.init(nibName: nil, bundle: nil)
         place.goToNewest = { [weak self] in self?.goToNewest() }
     }
@@ -100,6 +100,8 @@ final class MessageListController: NSViewController {
         let offset = list.offset + old.bottom - insets.bottom
         list.contentInsets = insets
         list.offset = offset
+        // What hid the end, such as the bars of the sub-agents, is gone: the next answer comes by itself, and has to show.
+        if following == .nothing, list.offset <= list.bottom + 1 { following = .newest }
         resume()
     }
 
@@ -243,7 +245,7 @@ final class MessageListController: NSViewController {
             rowsChanged = true
         case .rows(let changed):
             // Only for a message that has just come: the user may have gone to the bottom to see the end of the last one.
-            if following == .newest, model.rows.first?.id != newest { following = .answer }
+            if following == .newest, model.newest != newest { following = .answer }
             fitLater(list.ids.filter(changed.contains))
             rowsChanged = true
         case .older:
@@ -256,7 +258,7 @@ final class MessageListController: NSViewController {
             folding.insert(message)
             return resume()
         }
-        newest = model.rows.first?.id
+        newest = model.newest
         resume()
     }
 

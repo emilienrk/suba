@@ -16,6 +16,7 @@ enum Schema {
             title     TEXT NOT NULL,
             origin    TEXT NOT NULL,
             task      TEXT,
+            chief     TEXT,                        -- of a sub-agent, which is in no list
             pinned    INTEGER NOT NULL,
             locked    INTEGER NOT NULL,
             archived  INTEGER NOT NULL,
@@ -28,6 +29,7 @@ enum Schema {
         ) STRICT;
         CREATE INDEX conversations_by_date ON conversations (archived, pinned, active_at);
         CREATE INDEX conversations_by_task ON conversations (task) WHERE task IS NOT NULL;
+        CREATE INDEX conversations_by_chief ON conversations (chief) WHERE chief IS NOT NULL;
         CREATE TABLE messages (
             n               INTEGER PRIMARY KEY,
             id              TEXT NOT NULL UNIQUE,

@@ -10,7 +10,7 @@ struct WorkView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if showsAsides, row.hasAsides {
+            if showsAsides || row.saysAll, row.hasAsides {
                 ForEach(row.parts) { part in
                     switch part {
                     case .actions(let steps):
@@ -28,7 +28,7 @@ struct WorkView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .task(id: showsAsides && model.client.isConnected) { if showsAsides { await model.loadSteps(row) } }
+        .task(id: (showsAsides || row.saysAll) && model.client.isConnected) { if showsAsides || row.saysAll { await model.loadSteps(row) } }
     }
 
     private var summary: String {
@@ -117,12 +117,16 @@ private struct FoldedSteps: View {
     }
 }
 
+extension String {
+    /// With its bold and its code, and its lines as they are.
+    var lightMarkdown: AttributedString {
+        (try? AttributedString(markdown: self, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(self)
+    }
+}
+
 extension Step {
     /// The whole of what the agent said, on its lines, without the marks of the bold and of the code.
-    fileprivate var words: AttributedString {
-        let text = detail.isEmpty ? label : detail
-        return (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
-    }
+    fileprivate var words: AttributedString { (detail.isEmpty ? label : detail).lightMarkdown }
 
     var symbol: String {
         switch kind {

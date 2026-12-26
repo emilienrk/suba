@@ -14,7 +14,7 @@ final class ChatStage {
         return last
     }
 
-    private static func find(_ view: NSView?) -> RowList? { (view as? RowList) ?? view?.subviews.lazy.compactMap(find).first }
+    static func find(_ view: NSView?) -> RowList? { (view as? RowList) ?? view?.subviews.lazy.compactMap(find).first }
 
     var list: RowList { controller.list }
     let opening: Double

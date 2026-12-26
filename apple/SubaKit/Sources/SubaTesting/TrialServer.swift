@@ -48,6 +48,11 @@ public struct TrialServer: Sendable {
         try Data().write(to: folder.appending(path: "fakes/\(name).released"))
     }
 
+    /// What the fake agents do for these words, instead of saying them again.
+    public func set(script: [String: String]) throws {
+        try JSONSerialization.data(withJSONObject: script).write(to: folder.appending(path: "fakes/script.json"))
+    }
+
     /// One line of JSON each way, on the local socket.
     private func ask(_ question: [String: String]) throws -> [String: Any] {
         let handle = socket(AF_UNIX, SOCK_STREAM, 0)

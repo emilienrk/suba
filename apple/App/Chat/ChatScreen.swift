@@ -83,6 +83,11 @@ struct ChatView: View {
                 if next.id == model.id { router.coming = model.attachments.kept() }
                 router.discussions = [next]
             }
+            .onChange(of: model.opened) {
+                guard let opened = model.opened else { return }
+                model.opened = nil
+                router.open(subAgent: opened)
+            }
             .onChange(of: model.isOver) { if model.isOver { router.leave(model.id) } }
     }
 
@@ -121,7 +126,7 @@ private struct OwnMenu: ViewModifier {
                 }
                 .disabled(model.isEmpty)
                 RenameButton(conversation: model.conversation, renamed: $renamed)
-                HandOverMenu(agent: model.choice.agent) { model.change(ConversationChanges(agent: $0)) }
+                if !model.isSubAgent { HandOverMenu(agent: model.choice.agent) { model.change(ConversationChanges(agent: $0)) } }
             }
             .renaming($renamed)
         }

@@ -89,6 +89,18 @@ import Testing
         #expect(AgentDraft(backend: "claude", splitsMemory: true, suba: false).changes(from: nil).suba == false)
     }
 
+    /// An old server refuses it.
+    @Test func theRightToSubAgents() throws {
+        #expect(try !AgentDraft(agent()).visibleRights.contains(.delegate))
+        let base = try AgentDraft(agent(#", "delegate": false"#))
+        var draft = base
+        #expect(base.visibleRights.last == .delegate && !base.rights.contains(.delegate))
+        draft.rights.insert(.delegate)
+        #expect(try json(draft.changes(from: base)) == #"{"delegate":true}"#)
+        #expect(AgentDraft(backend: "claude", splitsMemory: true).changes(from: nil).delegate == nil)
+        #expect(AgentDraft(backend: "claude", splitsMemory: true, hasSubAgents: true).changes(from: nil).delegate == false)
+    }
+
     @Test func theInstructionsThatHaveNotComeAreNotErased() throws {
         var unknown = try agent()
         unknown.instructions = nil

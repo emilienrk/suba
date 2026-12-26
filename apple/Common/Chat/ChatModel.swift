@@ -37,6 +37,10 @@ final class ChatModel {
     @ObservationIgnored var onChange: ((Change) -> Void)?
     /// The answer that works, or that waits for its turn, for the line above the field.
     private(set) var working: MessageRow?
+    /// Those that work for it, over or not, in the order that they were made.
+    private(set) var subAgents: [SubAgent] = []
+    /// One of them, to open over this conversation.
+    var opened: String?
     /// The only one that can be resumed.
     private(set) var lastAnswer: String?
     /// What a button asks of the server.
@@ -137,6 +141,7 @@ final class ChatModel {
         guard let thread = try? client.store.thread(id) else { return }
         let page = thread.messages.suffix(Self.firstPage)
         let found = Self.load(page.map(\.id), client.store)
+        subAgents = (try? client.store.subAgents(of: id)) ?? []  // now: their line would push the others
         show(thread, found)
     }
 
@@ -155,8 +160,33 @@ final class ChatModel {
                 }
             },
         ]
-        if !isIncognito { followers.append(Task { [client, id] in try? await client.sync.fill(id) }) }
+        if !isIncognito { followers += [Task { [client, id] in try? await client.sync.fill(id) }, followSubAgents()] }
     }
+
+    private func followSubAgents() -> Task<Void, Never> {
+        Task { [weak self, id, client] in
+            var known: Set<String> = []
+            do {
+                for try await agents in client.store.followingSubAgents(of: id) {
+                    guard let self else { return }
+                    subAgents = agents
+                    onChange?(.rows(Set(countSubAgents())))
+                    // What they do is in their messages, which may not be here.
+                    let new = agents.map(\.id).filter { known.insert($0).inserted }
+                    if !new.isEmpty { Task { for agent in new { try? await client.sync.fill(agent) } } }
+                }
+            } catch {}
+        }
+    }
+
+    private func countSubAgents() -> [RowID] {
+        let counts = Dictionary(subAgents.compactMap { $0.conversation.launchedBy.map { ($0, 1) } }, uniquingKeysWith: +)
+        return byID.values.filter { $0.show(agents: counts[$0.id] ?? 0) }.map { RowID(message: $0.id, part: .agents) }
+    }
+
+    /// This one works for another: it is in no list, and the user cannot give it away.
+    var isSubAgent: Bool { conversation?.chief != nil }
+    private var showsAsides: Bool { isSubAgent || Preferences.showsAsides }
 
     private func followStore() -> Task<Void, Never> {
         Task { [weak self, id, store = client.store] in
@@ -251,7 +281,7 @@ final class ChatModel {
             let id = content.message.id
             guard let row = byID[id] else {
                 contents[id] = content
-                let row = MessageRow(content, blocks: blocks())
+                let row = MessageRow(content, blocks: blocks(), saysAll: isSubAgent)
                 byID[id] = row
                 if let work = client.live.works[id] { follow(work, row) }
                 return row
@@ -265,7 +295,7 @@ final class ChatModel {
             if wasUnderWay, !row.message.isUnderWay {
                 // What came by the stream may have missed some, or have taken for a step what is in the answer.
                 row.needsSteps = true
-                if Preferences.showsAsides { Task { await loadSteps(row) } }
+                if showsAsides { Task { await loadSteps(row) } }
             }
             // The list follows the text of an answer being written by itself.
             changed.formUnion(wasWriting ? row.ids.filter { !$0.isText } : row.ids)
@@ -283,7 +313,7 @@ final class ChatModel {
         let ids = Set(next.map(\.id))
         for id in byID.keys where !ids.contains(id) { (byID[id], contents[id]) = (nil, nil) }
         rows = next.reversed()
-        changed.formUnion(groupPictures())
+        changed.formUnion(groupPictures() + countSubAgents())
         (isEmpty, working) = (rows.isEmpty, rows.first { $0.message.isUnderWay })
         learnUsualModel()
         // Nothing from above a wave can be resumed.
@@ -335,7 +365,7 @@ final class ChatModel {
 
     /// Its text goes from the answer to the steps, both of which show it.
     private func movesText(_ work: Live.Work, _ row: MessageRow) -> Bool {
-        Preferences.showsAsides && row.answer?.isEmpty == false && work.steps.count { $0.kind == .text } > row.steps?.count { $0.kind == .text } ?? 0
+        showsAsides && row.answer?.isEmpty == false && work.steps.count { $0.kind == .text } > row.steps?.count { $0.kind == .text } ?? 0
     }
 
     func fold(_ row: MessageRow) {
@@ -387,11 +417,11 @@ final class ChatModel {
         guard first.position < beginning else { return false }
         beginning = first.position
         for (message, blocks) in loaded.reversed() where byID[message.id] == nil {
-            let content = content(message), row = MessageRow(content, blocks: blocks)
+            let content = content(message), row = MessageRow(content, blocks: blocks, saysAll: isSubAgent)
             (byID[message.id], contents[message.id]) = (row, content)
             rows.append(row)
         }
-        let changed = groupPictures()
+        let changed = groupPictures() + countSubAgents()
         onChange?(.older)
         if !changed.isEmpty { onChange?(.rows(Set(changed))) }
         return true
@@ -647,7 +677,7 @@ final class ChatModel {
 
     /// The server starts from an answer that is over.
     func canBranch(from row: MessageRow) -> Bool {
-        guard row.delivery == .received, !isIncognito else { return false }
+        guard row.delivery == .received, !isIncognito, row.message.sender == nil else { return false }
         if row.message.role == .agent { return !row.message.isUnderWay }
         return rows.first { $0.message.role == .agent && $0.message.position < row.message.position }?.message.isUnderWay != true
     }
@@ -685,6 +715,7 @@ final class ChatModel {
 
     /// The user has just changed `Preferences.asides`.
     func asidesChanged() {
+        guard !isSubAgent else { return }
         if Preferences.showsAsides {
             for row in rows.prefix(40) where row.message.isUnderWay {
                 // What the answer still shows may be a step already.
@@ -740,6 +771,9 @@ final class ChatModel {
     }
 
     func row(_ id: String) -> MessageRow? { byID[id] }
+
+    /// The last message on the screen: what a sub-agent did is not.
+    var newest: String? { rows.first { !$0.message.isReport }?.id }
 
     /// Those of the list, newest first. No wave at the very top: what is above it is not there yet.
     var ids: [RowID] {

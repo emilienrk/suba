@@ -102,6 +102,16 @@
         }
       }
     },
+    "%@%@%@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$@%3$@"
+          }
+        }
+      }
+    },
     "%lld %% utilisés" : {
 
     },
@@ -128,6 +138,9 @@
 
     },
     "^[%lld action](inflect: true)" : {
+
+    },
+    "^[%lld agent](inflect: true)" : {
 
     },
     "^[%lld fichier](inflect: true)" : {
@@ -335,6 +348,21 @@
 
     },
     "Arrêter la réponse" : {
+
+    },
+    "Arrêter les agents" : {
+
+    },
+    "attend son tour" : {
+
+    },
+    "attend ta réponse" : {
+
+    },
+    "Attend ta réponse" : {
+
+    },
+    "Au travail" : {
 
     },
     "Aucun" : {
@@ -546,6 +574,9 @@
 
     },
     "Chargement…" : {
+
+    },
+    "cherche %@" : {
 
     },
     "Chercher des failles dans les changements d’un projet" : {
@@ -768,6 +799,9 @@
 
     },
     "Écris à un agent pour commencer." : {
+
+    },
+    "écrit" : {
 
     },
     "Effacée quand tu quittes" : {
@@ -1066,6 +1100,9 @@
     "Il perd l’accès tout de suite, et ses données s’effacent à sa prochaine connexion. Pour revenir, il faudra le relier à nouveau." : {
 
     },
+    "Ils ont les mêmes droits que lui" : {
+
+    },
     "Ils se déclarent sur le serveur, dans `config.yaml`." : {
 
     },
@@ -1162,10 +1199,16 @@
     "La valeur va droit sur le serveur. Elle n’est ni gardée sur %@, ni affichée ensuite." : {
 
     },
+    "lance %@" : {
+
+    },
     "Lance `suba pair` sur ton serveur." : {
 
     },
     "Lancée %@" : {
+
+    },
+    "Lancer des sous-agents" : {
 
     },
     "Lancer le diagnostic" : {
@@ -1309,6 +1352,9 @@
     "Liste à cocher" : {
 
     },
+    "lit %@" : {
+
+    },
     "Livre" : {
 
     },
@@ -1394,6 +1440,9 @@
 
     },
     "Modifié" : {
+
+    },
+    "modifie %@" : {
 
     },
     "Mon iPhone" : {
@@ -1763,6 +1812,9 @@
     "Réfléchir davantage à la demande" : {
 
     },
+    "réfléchit" : {
+
+    },
     "Refusé" : {
 
     },
@@ -1928,6 +1980,9 @@
     "Serveurs MCP" : {
 
     },
+    "Ses agents travaillent" : {
+
+    },
     "Ses consignes sont effacées. Ses discussions et ses tâches passent à %@." : {
 
     },
@@ -1989,6 +2044,9 @@
 
     },
     "Suba n’a pas le droit d’utiliser le micro." : {
+
+    },
+    "suit %@" : {
 
     },
     "Suivi sur l’écran verrouillé" : {
@@ -2180,6 +2238,9 @@
     "Un agent a échoué" : {
 
     },
+    "Un agent attend ta réponse" : {
+
+    },
     "Un agent me pose une question" : {
 
     },
@@ -2229,6 +2290,9 @@
 
     },
     "Une vibration légère marque la fin d’une réponse. La taille du texte suit celle de ton iPhone." : {
+
+    },
+    "utilise %@" : {
 
     },
     "Valeur" : {

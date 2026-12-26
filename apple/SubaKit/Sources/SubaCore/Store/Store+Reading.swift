@@ -10,6 +10,14 @@ public struct ConversationRow: Identifiable, Equatable, Sendable {
     public var isRefused: Bool
     /// The other runs of the same task, that this line stands for: what is unread in them is counted in `conversation`.
     public var others: [String] = []
+    /// What its sub-agents do.
+    public var crew = Crew.idle
+
+    public enum Crew: Equatable, Sendable {
+        case idle, atWork
+        /// One of them waits for the user.
+        case asking
+    }
 
     public var id: String { conversation.id }
 }
@@ -123,7 +131,7 @@ extension Store {
     }
 
     /// The pinned ones first, then the latest, with one line for all the runs of a task. Except in `runs`: the latest run first,
-    /// then those that are archived.
+    /// then those that are archived. Never the sub-agents: see `subAgents(of:)`.
     public func conversations(_ filter: ConversationFilter) throws -> [ConversationRow] {
         try database.read { try Self.conversations($0, filter) }
     }
@@ -138,13 +146,17 @@ extension Store {
         let rows = try Row.fetchAll(db, sql: """
             SELECT coalesce(edited, json) AS json,
                 EXISTS (SELECT 1 FROM messages WHERE conversation_id = c.id AND json ->> '$.status' = 'running') AS works,
-                EXISTS (SELECT 1 FROM outbox WHERE conversation_id = c.id AND error IS NOT NULL) AS refused
-            FROM conversations c WHERE (?4 IS NULL AND archived = ?1 OR task = ?4) AND (?2 IS NULL OR agent_id = ?2)
+                EXISTS (SELECT 1 FROM outbox WHERE conversation_id = c.id AND error IS NOT NULL) AS refused,
+                (SELECT max(\(SubAgent.asks)) FROM conversations s JOIN messages m ON m.conversation_id = s.id
+                    WHERE s.chief = c.id AND m.json ->> '$.status' = 'running') AS crew
+            FROM conversations c WHERE chief IS NULL AND (?4 IS NULL AND archived = ?1 OR task = ?4) AND (?2 IS NULL OR agent_id = ?2)
                 AND (?3 IS NULL OR (origin != 'app') = ?3)
             ORDER BY \(task == nil ? "pinned DESC, active_at DESC" : "archived, json ->> '$.created_at' DESC")
             """, arguments: [filter == .archived, agent, filter.isAutomatic, task]).compactMap { row -> ConversationRow? in
             guard let conversation: Conversation = try? Wire.decode(from: Data((row["json"] as String).utf8)) else { return nil }
-            return ConversationRow(conversation: conversation, isAtWork: row["works"], isRefused: row["refused"])
+            let asks: Bool? = row["crew"]
+            return ConversationRow(conversation: conversation, isAtWork: row["works"], isRefused: row["refused"],
+                                   crew: asks.map { $0 ? .asking : .atWork } ?? .idle)
         }
         return filter == .archived || task != nil ? rows : oneByTask(rows)
     }
@@ -275,6 +287,7 @@ extension Store {
                     iif(c.locked AND ?4 IS NULL, '', snippet(messages_fts, 0, '', '', '…', 24)) AS extract
                 FROM messages_fts JOIN messages m ON m.n = messages_fts.rowid JOIN conversations c ON c.id = m.conversation_id
                 WHERE messages_fts MATCH ?1 AND (?2 IS NULL OR c.agent_id = ?2) AND (?4 IS NULL OR c.id = ?4)
+                    AND (m.json ->> '$.sender' IS NULL OR m.json ->> '$.kind' != 'event')
                 ORDER BY at DESC, c.locked, source IS NOT NULL LIMIT ?3
                 """, arguments: [query, agent, limit - titles.count, conversation])
             var known: Set<String> = []  // of a message and its copies, one is enough
@@ -293,7 +306,8 @@ extension Store {
         ValueObservation.tracking { db in
             let agents: [Agent] = try Self.objects(db, "SELECT json FROM agents ORDER BY position")
             let recent = try Row.fetchAll(db, sql: """
-                SELECT id, title, agent_id FROM conversations WHERE NOT locked AND NOT archived ORDER BY active_at DESC LIMIT 10
+                SELECT id, title, agent_id FROM conversations WHERE NOT locked AND NOT archived AND chief IS NULL
+                ORDER BY active_at DESC LIMIT 10
                 """)
             return SharedFolder.Snapshot(
                 agents: agents.map { .init(id: $0.id, name: $0.name, description: $0.description, avatar: $0.avatar) },
