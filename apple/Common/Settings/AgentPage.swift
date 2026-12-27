@@ -194,7 +194,6 @@ struct AgentPage: View {
                 default: EmptyView()
                 }
                 if let problem = backends.problem, backends.value == nil { Text(problem).foregroundStyle(Palette.muted) }
-                Text("Le dossier est celui du serveur où il travaille, par exemple `~/projects/site`.").foregroundStyle(Palette.muted)
                 if voices.value == nil, let problem = voices.problem, problem != backends.problem { Text(problem).foregroundStyle(Palette.muted) }
             }
         }
@@ -207,9 +206,15 @@ struct AgentPage: View {
 
     // MARK: What it may do
 
-    private func rights(_ draft: Binding<AgentDraft>) -> some View {
-        Section("Droits") {
-            ForEach(draft.wrappedValue.visibleRights, id: \.self) { right in
+    @ViewBuilder private func rights(_ draft: Binding<AgentDraft>) -> some View {
+        rightsSection("Accès", [.terminal, .web, .phone], draft)
+        rightsSection("Mémoire", [.memory, .memoryWrite, .ownMemory], draft)
+        rightsSection("Autonomie", [.autonomous, .delegate], draft)
+    }
+
+    private func rightsSection(_ title: LocalizedStringKey, _ rights: [Right], _ draft: Binding<AgentDraft>) -> some View {
+        Section(title) {
+            ForEach(draft.wrappedValue.visibleRights.filter(rights.contains), id: \.self) { right in
                 let canWithhold = backend?.canWithhold(right) ?? true
                 Toggle(isOn: Binding { !canWithhold || draft.wrappedValue.rights.contains(right) } set: { isOn in
                     withAnimation { if isOn { draft.wrappedValue.rights.insert(right) } else { draft.wrappedValue.rights.remove(right) } }
@@ -217,7 +222,7 @@ struct AgentPage: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(right.name(splitsMemory: draft.wrappedValue.splitsMemory))
                         if !canWithhold {
-                            Text("\(backendName) ne sait pas s’en passer.").font(.subheadline).foregroundStyle(Palette.muted)
+                            Text("Toujours actif avec \(backendName)").font(.subheadline).foregroundStyle(Palette.muted)
                         } else if let detail = right.detail {
                             Text(detail).font(.subheadline).foregroundStyle(Palette.muted)
                         }
@@ -230,17 +235,13 @@ struct AgentPage: View {
     }
 
     private func secretNames(_ draft: Binding<AgentDraft>) -> some View {
-        Section {
+        Section("Secrets") {
             // Those of the agent first come from the agent itself: they are there without a network.
             let names = Set(secrets.value?.map(\.name) ?? []).union(draft.wrappedValue.secrets).sorted()
             if names.isEmpty { Text(secrets.value == nil ? "Un instant…" : "Aucun secret sur le serveur").foregroundStyle(Palette.muted) }
             ForEach(names, id: \.self) { name in
                 Toggle(isOn: draft.secrets.contains(name)) { Text(name).font(.callout.monospaced()) }
             }
-        } header: {
-            Text("Secrets")
-        } footer: {
-            Text("L’agent peut se servir de leur valeur. Pour en ajouter : Réglages, Secrets.").foregroundStyle(Palette.muted)
         }
     }
 
@@ -249,7 +250,7 @@ struct AgentPage: View {
         return Section {
             // One that was deleted has no effect, and could not be sent back.
             choice(
-                "all-skills", draft.skills, from: base?.skills, among: listed?.map(\.name), keepingOthers: listed == nil,
+                draft.skills, from: base?.skills, among: listed?.map(\.name), keepingOthers: listed == nil,
                 lines: typeSize.isAccessibilitySize ? 3 : 1
             ) { name in listed?.first { $0.name == name }?.description }
             .disabled(!canRead)
@@ -264,16 +265,16 @@ struct AgentPage: View {
         let listed = servers.value ?? nil, isOld = servers.value == .some(nil)
         return Section {
             if let suba = Binding(draft.suba) {
-                Toggle(isOn: suba) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: "Suba").font(.callout.monospaced())
-                        Text("Range tes discussions et règle l’app à ta place. Il te demande avant ce qui compte.").font(.subheadline).foregroundStyle(Palette.muted)
-                    }
-                }
-                .accessibilityIdentifier("suba")
+                Toggle(isOn: suba) { Text(verbatim: "Suba") }
+                    .accessibilityIdentifier("suba")
+            }
+            // A server too old to list them leaves no other way back to all of them.
+            if isOld {
+                Toggle("Tous", isOn: Binding { draft.wrappedValue.mcpServers == nil } set: { draft.wrappedValue.mcpServers = $0 ? nil : base?.mcpServers ?? [] })
+                    .accessibilityIdentifier("all-servers")
             }
             // One that was chosen stays there, to be taken off, even when the server does not have it any more.
-            choice("all-servers", all: draft.wrappedValue.suba == nil ? "Tous" : "Tous les autres", draft.mcpServers, from: base?.mcpServers, among: listed?.map(\.name), keepingOthers: true, saysNone: !isOld) {
+            choice(draft.mcpServers, from: base?.mcpServers, among: listed?.map(\.name), keepingOthers: true, saysNone: !isOld && draft.wrappedValue.suba == nil) {
                 remark(on: $0, among: listed)
             }
             if isOld, let chosen = Binding(draft.mcpServers) {
@@ -286,35 +287,30 @@ struct AgentPage: View {
             }
         } header: {
             Text("Serveurs MCP")
-        } footer: {
-            Text(draft.wrappedValue.suba == nil ? "Ils se déclarent sur le serveur, dans `config.yaml`." : "Demande à un agent qui a Suba d’en ajouter un, ou déclare-le dans `config.yaml`.")
-                .foregroundStyle(Palette.muted)
         }
     }
 
-    /// Null: all of them, and those to come. Otherwise, one switch for each. `listed` is null as long as the server has not said them.
+    /// One switch for each. `listed` is null as long as the server has not said them.
     @ViewBuilder private func choice(
-        _ id: String, all: LocalizedStringKey = "Tous", _ chosen: Binding<Set<String>?>, from former: Set<String>?, among listed: [String]?, keepingOthers: Bool,
+        _ chosen: Binding<Set<String>?>, from former: Set<String>?, among listed: [String]?, keepingOthers: Bool,
         lines: Int? = nil, saysNone: Bool = true, remark: @escaping (String) -> String?
     ) -> some View {
-        Toggle(all, isOn: Binding { chosen.wrappedValue == nil } set: { chosen.wrappedValue = $0 ? nil : former ?? Set(listed ?? []) })
-            .accessibilityIdentifier(id)
-        if let ticked = Binding(chosen) {
-            let others = keepingOthers ? ticked.wrappedValue.union(former ?? []) : []
-            let names = others.union(listed ?? []).sorted()
-            ForEach(names, id: \.self) { name in
-                Toggle(isOn: ticked.contains(name)) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(name).font(.callout.monospaced())
-                        if let remark = remark(name), !remark.isEmpty {
-                            Text(remark).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(lines)
-                        }
+        let others = keepingOthers ? chosen.wrappedValue.map { $0.union(former ?? []) } ?? [] : []
+        let names = others.union(listed ?? []).sorted()
+        ForEach(names, id: \.self) { name in
+            Toggle(isOn: Binding { chosen.wrappedValue?.contains(name) ?? true } set: { isOn in
+                chosen.wrappedValue = AgentDraft.ticking(chosen.wrappedValue, name, isOn: isOn, listed: listed)
+            }) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name)
+                    if let remark = remark(name), !remark.isEmpty {
+                        Text(remark).font(.subheadline).foregroundStyle(Palette.muted).lineLimit(lines)
                     }
                 }
-                .accessibilityIdentifier(name)
             }
-            if names.isEmpty, saysNone { Text(listed == nil ? "Un instant…" : "Aucun sur ton serveur").foregroundStyle(Palette.muted) }
+            .accessibilityIdentifier(name)
         }
+        if names.isEmpty, saysNone { Text(listed == nil ? "Un instant…" : "Aucun sur ton serveur").foregroundStyle(Palette.muted) }
     }
 
     private func remark(on name: String, among listed: [MCPServer]?) -> String? {
@@ -391,8 +387,8 @@ extension Right {
         switch self {
         case .terminal: "Terminal et fichiers"
         case .web: "Web"
-        case .memory: splitsMemory ? "Lire la mémoire générale" : "Accès à ma mémoire"
-        case .memoryWrite: "Y écrire"
+        case .memory: splitsMemory ? "Lire ma mémoire" : "Accès à ma mémoire"
+        case .memoryWrite: "Modifier ma mémoire"
         case .ownMemory: "Sa propre mémoire"
         case .phone: "Mon iPhone"
         case .autonomous: "Agir sans me demander"
@@ -404,7 +400,6 @@ extension Right {
         switch self {
         case .phone: "Rappels, calendrier, position"
         case .autonomous: "Même pour ce qui ne se défait pas"
-        case .delegate: "Ils ont les mêmes droits que lui"
         default: nil
         }
     }

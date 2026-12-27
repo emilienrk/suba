@@ -38,11 +38,10 @@ struct ToolsPage: View {
             RemoteRow(remote: listed, retry: load)
             if let listed = listed.value {
                 if let skills = listed.skills {
-                    section("Skills", skills.map(Tool.skill), hasNone: skills.isEmpty, none: "Demande à un agent d’en créer un, ou dépose-le dans `workspace/skills`.")
+                    section("Skills", skills.map(Tool.skill), none: "Aucun skill")
                 }
                 if let servers = listed.servers {
-                    section("Serveurs MCP", (hasSuba ? [.suba] : []) + servers.map(Tool.server), hasNone: servers.isEmpty,
-                            none: hasSuba ? "Demande à un agent qui a Suba d’en ajouter un, ou déclare-le dans `config.yaml`." : "Ils se déclarent sur le serveur, dans `config.yaml`.")
+                    section("Serveurs MCP", (hasSuba ? [.suba] : []) + servers.map(Tool.server), none: "Aucun serveur MCP")
                 }
                 if listed.skills == nil, listed.servers == nil { Text("Ton serveur est trop ancien pour les lister.").foregroundStyle(Palette.muted) }
             }
@@ -56,18 +55,17 @@ struct ToolsPage: View {
     /// An older server does not know this right.
     private var hasSuba: Bool { client.agents.first?.suba != nil }
 
-    private func section(_ title: LocalizedStringKey, _ tools: [Tool], hasNone: Bool, none: LocalizedStringKey) -> some View {
+    private func section(_ title: LocalizedStringKey, _ tools: [Tool], none: LocalizedStringKey) -> some View {
         Section(title) {
             ForEach(tools, id: \.self) { tool in
                 NavigationLink(value: SettingsPage.tool(tool)) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(tool.name).font(.callout.monospaced())
-                        if tool == .suba { Text("Range tes discussions et règle l’app à ta place.").font(.subheadline) }
+                        Text(tool.name)
                         Text(users(tool)).font(.subheadline).foregroundStyle(Palette.muted)
                     }
                 }
             }
-            if hasNone { Text(none).foregroundStyle(Palette.muted) }
+            if tools.isEmpty { Text(none).foregroundStyle(Palette.muted) }
         }
     }
 

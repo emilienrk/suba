@@ -101,6 +101,18 @@ public struct AgentDraft: Equatable, Sendable {
 
     private var writesMemory: Bool { rights.isSuperset(of: [.memory, .memoryWrite]) }
 
+    /// One switch of a list where null is all of them, those to come included: ticking the last one that was off says so
+    /// again. `listed`: null as long as the server has not said them.
+    public static func ticking(_ chosen: Set<String>?, _ name: String, isOn: Bool, listed: [String]?) -> Set<String>? {
+        var names = chosen ?? Set(listed ?? [])
+        guard isOn else {
+            names.remove(name)
+            return names
+        }
+        names.insert(name)
+        return chosen == nil || listed.map(names.isSuperset) == true ? nil : names
+    }
+
     public var isComplete: Bool { !name.trimmed.isEmpty }
 
     /// What differs from `base`, or everything for a new agent. `listed`: the skills of the server, which refuses the name of

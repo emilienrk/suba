@@ -153,6 +153,11 @@ import Testing
         #expect(AgentChanges.names(nil, "b", isOn: false, listed: listed) == ["a", "c"])
         #expect(AgentChanges.names(["gone", "c"], "a", isOn: true, listed: listed) == ["a", "c"])
         #expect(AgentChanges.names(["a"], "a", isOn: false, listed: listed) == [])
+        #expect(AgentDraft.ticking(nil, "b", isOn: false, listed: listed) == ["a", "c"])
+        #expect(AgentDraft.ticking(["a", "c"], "b", isOn: true, listed: listed) == nil)
+        #expect(AgentDraft.ticking(["a"], "b", isOn: true, listed: listed) == ["a", "b"])
+        #expect(AgentDraft.ticking(["a"], "b", isOn: true, listed: nil) == ["a", "b"])
+        #expect(AgentDraft.ticking(["a", "b", "c", "gone"], "gone", isOn: false, listed: listed) == ["a", "b", "c"])
     }
 
     @Test func facts() {

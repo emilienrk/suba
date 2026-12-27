@@ -201,8 +201,8 @@ extension Block.Approval {
         switch right {
         case .terminal: String(localized: "Terminal et fichiers", bundle: .module)
         case .web: String(localized: "Web", bundle: .module)
-        case .memory: String(localized: "Lire la mémoire générale", bundle: .module)
-        case .memoryWrite: String(localized: "Écrire dans la mémoire générale", bundle: .module)
+        case .memory: String(localized: "Lire ma mémoire", bundle: .module)
+        case .memoryWrite: String(localized: "Modifier ma mémoire", bundle: .module)
         case .ownMemory: String(localized: "Sa propre mémoire", bundle: .module)
         case .phone: String(localized: "Mon iPhone", bundle: .module)
         case .autonomous: String(localized: "Agir sans me demander", bundle: .module)

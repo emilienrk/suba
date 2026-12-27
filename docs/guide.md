@@ -184,7 +184,7 @@ An agent has a name, instructions, a CLI, a model, an effort, a folder of the se
 |---|---|
 | **Terminal et fichiers** | Commands and files, with all the rights of your user account. |
 | **Web** | Search and pages. |
-| **Lire la mémoire générale**, **Y écrire**, **Sa propre mémoire** | See [Memory](#memory). |
+| **Lire ma mémoire**, **Modifier ma mémoire**, **Sa propre mémoire** | See [Memory](#memory). |
 | **Mon iPhone** | Reminders, calendar, position. |
 | **Agir sans me demander** | It no longer asks before something that cannot be undone. |
 | **Lancer des sous-agents** | See [Sub-agents](#sub-agents). They have the same rights as the agent. |

@@ -109,7 +109,7 @@ final class SettingsTests: TrialCase {
         app.swipeUp()
         XCTAssertEqual(toggle("web").value as? String, "1")
         XCTAssertFalse(toggle("web").isEnabled)
-        XCTAssert(app.staticTexts["Antigravity ne sait pas s’en passer."].exists || toggle("web").label.contains("ne sait pas"))
+        XCTAssert(app.staticTexts["Toujours actif avec Antigravity"].exists || toggle("web").label.contains("Toujours actif"))
         try shoot("agent-rights")
         app.buttons["Annuler"].tap()
         tap(app.buttons["Abandonner"])
@@ -138,14 +138,15 @@ final class SettingsTests: TrialCase {
         addTeardownBlock { try? await other.deleteAgent(id) }
         open("")
         tap(button("Outils \(number)"))
-        flip("all-servers")
         if let listed {
+            try XCTSkipIf(listed.isEmpty, "this server has no MCP server")
             for server in listed { reach(toggle(server.name), file: #filePath, line: #line) }
-            if let first = listed.first { flip(first.name) } else { waitFor("Aucun sur ton serveur") }
+            flip(listed[0].name)
             try shoot("agent-servers")
             app.buttons["Enregistrer"].tap()
             try await eventually("the choice is not on the server") { try await other.agent(id).mcpServers == listed.dropFirst().map(\.name).sorted() }
         } else {
+            flip("all-servers")
             type("inconnu\n", in: app.textFields["Ajouter par son nom"])
             XCTAssert(toggle("inconnu").waitForExistence(timeout: 5))
             try shoot("agent-servers")
@@ -172,15 +173,17 @@ final class SettingsTests: TrialCase {
         _ = try addSkill(backup, "Vérifie la sauvegarde de la nuit et dit ce qui manque, dossier par dossier")
         _ = try addSkill(notes, "Range une note")
         let gone = try addSkill(old, "Ne sert plus")
+        let kept = "zz-\(number)"  // stays off: with every switch on, the agent gets all of them again
+        _ = try addSkill(kept, "Reste éteint")
         var changes = AgentChanges()
         (changes.name, changes.terminal) = ("Doué \(number)", true)
         let id = try await other.addAgent(changes).id
         addTeardownBlock { try? await other.deleteAgent(id) }
         open("")
         tap(button("Doué \(number)"))
-        flip("all-skills")
-        for name in [backup, notes, old] { reach(toggle(name), file: #filePath, line: #line) }
+        for name in [backup, notes, old, kept] { reach(toggle(name), file: #filePath, line: #line) }
         flip(backup)
+        flip(kept)
         try shoot("agent-skills")
         app.buttons["Enregistrer"].tap()
         try await eventually("the choice is not on the server") { try await other.agent(id).skills == [notes, old] }
@@ -194,11 +197,14 @@ final class SettingsTests: TrialCase {
         try await eventually("the deleted one was sent back") { try await other.agent(id).skills == [backup, notes] }
 
         XCTAssert(app.buttons["Enregistrer"].waitForNonExistence(timeout: 5))
+        flip(kept)
+        app.buttons["Enregistrer"].tap()
+        try await eventually("it does not have them all again") { try await other.agent(id).skills == nil }
+        XCTAssert(app.buttons["Enregistrer"].waitForNonExistence(timeout: 5))
         flip("terminal")
         reach(toggle(backup), file: #filePath, line: #line)
         XCTAssertFalse(toggle(backup).isEnabled)
-        XCTAssertFalse(toggle("all-skills").isEnabled)
-        XCTAssert(app.staticTexts["Il lui faut « Terminal et fichiers »."].exists)
+        reach(text("Il lui faut « Terminal et fichiers »."), file: #filePath, line: #line)
         try shoot("agent-skills-off")
     }
 
@@ -208,8 +214,8 @@ final class SettingsTests: TrialCase {
         open("")
         tap(button("Nouvel agent"))
         type(name, in: element("name"))
-        reach(toggle("all-servers"), file: #filePath, line: #line)
-        XCTAssertFalse(toggle("all-skills").exists)
+        reach(toggle("suba"), file: #filePath, line: #line)
+        XCTAssertFalse(text("Skills").exists)
         app.buttons["Créer"].tap()
         XCTAssert(button(name).waitForExistence(timeout: 10))
         let id = try await agent(name, other).id
@@ -230,8 +236,7 @@ final class SettingsTests: TrialCase {
         let skills = try await other.skills(), servers = try await other.mcpServers()
         try XCTSkipIf(skills == nil, "this server has no choice of skills")
         open("tools")
-        if skills == [] { waitFor("Demande à un agent d’en créer un, ou dépose-le dans workspace/skills.") }
-        if servers == [] { waitFor("Demande à un agent qui a Suba d’en ajouter un, ou déclare-le dans config.yaml.") }
+        if skills == [] { waitFor("Aucun skill") }
         try shoot("tools-empty")
         _ = try addSkill(name, "Vérifie la sauvegarde de la nuit et dit ce qui manque, dossier par dossier")
         _ = try addSkill("notes-\(number)", "Range une note")
@@ -280,7 +285,7 @@ final class SettingsTests: TrialCase {
         XCTAssertEqual(isOff, false)
         open("tools")
         XCTAssert(button("Suba").waitForExistence(timeout: 10))
-        XCTAssert(button("Suba").label.contains("Range tes discussions") && !button("Suba").label.contains(name), button("Suba").label)
+        XCTAssert(!button("Suba").label.contains(name), button("Suba").label)
         try shoot("tools-suba")
         tap(button("Suba"))
         flip(name)
@@ -328,7 +333,7 @@ final class SettingsTests: TrialCase {
             for (name, last) in [("Archiviste", "able"), ("Lecteur", "reader")] {
                 go("", look)
                 tap(button(name))
-                reach(toggle("all-skills"), file: #filePath, line: #line)
+                reach(toggle("sauvegarde"), file: #filePath, line: #line)
                 app.swipeUp(velocity: .slow)
                 try await Task.sleep(for: .seconds(1))
                 try shoot("agent-\(last)-\(look)")

@@ -146,7 +146,7 @@ import Testing
             """#)
         #expect(made.heading("") == "Créer l’agent Coach" && made.verb == "Créer" && made.avatar == .init(symbol: "dumbbell", color: "#0f766e"))
         #expect(lines(made) == ["Moteur: +Claude", "Consignes: +Bref.\nCompte.", "Modèle: +Opus 5.5", "Serveurs MCP: +Tous",
-                                "Droits: +Web +Écrire dans la mémoire générale +fly"])
+                                "Droits: +Web +Modifier ma mémoire +fly"])
         #expect(made.lines.map(\.isText) == [false, true, false, false, false])
 
         let changed = try approval(#"""

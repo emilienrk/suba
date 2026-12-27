@@ -70,9 +70,6 @@
     "%@ n’est plus sur le serveur." : {
 
     },
-    "%@ ne sait pas s’en passer." : {
-
-    },
     "%@ prépare sa page de connexion…" : {
 
     },
@@ -204,6 +201,9 @@
 
     },
     "Abandonner les changements ?" : {
+
+    },
+    "Accès" : {
 
     },
     "Accès à ma mémoire" : {
@@ -392,6 +392,12 @@
     "Aucun secret sur le serveur" : {
 
     },
+    "Aucun serveur MCP" : {
+
+    },
+    "Aucun skill" : {
+
+    },
     "Aucun sur ton serveur" : {
 
     },
@@ -414,6 +420,9 @@
 
     },
     "Automatiques non lues" : {
+
+    },
+    "Autonomie" : {
 
     },
     "Autorisations" : {
@@ -724,12 +733,6 @@
 
     },
     "Délier %@ ?" : {
-
-    },
-    "Demande à un agent d’en créer un, ou dépose-le dans `workspace/skills`." : {
-
-    },
-    "Demande à un agent qui a Suba d’en ajouter un, ou déclare-le dans `config.yaml`." : {
 
     },
     "Demander une modification" : {
@@ -1100,12 +1103,6 @@
     "Il perd l’accès tout de suite, et ses données s’effacent à sa prochaine connexion. Pour revenir, il faudra le relier à nouveau." : {
 
     },
-    "Ils ont les mêmes droits que lui" : {
-
-    },
-    "Ils se déclarent sur le serveur, dans `config.yaml`." : {
-
-    },
     "Images" : {
 
     },
@@ -1164,9 +1161,6 @@
 
     },
     "L’agent n’attend plus cette réponse." : {
-
-    },
-    "L’agent peut se servir de leur valeur. Pour en ajouter : Réglages, Secrets." : {
 
     },
     "L’agent travaille encore. Garde la discussion quand il a fini." : {
@@ -1230,9 +1224,6 @@
 
     },
     "le dossier « %@ » existe sur le serveur" : {
-
-    },
-    "Le dossier est celui du serveur où il travaille, par exemple `~/projects/site`." : {
 
     },
     "Le même que `suba doctor`, dans ses mots." : {
@@ -1343,7 +1334,7 @@
     "Limite de %@ atteinte" : {
 
     },
-    "Lire la mémoire générale" : {
+    "Lire ma mémoire" : {
 
     },
     "Liste" : {
@@ -1443,6 +1434,9 @@
 
     },
     "modifie %@" : {
+
+    },
+    "Modifier ma mémoire" : {
 
     },
     "Mon iPhone" : {
@@ -1744,12 +1738,6 @@
 
     },
     "Quotas" : {
-
-    },
-    "Range tes discussions et règle l’app à ta place." : {
-
-    },
-    "Range tes discussions et règle l’app à ta place. Il te demande avant ce qui compte." : {
 
     },
     "Rangement" : {
@@ -2178,13 +2166,13 @@
     "Touche le micro pour dicter, maintiens-le pour un vocal." : {
 
     },
+    "Toujours actif avec %@" : {
+
+    },
     "Tous" : {
 
     },
     "Tous les agents" : {
-
-    },
-    "Tous les autres" : {
 
     },
     "Tous les fichiers" : {
@@ -2347,9 +2335,6 @@
 
     },
     "Web" : {
-
-    },
-    "Y écrire" : {
 
     }
   },
