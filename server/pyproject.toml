@@ -1,6 +1,6 @@
 [project]
 name = "suba"
-version = "1.0.1"
+version = "1.0.2"
 description = "The server of Suba: subscription CLI agents behind one iPhone app"
 license = "MIT"
 license-files = ["LICENSE"]

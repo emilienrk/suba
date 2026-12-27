@@ -29,6 +29,8 @@ GRACE_S = 3.0
 # How long an answer waits for the commands that the agent left running: it may tell of their end, but one may be a
 # server that never ends. As long as the longest command that Claude can wait for itself.
 COMMANDS_S = 600.0
+# Set for the turns where the sub-agents of the CLI are closed: its own hooks read it, see `agents`.
+NO_OWN_AGENTS = "SUBA_NO_OWN_AGENTS"
 _MAX_LINE = 64 * 1024 * 1024  # an event can carry a whole file
 _NOISE_LINES = 40
 _SHAPE = (AttributeError, LookupError, TypeError, ValueError)  # what reading an event of another shape raises
@@ -54,6 +56,7 @@ class Access:
     readable: tuple[str, ...] = ()  # the files that it may read without the terminal
     images: tuple[str, ...] = ()  # those of them that are images
     private: str = ""  # the file of the secrets, that no reading tool may open
+    own_agents: bool = True  # the sub-agents of the CLI itself, which the user can neither open nor write to
 
     @property
     def full(self) -> bool:

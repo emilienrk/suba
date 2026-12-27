@@ -85,6 +85,12 @@ def main() -> None:
         return result(conversation, text="thought\nLet me think.\nThe answer.")
     if current == "thought-glued" and "internal reasoning" not in prompt:
         return result(conversation, text="thought\nLet me think. The answer.")
+    if current == "parts":  # its own agent ended after its answer: it goes on, and glues both
+        first = answer(prompt, json.loads(Path(".agents/mcp_config.json").read_text())["mcpServers"]["suba"])
+        step(1, "agent_response", text_delta=first + "\n")
+        step(2, "system_message")
+        step(3, "agent_response", text_delta="It has ended.\n")
+        return result(conversation, text=f"{first}\nIt has ended.\n")
     step(1, "agent_response", text_delta="Looking.")
     call = {"tool_info": {"name": "run_command", "parameters": {"CommandLine": "ls projects"}}}
     step(2, "tool", "ACTIVE", **call)

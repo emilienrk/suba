@@ -78,7 +78,7 @@ class _Agents(Agents):
     def folder(self, agent: Agent) -> Path:
         return self._room
 
-    def access(self, agent: Agent, files: list[File]) -> Access:
+    def access(self, agent: Agent, files: list[File], own_command: bool = False) -> Access:
         return Access(read_only=True, web=bool(agent.web), private=str(self._paths.env))
 
     def environment(self, agent: Agent) -> dict[str, str]:

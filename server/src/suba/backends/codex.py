@@ -100,12 +100,15 @@ class Codex(Backend):
 
 def _rights(run: Run) -> list[str]:
     access = run.access
+    agents = [] if access.own_agents else ["-c", "agents.enabled=false"]
     if access.full:
-        return ["--dangerously-bypass-approvals-and-sandbox", *([] if access.web else ["-c", 'web_search="disabled"'])]
+        return ["--dangerously-bypass-approvals-and-sandbox", *agents,
+                *([] if access.web else ["-c", 'web_search="disabled"'])]
     # Without its shell, it reads no file but the images that it is given.
     shell = [] if access.read_only else ["-c", "features.shell_tool=false"]
     images = [part for image in access.images for part in ("--image", image)] if not access.read_only else []
-    return ["--sandbox", "read-only", *shell, "-c", f'web_search="{"live" if access.web else "disabled"}"', *images]
+    web = f'web_search="{"live" if access.web else "disabled"}"'
+    return ["--sandbox", "read-only", *agents, *shell, "-c", web, *images]
 
 
 def _session_context(root: Path, session: str) -> Context | None:

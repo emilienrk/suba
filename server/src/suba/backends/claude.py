@@ -173,7 +173,8 @@ class Claude(Backend):
 def _rights(run: Run) -> list[str]:
     """`--tools` is the list of those that exist, and `--allowedTools` of those that need no approval."""
     access, web = run.access, ["WebSearch", "WebFetch"]
-    refused = [*_DISALLOWED, *([] if access.web else web), *([f"Read(/{access.private})"] if access.private else [])]
+    refused = [*_DISALLOWED, *([] if access.web else web), *([f"Read(/{access.private})"] if access.private else []),
+               *([] if access.own_agents else ("Agent", "Workflow"))]
     if access.full:
         rights = ["--permission-mode", "bypassPermissions"]
     elif access.read_only:

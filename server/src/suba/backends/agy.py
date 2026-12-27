@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from ..process import ANSI
-from ..run import Failure, Run
+from ..run import NO_OWN_AGENTS, Access, Failure, Run
 from ..usage import Context, Window, count
 from .base import Backend, describe, text_of
 
@@ -46,6 +46,9 @@ class Agy(Backend):
         (Failure.LOST, re.compile(r"conversation .*not found|no such conversation", re.I)),
         (Failure.LOGIN, re.compile(r"authentication (?:required|failed)|sign in", re.I)),
     )
+
+    def environment(self, env: dict[str, str], access: Access = Access()) -> dict[str, str]:  # noqa: B008
+        return env if access.own_agents else {**env, NO_OWN_AGENTS: "1"}
 
     async def command(self, run: Run, prompt: str) -> tuple[list[str], str | None]:
         # Trust the folder for this run: agy ignores the generated files of a folder it does not trust.
@@ -137,7 +140,8 @@ class Agy(Backend):
             steps = [step for _, step in sorted(run.texts.items()) if step.strip()]
             if steps and not _THOUGHT.match(steps[-1]):  # the reasoning has a step of its own: drop it
                 text = "\n\n".join(step.strip() for step in steps if not _THOUGHT.match(step))
-        run.finish(True, text)
+        for part in _parts(run, text):
+            run.finish(True, part, more=True)
 
     def leaked_reasoning(self, run: Run) -> bool:
         return run.result is not None and bool(_THOUGHT.match(run.result.text + "\n"))
@@ -168,6 +172,19 @@ class Agy(Backend):
                        bucket.get("reset_time") or bucket.get("resets_at") or bucket.get("reset_at"))
                 for group in groups for bucket in group.get("buckets") or ()
                 if bucket.get("remaining_fraction") is not None]
+
+
+def _parts(run: Run, text: str) -> list[str]:
+    """agy glues all that it said, when it went on after an answer: each part may end with its title."""
+    parts: list[str] = []
+    rest = text.strip()
+    for _, said in sorted(run.texts.items(), reverse=True):
+        if said := said.strip():
+            if not rest.endswith(said):
+                break
+            parts.insert(0, said)
+            rest = rest[:-len(said)].rstrip()
+    return [text] if rest else parts or [text]
 
 
 def _rights(run: Run) -> dict[str, Any]:

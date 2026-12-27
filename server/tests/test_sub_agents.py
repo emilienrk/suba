@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import subprocess
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -52,6 +53,42 @@ def woken(suba: Harness) -> list[str]:
 
 async def quiet(suba: Harness) -> None:
     await suba.until(lambda: not suba.engine.workers)
+
+
+# ── those of the CLI itself ──
+
+
+def own_agents_are_closed(suba: Harness, backend: str) -> bool:
+    """What the last call of the CLI could do, by the means of each."""
+    call, folder = suba.calls()[-1], suba.paths.agent("assistant")
+    if backend == "claude":
+        return "Agent" in call["args"][call["args"].index("--disallowedTools") + 1].split(",")
+    if backend == "codex":
+        return "agents.enabled=false" in call["args"]
+    if backend == "opencode":
+        rules = json.loads((folder / ".opencode/opencode.json").read_text())["permissions"]
+        return {"action": "subagent", "resource": "*", "effect": "deny"} in rules
+    if not (hooks := folder / ".agents/hooks.json").exists():
+        return False
+    group = json.loads(hooks.read_text())["suba"]["PreToolUse"][0]
+    said = subprocess.run(["sh", "-c", group["hooks"][0]["command"]], env=call["env"], capture_output=True, text=True).stdout
+    return group["matcher"] == "invoke_subagent" and bool(said) and json.loads(said)["decision"] == "deny"
+
+
+@LIVE
+async def test_they_are_closed_with_the_right_and_only_then(suba: Harness, backend: str) -> None:
+    await suba.start(backend)
+    for allowed in (False, True, False):
+        suba.service.change_agent("assistant", {"delegate": allowed})
+        await suba.exchange("hello")
+        assert own_agents_are_closed(suba, backend) == allowed
+
+
+@pytest.mark.parametrize(("backend", "command"), [("claude", "/code-review"), ("agy", "/swarm tidy up")])
+async def test_a_command_of_the_cli_keeps_them(suba: Harness, backend: str, command: str) -> None:
+    await begin(suba, backend)
+    await suba.exchange(command)
+    assert suba.calls()[-1]["prompt"] == command and not own_agents_are_closed(suba, backend)
 
 
 # ── to start one ──

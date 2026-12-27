@@ -260,7 +260,8 @@ class ChatTurn:
             taken.answer.id, choice.backend, self._prompt, engine.agents.folder(self._agent),
             engine.environment(self._agent), engine.timeout_s, choice.model, choice.effort,
             session.cli_id if session else None, fork=session is not None and session.fork, observer=self._recorder,
-            access=engine.agents.access(self._agent, self._store.files_of(self._conversation_id)),
+            access=engine.agents.access(self._agent, self._store.files_of(self._conversation_id),
+                                         self._own_command),
             on_session=self._on_session, on_ready=self.offer, on_read=self._on_read,
             take_messages=self._join_after_pause)
 

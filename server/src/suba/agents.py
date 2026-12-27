@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import shlex
 import shutil
 import sys
 from collections import defaultdict
@@ -17,7 +18,7 @@ from .attachments import disk_name
 from .config import Config, McpServer, load_env
 from .files import read_text, write_if_changed
 from .paths import Paths
-from .run import Access
+from .run import NO_OWN_AGENTS, Access
 from .store import Agent, File
 from .vault import Vault
 
@@ -66,6 +67,7 @@ def opencode_rules(access: Access) -> list[dict[str, str]]:
     if not access.full and not access.read_only:
         denied += ["read", "glob", "grep", "skill", "external_directory"]
     denied += [] if access.web else ["webfetch", "websearch"]
+    denied += ["subagent"] if access.full and not access.own_agents else []
     rules = [{"action": action, "resource": "*", "effect": "deny"} for action in denied]
     return rules + ([{"action": "read", "resource": access.private, "effect": "deny"}] if access.private else [])
 
@@ -114,12 +116,16 @@ class Agents:
             taken.append(place.name)
         return taken
 
-    def access(self, agent: Agent, files: list[File]) -> Access:
-        """What it may use in a conversation that has these files."""
+    def access(self, agent: Agent, files: list[File], own_command: bool = False) -> Access:
+        """What it may use in a conversation that has these files.
+
+        With `delegate`, a model still takes the sub-agents of its CLI if it can. But some of the CLI's own commands,
+        such as /swarm, are made of them."""
         found = [(str(self._paths.files / file.id / disk_name(file.name)), file.kind)
                  for file in files if file.missing is None]
         return Access(bool(agent.terminal), bool(agent.web), readable=tuple(path for path, _ in found),
-                      images=tuple(path for path, kind in found if kind == "image"), private=str(self._paths.env))
+                      images=tuple(path for path, kind in found if kind == "image"), private=str(self._paths.env),
+                      own_agents=own_command or not agent.delegate)
 
     def environment(self, agent: Agent) -> dict[str, str]:
         return self._vault.environment(agent.secrets)
@@ -284,6 +290,12 @@ def _write_agy(folder: Path, servers: dict[str, McpServer], names: list[str]) ->
         for name, server in servers.items()}
     described["suba"] |= {"timeoutSeconds": _TOOL_TIMEOUT_S, "tools": {tool: {"eager": True} for tool in names}}
     _write_json(folder / ".agents" / "mcp_config.json", {"mcpServers": described})
+    if "delegate" in names:
+        refusal = json.dumps({"decision": "deny", "reason": prompts.OWN_AGENTS_CLOSED})
+        # The variable is that of the turn: see Agy.environment.
+        command = f'[ -z "${NO_OWN_AGENTS}" ] || echo {shlex.quote(refusal)}'
+        _write_json(folder / ".agents" / "hooks.json", {"suba": {"PreToolUse": [
+            {"matcher": "invoke_subagent", "hooks": [{"type": "command", "command": command}]}]}})
 
 
 def _write_agy_rules(directory: Path, text: str) -> None:

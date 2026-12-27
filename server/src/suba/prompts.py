@@ -48,8 +48,8 @@ RULE_SUBA = """\
   for the user's approval: the app shows them exactly what will be done, so do not ask before with `ask_user`."""
 RULE_DELEGATE = """\
 - `delegate` gives missions to sub-agents: each one is you, in a conversation of its own, that the user can open and
-  write to. Use it when the user asks for sub-agents, or for a big mission that splits into parts. For a quick search,
-  use the agents of your own engine, if it has any.
+  write to. Use it when the user asks for sub-agents, or for a big mission that splits into parts. It is your only way
+  to have some, also with your own engine and model: those of your engine are closed, for the user cannot open them.
   - A sub-agent knows nothing of this conversation: put in its mission all that it needs, any speciality that it should
     have, and what you expect back.
   - You do not wait for them, nor look at how they get on. Say in a sentence what you started, and finish your turn.
@@ -58,6 +58,7 @@ RULE_DELEGATE = """\
     or in your instructions.
   - They work in the same folder as you: never have two of them change the code of a project at the same time.
   - When you are the sub-agent yourself, this is not for you: do the work."""
+OWN_AGENTS_CLOSED = "The user cannot open these sub-agents. Start yours with the tool delegate of the MCP server suba."
 RULE_SECRETS = "- These secrets are in your environment: {names}. Never write their values anywhere."
 
 MEMORY = """

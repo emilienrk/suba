@@ -111,6 +111,8 @@ Ask an agent for sub-agents, and give it a big job: "review this project with tw
 - The first agent goes on once they have all finished, with their results. Under the answer that started them, **2 agents** still leads
   to them.
 - You can write to one after its mission: it knows all that it did. The first agent hears of it with your next message.
+- The CLIs have sub-agents of their own, which the app cannot show. They are closed while **Lancer des sous-agents** is on, except to the
+  commands that are made of them, such as `/swarm`. While it is off, those are what an agent starts when you ask for sub-agents.
 - They work in the same folder, four at most at once. Stopping the first agent stops them all, and deleting it deletes them.
 
 ### Go back, or continue elsewhere

@@ -571,6 +571,14 @@ async def test_the_title_of_an_answer_in_two_parts(suba: Harness, answer: str, t
         assert suba.app.rows["conversations"]["main"]["title"] == title
 
 
+async def test_the_title_in_what_antigravity_glues(suba: Harness) -> None:
+    suba.mode("agy", "parts")
+    await suba.start("agy")
+    suba.app.say("SAY Started.\\n\\nTITLE: Three sleepers")
+    assert (await suba.ends())["text"] == "Started.\n\nIt has ended."
+    assert suba.app.rows["conversations"]["main"]["title"] == "Three sleepers"
+
+
 async def test_a_title_that_nobody_asked_for_is_neither_shown_nor_kept(suba: Harness) -> None:
     await suba.start()
     await suba.exchange("SAY It is up.\\nTITLE: Server status")
