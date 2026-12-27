@@ -1122,6 +1122,9 @@ class Store:
                          (ok, ended.ended_at, step.message_id, step.n))
         return ended
 
+    def drop_step(self, message_id: str, n: int) -> None:
+        self._db.execute("DELETE FROM steps WHERE message_id = ? AND n = ?", (message_id, n))
+
     def steps(self, message_id: str) -> list[Step]:
         return self._all(Step, "SELECT * FROM steps WHERE message_id = ? ORDER BY n", message_id)
 

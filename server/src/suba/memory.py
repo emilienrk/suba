@@ -106,6 +106,7 @@ def apply(paths: dict[str, Path], proposed: list[object], messages: dict[str, st
         if not isinstance(name, str) or name not in paths or not isinstance(before, str) or not isinstance(after, str):
             continue
         readable = True
+        after = after.removeprefix("- ")  # as the lines that an agent wrote by itself
         quotes = _quotes(item["evidence"], messages)
         if not quotes or before == after or (after and not _is_line(after)):
             continue

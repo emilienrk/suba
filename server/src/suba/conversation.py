@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from . import agents, context, prompts, reports
 from .asking import KINDS
 from .attachments import FileProblem, NewFile
+from .blocks import SHOWN
 from .events import Event, Events
 from .run import Action, Failure, Observer
 from .store import Agent, Block, Message, Session, Step, Store, Taken
@@ -54,6 +55,8 @@ class Recorder(Observer):
         self._writing = ""
         self._visible = Visible(self._mask)  # what was sent of it live
         self._answered = ""
+        self._said: tuple[int, str] | None = None  # its last text that became a step
+        self._rescued = False  # that text is the answer after all
         self._live_texts: set[int] = set()  # the steps whose text is shown as the answer
         self.actions = 0
 
@@ -91,8 +94,16 @@ class Recorder(Observer):
         # Now: it does not end the answer any more if something follows. In a block of code, it is part of the answer.
         if title and not in_code(text[:text.rindex("TITLE:")]):
             text, self.title = shorter, self._mask(title)
-        self._answered = "\n\n".join(part for part in (self._answered if more else "", text) if part)
+        if not text.strip() and not self._answered and self._said and self._shows():
+            step, text = self._said
+            self._store.drop_step(self._answer_id, step)
+            self._said, self._rescued, more = None, True, False
+        self._answered = "\n\n".join(part for part in (self._answered if more or self._rescued else "", text) if part)
         self._start_text(self._n + 1)
+
+    def _shows(self) -> bool:
+        """Many agents end with their buttons, and without a word: what these are about was said just before."""
+        return any(block.type in SHOWN for block in self._store.blocks(self._answer_id))
 
     def paused(self) -> None:
         self.worked = False
@@ -103,6 +114,7 @@ class Recorder(Observer):
             self._live(step, text="")
         self._live_texts.clear()
         self.worked, self._answered, self.title = False, "", ""
+        self._said, self._rescued = None, False
         self._open.clear()
         self._start_text(self._n)
 
@@ -127,6 +139,7 @@ class Recorder(Observer):
         if text := self._mask(self._writing).strip():
             shortened = _shortened(" ".join(text.split()), text)
             self._store.add_step(self._answer_id, self._n, "text", *shortened, ended=True)
+            self._said = self._n, text
             self._live_texts.discard(self._n)
             self._start_text(self._n + 1)
 

@@ -261,7 +261,8 @@ TOOLS: list[dict[str, Any]] = [
                 "action": {"type": "string", "enum": ["list", "change", "undo"]},
                 "file": {"type": "string", "enum": ["USER.md", "MEMORY.md", "OWN_MEMORY.md"]},
                 "before": {"type": "string", "description": "The exact line to replace, nothing to add one (change)"},
-                "after": {"type": "string", "description": "The new line, nothing to remove it (change)"},
+                "after": {"type": "string", "description": "The new line, without a bullet, nothing to remove it "
+                          "(change)"},
                 "id": {"type": "string", "description": "Of a change, from list (undo)"},
                 "why": _WHY,
             },

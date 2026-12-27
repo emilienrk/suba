@@ -76,7 +76,7 @@ async def test_a_quota_that_ran_out_loses_nothing(suba: Harness, agent: str) -> 
     suba.mode(agent, "quota")
     suba.app.say("hello")
     failed = await suba.ends("failed")
-    assert failed["failure"] == "quota" and failed["error"]
+    assert failed["failure"] == "quota" and failed["error"] and failed["model"] != "<synthetic>"
     other = "claude" if agent != "claude" else "codex"
     suba.service.retry(failed["id"], other)
     answer = await suba.ends()

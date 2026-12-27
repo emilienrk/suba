@@ -86,6 +86,8 @@ def main() -> None:
     emit({"type": "rate_limit_event", "rate_limit_info": {
         "status": "allowed", "unifiedWindows": {"five_hour": {"utilization": 0.42, "resetsAt": 1893456000}}}})
     if mode("claude") == "quota":
+        emit({"type": "assistant", "message": {"model": "<synthetic>", "usage": {"input_tokens": 0, "output_tokens": 0},
+              "content": [{"type": "text", "text": "You've hit your session limit"}]}})
         emit({"type": "result", "subtype": "success", "is_error": True, "result": "You've hit your session limit"})
         return
     if prompt == "/compact":

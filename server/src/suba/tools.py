@@ -72,8 +72,10 @@ class Tools:
         self._store.add_block(turn.turn.id, kind, data)
         return {"checklist": "Shown. What the user checks comes with their next message.",
                 "secret": "Shown. The secret will be in your environment at your next turn: finish this one.",
-                "buttons": "Shown. Their choice comes as their next message: finish your turn.",
-                "form": "Shown. Their answers come as their next message: finish your turn."}.get(kind, "Shown.")
+                "buttons": "Shown under your final answer. Write it now, with all that they need to choose: what you "
+                           "wrote before is folded away. Their choice comes as their next message.",
+                "form": "Shown under your final answer. Write it now: what you wrote before is folded away. Their "
+                        "answers come as their next message."}.get(kind, "Shown.")
 
     async def _ask_user(self, turn: Running, agent: Agent, arguments: dict[str, Any]) -> str:
         return await self._wait(turn, "question", blocks.check("question", arguments))

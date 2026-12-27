@@ -69,15 +69,17 @@ MEMORY = """
 MEMORY_WRITE = """\
 USER.md (who the user is) and MEMORY.md (everything else worth remembering) are in {workspace}/, and copied below. Other
 agents share them. Edit those files only when the user asks you to remember, change or forget something. One fact goes
-in one file. Keep USER.md under {user_limit} characters and MEMORY.md under {memory_limit}: shorten or remove old
-entries rather than going over."""
+in one file, on one line: a short sentence in the user's language, without a bullet or a title. Keep USER.md
+under {user_limit} characters and MEMORY.md under {memory_limit}: shorten or remove old entries rather than going
+over."""
 MEMORY_READ = """\
 USER.md (who the user is) and MEMORY.md (everything else worth remembering) are copied below. You cannot change them."""
 MEMORY_CLOSED = """\
 The user closed the general memory to you: never read or change USER.md and MEMORY.md in {workspace}/."""
 MEMORY_OWN = """\
 OWN_MEMORY.md, in {folder}/ and copied below, is your own memory: no other agent has it. Edit it only when the user asks
-you to remember, change or forget something, and write such things nowhere else. Keep it under {own_limit} characters:
+you to remember, change or forget something, and write such things nowhere else. One fact a line: a short sentence in
+the user's language, without a bullet or a title. Keep it under {own_limit} characters:
 shorten or remove old entries rather than going over."""
 MEMORY_OWN_READ = "OWN_MEMORY.md, copied below, is your own memory: no other agent has it. You cannot change it."
 MEMORY_NOWHERE = "You keep nothing for later: if the user asks you to remember something, say that you cannot."
@@ -321,9 +323,10 @@ You can only change the files of `memory`. `known`, if it is there, is what is k
 to understand `messages`, and is no evidence.
 
 For each proposed change return exactly these fields: file (the name of a file of `memory`, like "{file}"), before (one
-exact existing line, or an empty string for an addition), after (one concise factual sentence in the user's language, or
-an empty string for an explicit request to forget), evidence (an array of objects with id and quote, copied exactly from
-the text of the user messages keyed by id). Never invent an ID or quote. If no change clearly qualifies, return [].
+exact existing line, or an empty string for an addition), after (one concise factual sentence in the user's language,
+without a bullet, or an empty string for an explicit request to forget), evidence (an array of objects with id and
+quote, copied exactly from the text of the user messages keyed by id). Never invent an ID or quote. If no change
+clearly qualifies, return [].
 
 """
 

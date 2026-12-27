@@ -19,6 +19,7 @@ _DISALLOWED = ("AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "CronCreate",
                "ScheduleWakeup", "RemoteTrigger", "PushNotification")
 _AGENTS = ("local_agent", "local_workflow")  # the background tasks that always end, unlike a command or a monitor
 _WINDOWS = {"five_hour": "5 h", "seven_day": "week"}
+_NO_MODEL = "<synthetic>"  # what the CLI writes itself, such as the news of a limit
 
 
 class Claude(Backend):
@@ -34,7 +35,8 @@ class Claude(Backend):
     forwarded = ("compact", "code-review", "security-review", "goal")
     failures = (
         (Failure.LOST, re.compile(r"No conversation found with session ID|prompt is too long", re.I)),
-        (Failure.QUOTA, re.compile(r"usage limit|limit reached|hit your .*limit|rate.?limit|\b429\b", re.I)),
+        (Failure.QUOTA, re.compile(r"usage limit|limit reached|(?:hit|reached) your .*limit|rate.?limit|\b429\b"
+                                   r"|out of (?:extra usage|usage credits)|credit balance", re.I)),
         (Failure.LOGIN, re.compile(r"/login|not logged in|invalid api key|OAuth|authentication|\b401\b", re.I)),
         (Failure.TRANSIENT, re.compile(r"overloaded|\b529\b|API Error: 5\d\d|ECONNRESET|socket hang up|fetch failed",
                                        re.I)),
@@ -85,7 +87,8 @@ class Claude(Backend):
                 run.anchor = str(event.get("uuid") or run.anchor)
                 message = event.get("message") or {}
                 usage = message.get("usage")
-                if isinstance(usage, dict) and count(usage.get("input_tokens")) is not None:
+                if (isinstance(usage, dict) and count(usage.get("input_tokens")) is not None
+                        and message.get("model") != _NO_MODEL):
                     keys = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens")
                     tokens = sum(count(usage.get(key)) or 0 for key in keys)
                     run.context = Context(str(message.get("model") or ""), tokens, estimated=True)

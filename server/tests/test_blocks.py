@@ -130,6 +130,15 @@ async def test_a_checked_item_is_not_lost_with_the_message_that_brought_it(suba:
     assert "User: second" in suba.calls()[-1]["prompt"] and "Shopping\n[ ] Milk\n[x] Bread" in suba.calls()[-1]["prompt"]
 
 
+async def test_buttons_come_with_what_was_said_before_them(suba: Harness) -> None:
+    await suba.start()
+    for end in ("SAY", "SAY TITLE: Tidying"):
+        suba.app.say(tool("show", type="buttons", options=["All", "Nothing"]) + f"\n{end}")
+        answer = await suba.ends()
+        assert answer["text"] == "Looking." and "text" not in [step.kind for step in suba.store.steps(answer["id"])]
+    assert await suba.exchange(tool("show", type="buttons", options=["All"]) + "\nSAY Which one?") == "Which one?"
+
+
 async def test_a_button_and_a_form_wake_the_agent(suba: Harness) -> None:
     await suba.start()
     await suba.exchange(tool("show", type="buttons", options=["Now", "Tonight"]))
