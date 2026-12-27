@@ -26,7 +26,7 @@ class OutsideCase: TrialCase {
     /// Opens it again as it was left, with other arguments.
     func reopen(_ arguments: [String] = []) {
         app.terminate()
-        app.launchArguments = arguments
+        app.launchArguments = Self.onTheList + arguments
         app.launch()
         XCTAssert(app.tabBars.buttons["Discussions"].waitForExistence(timeout: 15))
     }

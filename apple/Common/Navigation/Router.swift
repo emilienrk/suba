@@ -79,7 +79,7 @@ final class Router {
         if tab == .tasks { tasks = path } else { (tab, discussions) = (.discussions, path) }
     }
 
-    private func way(to chat: Chat) -> [Chat] { (chief(chat.id).map { [Chat(id: $0)] } ?? []) + [chat] }
+    func way(to chat: Chat) -> [Chat] { (chief(chat.id).map { [Chat(id: $0)] } ?? []) + [chat] }
 
     /// In « Discussions », in place of what is open there.
     func show(_ chat: Chat) { discussions = way(to: chat) }

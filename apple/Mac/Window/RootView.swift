@@ -11,6 +11,7 @@ struct RootView: View {
         Group {
             if let client = app.client {
                 MainView(router: app.router, window: .shared)
+                    .keepsLastPlace(app.router, client)
                     .environment(client)
                     .environment(app.router)
                     .id(ObjectIdentifier(client))

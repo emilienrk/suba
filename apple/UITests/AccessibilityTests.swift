@@ -10,7 +10,7 @@ final class AccessibilityTests: AuditCase {
         let proxy = try await Proxy(to: server.port)
         proxy.close()
         for theme in ["light", "dark"] {
-            app.launchArguments = ["-unpair", "YES", "-theme", theme]
+            app.launchArguments = ["-unpair", "YES", "-theme", theme] + TrialCase.onTheList
             app.launch()
             waitFor("Relier cet iPhone à ton serveur")
             try audit("pairing \(theme)", theme == "light" ? Self.all : .contrast)
@@ -76,7 +76,7 @@ final class AccessibilityTests: AuditCase {
         let proxy = try await Proxy(to: server.port)
         proxy.close()
         Self.isPaired = false
-        app.launchArguments = try ["-unpair", "YES", "-open", server.link(port: proxy.port).absoluteString] + Self.largest
+        app.launchArguments = try ["-unpair", "YES", "-open", server.link(port: proxy.port).absoluteString] + TrialCase.onTheList + Self.largest
         app.launch()
         XCTAssert(app.buttons["retry"].waitForExistence(timeout: 20))
         for part in 1...4 {

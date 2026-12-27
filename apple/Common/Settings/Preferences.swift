@@ -21,10 +21,13 @@ enum Preferences {
     /// The models that are pinned or hidden. See `ModelChoices`.
     static let models = "models"
 
+    /// Where the app opens. See `Router.spot`. The tests give `discussions`, for the list.
+    static let lastPlace = "lastPlace"
+
     /// Some of them are about a server.
     static func forgetServer() {
         UserDefaults.standard.removeObject(forKey: usualModels)
-        for key in [models, filesLayout, filesOrder, filesKind, filesAgent, filesConversation] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in [lastPlace, models, filesLayout, filesOrder, filesKind, filesAgent, filesConversation] { UserDefaults.standard.removeObject(forKey: key) }
     }
 
     enum Theme: String, CaseIterable {

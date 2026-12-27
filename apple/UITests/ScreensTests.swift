@@ -10,11 +10,11 @@ final class ScreensTests: TrialCase {
     private func goThrough(_ theme: String) async throws {
         try XCTSkipIf(ProcessInfo.processInfo.environment["SUBA_SHOTS"] == nil, "SUBA_SHOTS is not set")
         let proxy = try await Proxy(to: server.port)
-        app.launchArguments = ["-unpair", "YES", "-theme", theme]
+        app.launchArguments = ["-unpair", "YES", "-theme", theme] + TrialCase.onTheList
         app.launch()
         waitFor("Relier cet iPhone à ton serveur")
         try shoot("\(theme)-pair")
-        app.launchArguments = try ["-unpair", "YES", "-theme", theme, "-open", server.link(port: proxy.port).absoluteString]
+        app.launchArguments = try ["-unpair", "YES", "-theme", theme, "-open", server.link(port: proxy.port).absoluteString] + TrialCase.onTheList
         app.launch()
         XCTAssert(app.buttons["Nouvelle discussion"].waitForExistence(timeout: 15))
         app.buttons["Nouvelle discussion"].tap()
@@ -38,7 +38,7 @@ final class ScreensTests: TrialCase {
         write("Un message écrit sans réseau, un peu long, pour voir la petite horloge à côté de la bulle")
         try await Task.sleep(for: .seconds(1.5))
         try shoot("\(theme)-offline")
-        app.launchArguments = ["-theme", theme]
+        app.launchArguments = ["-theme", theme] + TrialCase.onTheList
         app.launch()
         let search = app.searchFields.firstMatch
         XCTAssert(search.waitForExistence(timeout: 10))

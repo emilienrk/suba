@@ -60,7 +60,7 @@ final class ChatModel {
     /// The message whose text is in a sheet, to choose a passage of.
     var selecting: MessageRow?
     var isSearching = false
-    private var usualModels = UserDefaults.standard.dictionary(forKey: Preferences.usualModels) as? [String: String] ?? [:]
+    private var usualModels = (UserDefaults.standard.dictionary(forKey: Preferences.usualModels) as? [String: String] ?? [:]).filter { !isNoModel($0.value) }
     @ObservationIgnored private var unchosen: (answer: String, engine: String)?
     /// « Détails » is open.
     var isDetailed = false
@@ -281,9 +281,10 @@ final class ChatModel {
             let id = content.message.id
             guard let row = byID[id] else {
                 contents[id] = content
-                let row = MessageRow(content, blocks: blocks(), saysAll: isSubAgent)
+                let work = client.live.works[id]
+                let row = MessageRow(content, blocks: blocks(), written: work?.text ?? "", saysAll: isSubAgent)
                 byID[id] = row
-                if let work = client.live.works[id] { follow(work, row) }
+                if let work { follow(work, row) }
                 return row
             }
             guard contents[id] != content else { return row }
@@ -298,7 +299,7 @@ final class ChatModel {
                 if showsAsides { Task { await loadSteps(row) } }
             }
             // The list follows the text of an answer being written by itself.
-            changed.formUnion(wasWriting ? row.ids.filter { !$0.isText } : row.ids)
+            changed.formUnion(wasWriting && row.isWriting ? row.ids.filter { !$0.isText } : row.ids)
             return row
         }
 
@@ -356,9 +357,10 @@ final class ChatModel {
                 onChange?(.folding(row.id))
                 continue
             }
-            let before = row.actionCount
+            let before = row.actionCount, past = row.past
             follow(work, row)
             if row.actionCount != before { onChange?(.rows([RowID(message: row.id, part: .work)])) }
+            if row.past != past { onChange?(.rows(Set((row.past + [.text(0)]).map { RowID(message: row.id, part: $0) }))) }
             onChange?(.text)
         }
     }
@@ -370,14 +372,14 @@ final class ChatModel {
 
     func fold(_ row: MessageRow) {
         guard let work = folding.removeValue(forKey: row.id) else { return }
-        row.answer?.follow("")
+        row.follow("")
         follow(work, row)
     }
 
     private func follow(_ work: Live.Work, _ row: MessageRow) {
         if row.steps != work.steps { row.steps = work.steps }
         // While the agent does something else, what it said stays, until it says more.
-        if !work.text.isEmpty { row.answer?.follow(work.text) }
+        if !work.text.isEmpty { row.follow(work.text) }
     }
 
     // MARK: Older messages
@@ -744,7 +746,8 @@ final class ChatModel {
             perform: { [id] block, _ in try await PhoneTool.perform(block, of: message, in: id) },
             picture: picture,
             retry: { [client] in client.retry(block: $0.id) },
-            discard: { [client] in client.discard(block: $0.id) })
+            discard: { [client] in client.discard(block: $0.id) },
+            onFold: { [weak self] in self?.row(message)?.isTouched = true })
     }
 
     var picture: BlockActions.Picture {
@@ -811,13 +814,16 @@ final class ChatModel {
         return engine?.models.first { $0.id == id }?.label ?? Backend.modelName(id)
     }
 
+    /// `<synthetic>`: Claude wrote the answer without any model, and an older server says so as it is.
+    private static func isNoModel(_ name: String) -> Bool { name.hasPrefix("<") }
+
     /// From an answer that began while no model was chosen.
     private func learnUsualModel() {
         if let working {
             if working.id != unchosen?.answer { unchosen = chosenModel == nil ? (working.id, backend) : nil }
         } else if let (answer, engine) = unchosen {
             unchosen = nil
-            guard let message = byID[answer]?.message, message.backend == engine, let model = message.model else { return }
+            guard let message = byID[answer]?.message, message.backend == engine, let model = message.model, !Self.isNoModel(model) else { return }
             usualModels[engine] = model
             UserDefaults.standard.set(usualModels, forKey: Preferences.usualModels)
         }

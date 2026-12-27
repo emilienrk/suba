@@ -8,7 +8,7 @@ import SwiftUI
 @MainActor
 enum ChatTrial {
     static let scenarios: [String: Trial.Scenario] = [
-        "write": write, "commands": commands, "cards": cards, "attach": files, "incognito": incognito, "rewind": goBack, "panel": panel, "dictate": dictate, "click": click, "between": between, "away": away, "undo": undo, "menu": menu, "early": sendTooEarly, "quit": quit,
+        "write": write, "approve": approve, "limit": limit, "place": place, "commands": commands, "cards": cards, "attach": files, "incognito": incognito, "rewind": goBack, "panel": panel, "dictate": dictate, "click": click, "between": between, "away": away, "undo": undo, "menu": menu, "early": sendTooEarly, "quit": quit,
     ]
 
     private static func open(_ client: Client, _ chat: Router.Chat? = nil, width: CGFloat = 900, isDark: Bool = false) throws -> ChatStage {
@@ -116,6 +116,72 @@ enum ChatTrial {
             }
             stage.close()
         }
+    }
+
+    /// Once approved, the card folds, and what the agent says since then is under it.
+    private static func approve(_ app: AppModel) async throws {
+        let client = try await Trial.pair(app), stage = try open(client), model = stage.controller.model, name = "Coach \(Int.random(in: 1_000...9_999))"
+        var right = AgentChanges()
+        right.suba = true
+        _ = try await client.api.changeAgent(client.agents[0].id, right)
+        try Trial.check("not sent", model.send(#"TOOL agents {"action": "create", "name": "\#(name)", "instructions": "Sois bref.\nParle de sport."}"#))
+        try await stage.wait("no card") { model.rows.first?.message.blocks.first?.open == true }
+        try await Task.sleep(for: .milliseconds(300))
+        stage.settle()
+        stage.shoot("approve-asked")
+        guard let row = model.rows.first, let block = row.message.blocks.first else { throw Trial.Failure(words: "no card") }
+        let card = RowID(message: row.id, part: .block(block.id)), whole = stage.list.height(of: card) ?? 0
+        _ = try await client.api.answer(block.id, .approved)
+        try await stage.wait("no answer") { ended(stage, 2) }
+        try await Task.sleep(for: .milliseconds(300))
+        stage.settle()
+        try stage.checkRows("approved")
+        stage.shoot("approve-done")
+        guard let above = stage.top(of: card), let words = stage.top(of: RowID(message: row.id, part: .text(0))) else { throw Trial.Failure(words: "no row") }
+        try Trial.check("the answer is over the card: \(above) and \(words)", above < words)
+        try Trial.check("not folded: \(stage.list.height(of: card) ?? 0) of \(whole)", stage.list.height(of: card) ?? 0 < whole / 2)
+        stage.click(card, CGPoint(x: 60, y: 30))
+        try await stage.wait("it does not unfold") { stage.list.height(of: card) ?? 0 > whole / 2 }
+        try stage.checkRows("unfolded")
+        stage.shoot("approve-unfolded")
+        stage.close()
+    }
+
+    /// The subscription has no room left. Nothing is said to have written the answer.
+    private static func limit(_ app: AppModel) async throws {
+        guard let folder = ProcessInfo.processInfo.environment["SUBA_TRIAL_FOLDER"] else { return }
+        let mode = URL(filePath: folder).appending(path: "fakes/claude.mode")
+        try Data("quota".utf8).write(to: mode)
+        defer { try? FileManager.default.removeItem(at: mode) }
+        let client = try await Trial.pair(app), stage = try open(client), model = stage.controller.model
+        try Trial.check("not sent", model.send("SAY bonjour"))
+        try await stage.wait("no failure") { model.rows.first?.message.failure == .quota }
+        await client.loadBackends()
+        try await Task.sleep(for: .milliseconds(300))
+        stage.settle()
+        try stage.checkRows("limit")
+        stage.shoot("limit")
+        try Trial.check("answered by \(model.modelName)", !model.modelName.contains("<"))
+        stage.close()
+    }
+
+    /// The app opens where it was left, but never on a private conversation.
+    private static func place(_ app: AppModel) async throws {
+        let client = try await Trial.pair(app), stage = try open(client), id = stage.controller.model.id, key = Preferences.lastPlace
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        try Trial.check("not sent", stage.controller.model.send("SAY bonjour"))
+        try await stage.wait("no answer") { ended(stage, 2) }
+        try Trial.check("nothing to keep", stage.router.spot?.hasPrefix("discussions/\(id)/") == true)
+        UserDefaults.standard.set(stage.router.spot, forKey: key)
+        let again = Router(), other = Router()
+        again.comeBack(client)
+        try Trial.check("not there: \(again.discussions)", again.discussions.map(\.id) == [id])
+        UserDefaults.standard.set("discussions/gone/\(client.agents[0].id)", forKey: key)
+        other.comeBack(client)
+        try Trial.check("not a new one: \(other.discussions)", other.discussions.count == 1 && other.discussions[0].id != "gone" && other.discussions[0].agent == client.agents[0].id)
+        other.discussions = [.init(id: newID(), isIncognito: true)]
+        try Trial.check("a trace of a private one", other.spot == nil)
+        stage.close()
     }
 
     /// A file and a picture of the clipboard, and what is dropped, leave with the message.

@@ -26,7 +26,8 @@ enum Trial {
         setvbuf(stdout, nil, _IONBF, 0)
         // AppKit would catch its own exceptions, and a scenario would stop without a word.
         NSSetUncaughtExceptionHandler { print("exception: \($0.reason ?? $0.name.rawValue)") }
-        UserDefaults.standard.register(defaults: ["NSApplicationCrashOnExceptions": true])
+        // Each scenario opens what it needs.
+        UserDefaults.standard.register(defaults: ["NSApplicationCrashOnExceptions": true, Preferences.lastPlace: Router.Tab.discussions.rawValue])
         NSApp.setActivationPolicy(.accessory)
         // Behind the others, macOS would let it nap in the middle of a wait.
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "trial")

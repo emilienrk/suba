@@ -1247,9 +1247,6 @@
     "Le premier répond quand tu n’en choisis pas." : {
 
     },
-    "Le quota de ce moteur est épuisé" : {
-
-    },
     "Le reste" : {
 
     },
@@ -1341,6 +1338,9 @@
 
     },
     "Lieu : %@" : {
+
+    },
+    "Limite de %@ atteinte" : {
 
     },
     "Lire la mémoire générale" : {
@@ -2143,6 +2143,12 @@
 
     },
     "Ton message" : {
+
+    },
+    "Ton message est gardé, et la réponse viendra toute seule." : {
+
+    },
+    "Ton message est gardé. Relance-le quand la limite sera passée." : {
 
     },
     "Ton message est resté dans le champ. Libère de la place, puis envoie-le à nouveau." : {

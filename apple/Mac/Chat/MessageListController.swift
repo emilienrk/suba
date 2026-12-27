@@ -63,8 +63,7 @@ final class MessageListController: NSViewController {
         }
         // The rows that wait for the text of an answer. Those that have some get their height from `fitNextRow`.
         list.firstHeight = { [unowned self] id in
-            guard id.isText, id.part != .text(0), let row = model.row(id.message), row.isWriting else { return nil }
-            return 0
+            model.row(id.message)?.waitsForText(id.part) == true ? 0 : nil
         }
         list.onUserScroll = { [unowned self] in following = list.offset - list.bottom < 12 ? .newest : .nothing }
         list.onScroll = { [unowned self] in scrolled() }
@@ -154,7 +153,7 @@ final class MessageListController: NSViewController {
             return
         }
         // Unfolded by the user, it is what they look at. A height that settles by a point is not, nor a card that was answered.
-        if id.part == .work, let row = model.row(id.message), row.isTouched { (row.isTouched, following) = (false, .nothing) }
+        if id.folds, let row = model.row(id.message), row.isTouched { (row.isTouched, following) = (false, .nothing) }
         list.keepingPlace(growing: [id]) { list.setHeight(height, of: id) }
         resume()
     }

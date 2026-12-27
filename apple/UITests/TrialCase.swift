@@ -23,15 +23,18 @@ class TrialCase: XCTestCase {
     /// `dark` or `light`, for the pictures. That of iOS without it.
     private var theme: [String] { ProcessInfo.processInfo.environment["SUBA_THEME"].map { ["-theme", $0] } ?? [] }
 
+    /// The app opens on its list, and not where it was left nor on a first conversation.
+    static let onTheList = ["-lastPlace", "discussions"]
+
     func launch(link: URL) throws {
-        app.launchArguments = theme + ["-unpair", "YES", "-open", link.absoluteString]
+        app.launchArguments = theme + Self.onTheList + ["-unpair", "YES", "-open", link.absoluteString]
         app.launch()
     }
 
     /// Opens it again, as it was left. `page` is a `suba://` address.
     func relaunch(page: String? = nil) {
         app.terminate()
-        app.launchArguments = theme + (page.map { ["-open", $0] } ?? [])
+        app.launchArguments = theme + Self.onTheList + (page.map { ["-open", $0] } ?? [])
         app.launch()
     }
 

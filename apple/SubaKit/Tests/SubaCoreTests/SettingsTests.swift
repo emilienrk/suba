@@ -41,6 +41,12 @@ import Testing
         #expect(changes.name == "Coach" && changes.backend == "claude" && changes.instructions == nil && changes.mcpServers == .some(nil))
     }
 
+    /// An agent may have written its memory in Markdown.
+    @Test func aFactWithoutItsMarks() {
+        let lines = ["- Time zone: Europe/Paris", "## How to work", "-5 °C, c’est froid", "Vit à Lyon"]
+        #expect(lines.map(Memory.Fact.words) == ["Time zone: Europe/Paris", "How to work", "-5 °C, c’est froid", "Vit à Lyon"])
+    }
+
     @Test func whereAnAgentWrites() throws {
         let base = try AgentDraft(agent(#", "memory_write": true, "own_memory": false"#))
         var draft = base

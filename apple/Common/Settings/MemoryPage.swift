@@ -48,7 +48,9 @@ struct MemoryPage: View {
 
     @ViewBuilder private func facts(of agent: Agent?, _ file: Memory.Document) -> some View {
         ForEach(Array(file.known.enumerated()), id: \.offset) { _, fact in
-            Button { edited = Edited(agent: agent, file: file.name, fact: fact) } label: { FactRow(text: fact.text, quotes: fact.quotes) }
+            Button { edited = Edited(agent: agent, file: file.name, fact: fact) } label: {
+                if fact.isTitle { Text(fact.words).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.muted) } else { FactRow(text: fact.words, quotes: fact.quotes) }
+            }
                 .accessibilityIdentifier("fact")
         }
         if file.known.isEmpty { Text("Rien pour l’instant").foregroundStyle(Palette.muted) }
@@ -95,8 +97,8 @@ struct MemoryHistoryPage: View {
     private func change(_ change: Memory.Change, of agent: String?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text([agent.flatMap(client.agent)?.name, change.when].compactMap(\.self).joined(separator: " · ")).font(.footnote).foregroundStyle(Palette.muted)
-            if !change.before.isEmpty { Text(change.before).strikethrough().foregroundStyle(Palette.muted).accessibilityLabel("Retiré : \(change.before)") }
-            if !change.after.isEmpty { FactRow(text: change.after, quotes: change.quotes) }
+            if !change.before.isEmpty { Text(change.before.split(separator: "\n").map { Memory.Fact.words(String($0)) }.joined(separator: "\n")).strikethrough().foregroundStyle(Palette.muted).accessibilityLabel("Retiré : \(change.before)") }
+            if !change.after.isEmpty { FactRow(text: Memory.Fact.words(change.after), quotes: change.quotes) }
             Button("Annuler", systemImage: "arrow.uturn.backward") {
                 errand.run([
                     .conflict: String(localized: "Ce fait a encore changé depuis : modifie-le directement."),
@@ -174,9 +176,9 @@ private struct FactSheet: View {
             }
             .navigationTitle(edited.fact == nil ? "Nouveau fait" : "Un fait")
             .inlineTitle()
-            .saves(with: errand, isReady: !isBlank && text != edited.fact?.text) { change(to: text) } cancel: { dismiss() }
+            .saves(with: errand, isReady: !isBlank && text != edited.fact?.words) { change(to: text) } cancel: { dismiss() }
         }
-        .onAppear { text = edited.fact?.text ?? "" }
+        .onAppear { text = edited.fact?.words ?? "" }
         .alert(errand)
     }
 

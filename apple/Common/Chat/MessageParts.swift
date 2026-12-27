@@ -246,5 +246,6 @@ struct BlockRow: View {
             isConnected: model.client.isConnected, actions: model.actions(of: row.id)
         )
         .padding(.top, 12)
+        .padding(.bottom, row.past.contains(.block(block.id)) ? 12 : 0)  // the answer follows it
     }
 }

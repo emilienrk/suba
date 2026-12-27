@@ -1,5 +1,18 @@
 import Foundation
 
+extension Memory.Fact {
+    /// A line that an agent wrote to part the facts, and that is none.
+    public var isTitle: Bool { text.hasPrefix("#") }
+
+    /// As the user reads it: an agent may write Markdown there.
+    public var words: String { Self.words(text) }
+
+    public static func words(_ line: String) -> String {
+        let marks = line.hasPrefix("#") ? line.prefix { $0 == "#" } : line.prefix(["- ", "* "].contains(line.prefix(2)) ? 1 : 0)
+        return line.dropFirst(marks.count).trimmingCharacters(in: .whitespaces)
+    }
+}
+
 extension Memory.Document {
     /// What the server writes in a file that has nothing yet.
     private static let nothing: Set = ["Nothing is known about the user yet.", "Nothing yet."]

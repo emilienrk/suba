@@ -13,16 +13,19 @@ public struct BlockActions {
     let picture: Picture
     let retry: @MainActor (Block) -> Void
     let discard: @MainActor (Block) -> Void
+    let onFold: @MainActor () -> Void
     let drafts: BlockDrafts
 
     /// - `answer` puts the answer in the outbox, or sends it at once: a secret, whose value stays nowhere, the refusal of what
     ///   the iPhone was asked, and an approval. It throws when the answer did not leave, and the block says so.
     /// - `perform` does what the user approved, then answers. After an error, the user may approve again.
     /// - `retry` and `discard` are for an answer that the server refused.
+    /// - `onFold` is told just before the user folds or unfolds a card.
     public init(
         drafts: BlockDrafts, answer: @escaping @MainActor (Block, BlockAnswer) async throws -> Void,
         perform: @escaping @MainActor (Block, Block.PhoneRequest) async throws -> Void, picture: @escaping Picture,
-        retry: @escaping @MainActor (Block) -> Void, discard: @escaping @MainActor (Block) -> Void
+        retry: @escaping @MainActor (Block) -> Void, discard: @escaping @MainActor (Block) -> Void,
+        onFold: @escaping @MainActor () -> Void = {}
     ) {
         self.drafts = drafts
         self.answer = answer
@@ -30,6 +33,7 @@ public struct BlockActions {
         self.picture = picture
         self.retry = retry
         self.discard = discard
+        self.onFold = onFold
     }
 }
 
@@ -39,12 +43,14 @@ public struct BlockActions {
 public final class BlockDrafts {
     var forms: [String: FormDraft] = [:]
     var replies: [String: String] = [:]
+    /// The closed cards that the user wants whole.
+    var unfolded: Set<String> = []
 
     public init() {}
 }
 
 /// A block of a message, in any of its states. Its height only depends on what is given here, on the width and on the size of
-/// the text: nothing that it loads or that happens inside changes it.
+/// the text: nothing that it loads or that happens inside changes it, but the user who unfolds a card that is closed.
 public struct MessageBlockView: View {
     public enum Delivery: Sendable {
         /// Nothing was answered, or the server has it.
@@ -77,10 +83,21 @@ private struct BlockRow: View {
     /// What was just answered, until the conversation gives it back.
     @State private var given: BlockAnswer?
     @State private var failed: BlockAnswer?
+    /// Null: as `BlockDrafts` has it.
+    @State private var unfolds: Bool?
+
+    private var isUnfolded: Bool { unfolds ?? actions.drafts.unfolded.contains(block.id) }
 
     var body: some View {
+        // Not when it was refused: the user has to see what « Réessayer » would send.
+        let summary = delivery == .refused ? nil : CardSummary(block, content, isWaiting: delivery == .waiting)
         VStack(alignment: .leading, spacing: 0) {
-            view
+            if let summary {
+                FoldButton(summary: summary, isUnfolded: isUnfolded, action: fold)
+                if isUnfolded { view.padding(.top, 8) }
+            } else {
+                view
+            }
             if delivery == .refused { refusal }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -122,6 +139,13 @@ private struct BlockRow: View {
         default:
             WordsView(text: block.text)
         }
+    }
+
+    private func fold() {
+        let isUnfolded = !isUnfolded
+        actions.onFold()
+        if isUnfolded { actions.drafts.unfolded.insert(block.id) } else { actions.drafts.unfolded.remove(block.id) }
+        unfolds = isUnfolded
     }
 
     private func send(_ answer: BlockAnswer) {

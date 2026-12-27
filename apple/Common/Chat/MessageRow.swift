@@ -35,6 +35,14 @@ struct RowID: Hashable {
     var isText: Bool {
         if case .text = part { true } else { false }
     }
+
+    /// The user can unfold it.
+    var folds: Bool {
+        switch part {
+        case .work, .block: true
+        default: false
+        }
+    }
 }
 
 /// A message on screen, with its Markdown. Its views observe it: they change without the list.
@@ -73,18 +81,20 @@ final class MessageRow: Identifiable {
     var isUnfolded = false
     /// How many sub-agents it started.
     private(set) var agentCount = 0
+    /// The cards that came under what the agent had just said: they stay there until it says something else.
+    private var under: Set<String> = []
     /// In a sub-agent: what the agent says between its actions shows, whatever the user chose for the others.
     let saysAll: Bool
 
-    /// `blocks` were parsed away from the main thread.
-    init(_ content: Content, blocks: [MarkdownBlock], saysAll: Bool = false) {
+    /// `blocks` were parsed away from the main thread. `written` is what an answer under way already says.
+    init(_ content: Content, blocks: [MarkdownBlock], written: String = "", saysAll: Bool = false) {
         self.saysAll = saysAll
         id = content.message.id
         message = content.message
         delivery = content.delivery
         pendingAnswers = content.answers
         guard message.role == .agent else { return }
-        answer = message.isUnderWay ? AnswerText() : AnswerText(finished: blocks)
+        answer = message.isUnderWay ? AnswerText(writing: written) : AnswerText(finished: blocks)
     }
 
     enum WorkPart: Identifiable, Equatable {
@@ -119,17 +129,32 @@ final class MessageRow: Identifiable {
     }
 
     func update(_ content: Content, blocks: [MarkdownBlock]) {
-        let wasUnderWay = message.isUnderWay
+        let wasUnderWay = message.isUnderWay, known = message.blocks.map(\.id)
         (message, delivery, pendingAnswers) = (content.message, content.delivery, content.answers)
         guard let answer, message.role == .agent else { return }
         if message.isUnderWay {
             if !wasUnderWay { self.answer = AnswerText() }  // it runs again
+            if !answer.isEmpty { under.formUnion(message.blocks.map(\.id).filter { !known.contains($0) }) }
         } else if wasUnderWay {
-            answer.follow(message.text)
-            answer.finish(blocks)
+            under = []
+            // Over for a while: this device only hears of it now, and nobody is watching it being written.
+            let isOld = message.endedAt.map { Date.now.timeIntervalSince($0) > 5 } ?? false
+            if isOld || !answer.finish(message.text, blocks) { self.answer = AnswerText(finished: blocks) }
         } else if answer.blocks.map(\.content) != blocks {
             self.answer = AnswerText(finished: blocks)
         }
+    }
+
+    /// What the agent is writing.
+    func follow(_ text: String) {
+        if answer?.follow(text) == true { under = [] }
+    }
+
+    /// The cards that the agent waited for in the middle of its work, and that are closed: what it says since then comes after them.
+    var past: [RowID.Part] {
+        guard let answer else { return [] }
+        let waited = message.blocks.filter { !$0.open && ["question", "phone", "approval"].contains($0.type) }
+        return waited.filter { answer.isEmpty || !under.contains($0.id) }.map { .block($0.id) }
     }
 
     /// Its text is still coming on screen.
@@ -168,8 +193,10 @@ final class MessageRow: Identifiable {
             parts = [.event]
         } else if let answer {
             if actionCount > 0 || hasAsides { parts.append(.work) }
+            let past = past
+            parts += past
             if !message.isReminder { parts += (0..<Self.textRows(answer)).map(RowID.Part.text) }
-            parts += files + message.blocks.map { .block($0.id) }
+            parts += files + message.blocks.map { .block($0.id) }.filter { !past.contains($0) }
             if [.failed, .stopped, .interrupted].contains(message.status) { parts.append(.outcome) }
             if agentCount > 0 { parts.append(.agents) }
             if message.status == .done, !message.text.isEmpty, !answer.isWriting { parts.append(.actions) }
@@ -199,6 +226,12 @@ final class MessageRow: Identifiable {
     func isEmpty(_ part: RowID.Part) -> Bool {
         guard case .text(let block) = part, let answer else { return false }
         return block >= max(answer.blocks.count, 1)
+    }
+
+    /// It has no height until some text comes in it.
+    func waitsForText(_ part: RowID.Part) -> Bool {
+        guard case .text(let block) = part, block > 0, let answer, answer.isWriting else { return false }
+        return block >= answer.firstBlocks
     }
 
     /// The end of the text being written, which is where it grows.

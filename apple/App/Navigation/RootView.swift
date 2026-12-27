@@ -12,6 +12,7 @@ struct RootView: View {
             if let client = app.client {
                 TabsView(router: app.router)
                     .startsWithPhotos(app.router, client)
+                    .keepsLastPlace(app.router, client)
                     .environment(client)
                     .environment(app.router)
                     .onChange(of: client.agents.map(\.name), initial: true) { SubaShortcuts.refresh(client.agents) }

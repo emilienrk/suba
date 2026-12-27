@@ -40,6 +40,8 @@ public final class AnswerText {
     @ObservationIgnored private var ahead = 0
     /// The agent has nothing to add. The screen may still have to show some of it.
     @ObservationIgnored public private(set) var isOver = false
+    /// The blocks that were written before anyone looked.
+    @ObservationIgnored public private(set) var firstBlocks = 0
     /// The last blocks, once they are known.
     @ObservationIgnored private var end: [MarkdownBlock]?
     /// The blocks that changed since `takeChanged`: their rows have another height.
@@ -63,6 +65,7 @@ public final class AnswerText {
         live.append(text)
         show(live.blocks, from: 0)
         settled = live.settled.count
+        firstBlocks = blocks.count
     }
 
     /// Nothing was received: there may be some that the screen does not show yet.
@@ -72,15 +75,19 @@ public final class AnswerText {
     public var isBehind: Bool { isWriting && (!pace.isIdle || isOver) }
 
     /// `text` is the whole answer as it is known now. What it adds comes little by little. When the agent started again on
-    /// something else, the new text takes the place of the old one.
-    public func follow(_ text: String) {
-        if !text.utf8.starts(with: source.utf8) {
+    /// something else, the new text takes the place of the old one, and this returns true.
+    @discardableResult
+    public func follow(_ text: String) -> Bool {
+        let isAnother = !text.utf8.starts(with: source.utf8)
+        if isAnother {
             (source, pending, live, settled, pace, tail, ahead) = ("", "", LiveMarkdown(), 0, Pace(), Tail(), 0)
             changed.formUnion(blocks.indices)  // their rows are empty
             blocks.removeAll()
+            firstBlocks = 0
         }
         let added = String(decoding: text.utf8.dropFirst(source.utf8.count), as: UTF8.self)
         if !added.isEmpty { receive(added) }
+        return isAnother
     }
 
     public func receive(_ text: String) {
@@ -94,6 +101,18 @@ public final class AnswerText {
         isOver = true
         end = blocks
         pace.finish()
+    }
+
+    /// The same, with the whole answer. False when it is not what was being shown, even by a space: following it would write on the
+    /// screen, a second time, what the user has read.
+    public func finish(_ text: String, _ blocks: [MarkdownBlock]) -> Bool {
+        if text.utf8.starts(with: source.utf8) {
+            follow(text)
+        } else if text.isEmpty || !source.utf8.starts(with: text.utf8) {
+            return false
+        }
+        finish(blocks)
+        return true
     }
 
     public func takeChanged() -> Set<Int> {

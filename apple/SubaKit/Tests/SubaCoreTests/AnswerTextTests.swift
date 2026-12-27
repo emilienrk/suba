@@ -47,6 +47,16 @@ import Testing
         #expect(text.blocks.map(\.content) == MarkdownParser.blocks("# Le disque est plein\n\nVoilà."))
     }
 
+    /// What was read does not come a second time because the whole answer has a space less than what was written.
+    @Test func endsWithoutComingAgain() {
+        let text = AnswerText(writing: "Voilà.\n\nC’est fait. ")
+        let first = text.blocks[0]
+        #expect(text.finish("Voilà.\n\nC’est fait.", MarkdownParser.blocks("Voilà.\n\nC’est fait.")))
+        while text.isWriting { text.advance(1 / 60) }
+        #expect(text.blocks.count == 2 && text.blocks[0] === first)
+        #expect(!AnswerText(writing: " Voilà.").finish("Voilà.", []))
+    }
+
     /// A word has its place before it is seen, all of it, and what was seen never hides again.
     @Test func wordsAreLaidOutBeforeTheyAreSeen() {
         let source = "C’est la **principale** justification de la guerre. Avant les frappes de `juin 2025`, l’Iran avait accumulé de l’uranium enrichi."

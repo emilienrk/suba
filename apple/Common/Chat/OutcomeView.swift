@@ -17,7 +17,11 @@ struct OutcomeView: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(title, systemImage: symbol)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(row.message.status == .failed ? Palette.danger : Palette.muted)
+                .foregroundStyle(isLimit ? Palette.text : row.message.status == .failed ? Palette.danger : Palette.muted)
+            if isLimit {
+                Text(row.message.retryAt == nil ? "Ton message est gardé. Relance-le quand la limite sera passée." : "Ton message est gardé, et la réponse viendra toute seule.")
+                    .font(.subheadline).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            }
             if let date = row.message.retryAt {
                 line {
                     Text("Reprend à \(date, format: .dateTime.hour().minute())").font(.subheadline).foregroundStyle(Palette.muted)
@@ -25,7 +29,12 @@ struct OutcomeView: View {
                 }
                 .padding(.vertical, (24 - Touch.size) / 2)
             }
-            if row.message.status == .failed, let error = row.message.error, !error.isEmpty {
+            if isLimit {
+                // Without a time, only the engine may say when.
+                if row.message.retryAt == nil, let error = row.message.error, !error.isEmpty {
+                    Text(error).font(.footnote).foregroundStyle(Palette.muted).lineLimit(3).textSelection(.enabled)
+                }
+            } else if row.message.status == .failed, let error = row.message.error, !error.isEmpty {
                 DisclosureGroup {
                     Text(error).font(.footnote.monospaced()).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
                 } label: {
@@ -76,8 +85,17 @@ struct OutcomeView: View {
         .disabled(model.errand.isRunning || model.client.isOffline || model.working != nil)
     }
 
+    /// The subscription has no room left: nothing is broken.
+    private var isLimit: Bool { row.message.status == .failed && row.message.failure == .quota }
+
+    private var engine: String {
+        let name = row.message.backend ?? ""
+        return model.client.backends.first { $0.name == name }?.label ?? Backend.name(name)
+    }
+
     private var symbol: String {
         switch row.message.status {
+        case _ where isLimit: "hourglass"
         case .stopped: "stop.circle"
         case .interrupted: "bolt.slash"
         default: "exclamationmark.triangle"
@@ -90,7 +108,7 @@ struct OutcomeView: View {
         case .interrupted: "Coupé par un redémarrage du serveur"
         default:
             switch row.message.failure {
-            case .quota: "Le quota de ce moteur est épuisé"
+            case .quota: "Limite de \(engine) atteinte"
             case .login: "Ce moteur est déconnecté"
             case .timeout: "L’agent a mis trop de temps"
             default: "L’agent n’a pas pu répondre"
