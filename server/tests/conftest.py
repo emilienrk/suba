@@ -202,7 +202,8 @@ class Harness:
 
     def calls(self, agent: str | None = None) -> list[dict[str, Any]]:
         file = self.fakes / "calls.jsonl"
-        lines = file.read_text().splitlines() if file.exists() else []
+        # A fake may still be writing the last line: only those it has ended count.
+        lines = file.read_text().split("\n")[:-1] if file.exists() else []
         return [call for call in map(json.loads, lines) if agent in (None, call["agent"])]
 
     async def until(self, condition: Callable[[], Any], timeout: float = 6) -> Any:
