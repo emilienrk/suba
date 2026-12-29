@@ -48,8 +48,17 @@ class Updates:
         self._at = time.time()
         self._engine.store.set_setting(_LAST, {"results": self._results, "at": self._at})
 
+    def start(self) -> bool:
+        if self.running or self._step:
+            return False
+        self.running = True
+        self._engine.spawn(self._everything())
+        return True
+
     async def nightly(self) -> str:
         """The CLIs only. What failed, in words, or ""."""
+        if self.running or self._step:
+            return ""
         self._steps = list(self._engine.installed)
         try:
             await self._update_clis()
@@ -60,13 +69,10 @@ class Updates:
         return "\n".join(f"{one['name']} {one['before']} → {one['after']}: {one['problem']}. {one['detail']}"
                          for one in failed)
 
-    async def everything(self) -> None:
+    async def _everything(self) -> None:
         """The CLIs, then suba, which starts again when its own code changed."""
-        if self.running or self._step in ("waiting", "restarting"):
-            return
-        self.running = True
-        self._steps = [*self._engine.installed, "suba"]
         try:
+            self._steps = [*self._engine.installed, "suba"]
             await self._update_clis()
             self._step = "suba"
             changed = await self._update_suba()

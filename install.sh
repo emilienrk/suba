@@ -12,6 +12,9 @@ main() {
     fi
     local home="${SUBA_HOME:-$HOME/.suba}" repository="${SUBA_REPOSITORY:-https://github.com/emilienrk/suba}"
     local app="$home/app" bin="$HOME/.local/bin" extras=()
+    if [[ ":$PATH:" != *":$bin:"* ]]; then
+        echo 'To use suba in your shell, run: export PATH="$HOME/.local/bin:$PATH"'
+    fi
     export PATH="$bin:$PATH" SUBA_HOME="$home"
 
     command -v git >/dev/null || { echo "✗ git is missing: install it first" >&2; exit 1; }
@@ -35,6 +38,7 @@ main() {
     uv sync --managed-python --quiet --no-dev --inexact --project "$app/server" ${extras[@]+"${extras[@]}"}
     ln -sf "$app/server/.venv/bin/suba" "$bin/suba"
     echo "✓ The suba command is in $bin"
+    echo "  Add agents any time with suba install, or see all commands with suba --help."
 
     if (: </dev/tty) 2>/dev/null; then
         suba setup </dev/tty # stdin is this script

@@ -294,7 +294,7 @@ class Admin:
         return [{"level": check.level, "text": check.text} for check in checks]
 
     def update(self) -> None:
-        self._engine.spawn(self._updates.everything())
+        self._updates.start()
 
     async def export(self) -> Path:
         """An archive of everything but the secrets. The caller deletes it."""

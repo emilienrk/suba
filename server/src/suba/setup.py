@@ -40,54 +40,94 @@ WantedBy=default.target
 
 
 async def setup(paths: Paths) -> int:
-    """Returns the exit code."""
-    print(f"suba keeps its files in {paths.home}\n")
+    print(f"\nSuba  ·  {paths.home}")
     paths.home.mkdir(parents=True, exist_ok=True)
     paths.home.chmod(0o700)
     if not paths.env.exists():
         write_atomic(paths.env, "", 0o600)
     if not paths.config.exists():
         write_atomic(paths.config, _CONFIG)
-    if sys.stdin.isatty():
-        questions.ask(paths)
-    await _install_agents(list(create(load(paths), paths).values()))
+    if not sys.stdin.isatty():
+        await agents(paths)
+        print("\nRun `suba setup` in a terminal to finish.")
+        return 0
+    first = not questions.has_address(paths)
+    if not first:
+        options = {"install": "Install agents", **questions.SECTIONS, "service": "Start or restart the service"}
+        title = "What would you like to do?"
+        sections: set[str] = set()
+    else:
+        options = {k: v for k, v in questions.SECTIONS.items() if k != "address"}
+        print("Set up the server address, choose agents, then start the service.")
+        title = "Optional settings · you can add these later"
+        sections = {"address", "install"}
+    keys = list(options)
+    chosen = choose(title, list(options.values()), skip_first=first)
+    sections.update(keys[i] for i in chosen)
+    if not sections:
+        return 0
+
+    settings = sections.intersection(questions.SECTIONS)
+    if settings:
+        questions.ask(paths, frozenset(settings))
+    result = await install(paths) if "install" in sections else 0
+    restart = bool(settings - {"google"})
     if load(paths).api.url is None:
         print("\nNext: `suba setup` again, to give the address of this server.")
-    elif sys.stdin.isatty() and _yes("\nStart suba now, and at every boot?"):
-        return service(paths)
-    else:
-        print("\nNext: `suba service`, then `suba pair` to add your iPhone.")
-    return 0
+    elif "service" in sections or (restart and _yes("\nStart or restart suba now, and at every boot?")):
+        return service(paths) or result
+    elif restart:
+        print("\nNext: `suba service` to apply the settings.")
+    return result
 
 
 def _yes(question: str) -> bool:
     return input(f"{question} [Y/n] ").strip().lower() in ("", "y", "yes")
 
 
-async def _install_agents(agents: list[Backend]) -> None:
-    """Show the CLIs, and offer to install the missing ones."""
-    missing = await _show_agents(agents)
-    if not missing or not sys.stdin.isatty():
-        return
-    chosen = [missing[place] for place in choose("\nInstall which ones?", [agent.label for agent in missing])]
+async def agents(paths: Paths) -> int:
+    await _show_agents(list(create(load(paths), paths).values()))
+    return 0
+
+
+async def install(paths: Paths, names: list[str] | None = None) -> int:
+    backends = create(load(paths), paths)
+    targets = [backends[name] for name in dict.fromkeys(names)] if names else list(backends.values())
+    missing = await _show_agents(targets)
+    chosen = [agent for agent in missing if not agent.settings.path]
+    failed = bool(names) and (len(chosen) != len(missing) or any(not agent.settings.enabled for agent in targets))
+    if not names and chosen:
+        if not sys.stdin.isatty():
+            print("Specify the agents to install, for example: suba install codex", file=sys.stderr)
+            return 1
+        places = choose("Install agents", [agent.label for agent in chosen])
+        chosen = [chosen[i] for i in places]
     for agent in chosen:
-        print(f"\n→ Installing {agent.label}")
+        print(f"\n→ Installing {agent.label}", flush=True)
         script = f"set -o pipefail; curl -fsSL {agent.installer} | CODEX_NON_INTERACTIVE=1 bash"
         if subprocess.run(["bash", "-c", script], stdin=subprocess.DEVNULL, check=False).returncode:
-            print(f"✗ {agent.label} was not installed")
-    if chosen:
-        await _show_agents(agents)
+            print(f"✗ {agent.label} was not installed", file=sys.stderr)
+            failed = True
+    if chosen and await _show_agents(chosen):
+        failed = True
+    return int(failed)
 
 
 async def _show_agents(agents: list[Backend]) -> list[Backend]:
-    """Returns the missing ones."""
-    print("\nAgents:")
+    """Return agents that need installation or repair. Login is a separate step."""
+    print("\nAgents")
     missing = []
     for agent in agents:
-        if problem := await agent.version_problem():
+        if not agent.settings.enabled:
+            problem = "disabled in config.yaml"
+        elif problem := await agent.version_problem():
             missing.append(agent)
-        else:
-            problem = await agent.login_problem()
+            if agent.settings.path:
+                problem += " · check the custom path in config.yaml"
+            else:
+                problem += f" · suba install {agent.name}"
+        elif problem := await agent.login_problem():
+            problem += " · Réglages › Quotas › Reconnecter"
         print(f"  {'·' if problem else '✓'} {agent.label}: {problem or 'ready'}")
     return missing
 
@@ -107,7 +147,7 @@ def service(paths: Paths) -> int:
         if not _succeeds(command):
             print(f"✗ This failed, run it yourself: {' '.join(command)}", file=sys.stderr)
             return 1
-    print(f"✓ suba runs, and starts with the machine.\n  Logs: journalctl --user -u {SERVICE} -f\n"
+    print("✓ suba runs, and starts with the machine.\n  Logs: suba logs -f\n"
           "  Next: `suba doctor` to check everything, then `suba pair` to add your iPhone.")
     return 0
 

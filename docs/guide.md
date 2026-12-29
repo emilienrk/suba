@@ -26,12 +26,25 @@ run as root. It installs [uv](https://docs.astral.sh/uv/) if it is missing, and 
 
 | | |
 |---|---|
-| `suba setup` | Asks for the settings, and offers to install the missing agents. The installer runs it. Run it again to change an answer. |
+| `suba setup` | Guides the first install. Once the address is set, choose just the sections to change. |
+| `suba agents` | Lists the agents, whether they are signed in, and how to fix missing installations. |
+| `suba install` | Opens the agent menu. Give names to skip the menu, e.g. `suba install codex claude`. |
+| `suba status` | Checks whether the local server responds. |
+| `suba logs` | Shows the last 50 service log entries. Add `-f` to follow new entries. |
+| `suba update` | Asks the running server to [update the agents and itself](#updates). |
+| `suba --version` | Shows the installed version of the command. |
 | `suba service` | Runs the server with systemd, now and at every boot. Run it again to restart. |
 | `suba pair` | Shows the QR code that pairs an iPhone, and the link that pairs a Mac. |
 | `suba doctor` | Checks the installation. |
 | `suba run` | Runs the server in the foreground. |
 | `suba uninstall` | Removes suba, and your data if you want. |
+
+Move with ↑ ↓ and press Enter to choose one item. For several, mark each with Space or its number, then press Enter.
+Use **q** to skip. In a plain terminal, type numbers separated by spaces or commas, or press Enter to skip.
+
+`suba install` accepts `claude`, `agy` (Antigravity), `opencode` and `codex`. It skips working installations, even when
+signed out. In that case, open **Réglages › Quotas** in the app and use **Reconnecter**. If you have disabled an agent
+or set a custom path, check its entry in `config.yaml` before installing it.
 
 For the other settings, write only what you change in `~/.suba/config.yaml`, then restart with `suba service`.
 [`config.example.yaml`](../server/config.example.yaml) lists every setting with its default value. An unknown setting is an error.
@@ -350,8 +363,10 @@ curl -H "X-Webhook-Secret: $WEBHOOK_SECRET" -d '{"status": "down"}' http://127.0
 The CLIs update every night at 4:00, and each new version is tried with a real message. `updates` in `config.yaml` changes the time, or
 turns this off.
 
-Suba itself only updates when you ask: **Réglages › Serveur › Mettre à jour**. It updates the CLIs, then the server, which waits for the
-agents to finish before it restarts. If the new version cannot load, the former one is put back. Before a version that changes the
+Run `suba update` on the server or choose **Réglages › Serveur › Mettre à jour** in the app.
+Both update the CLIs, then the server. Ctrl+C stops watching in the terminal and the update continues.
+Under systemd the server waits for agents to finish before restarting if needed. If you use `suba run`, restart it yourself.
+If the new version cannot load, the former one is put back. Before a version that changes the
 database, the server copies it to `~/.suba/data.db.before-update`: an older version can only open that one. To go back, stop the server,
 put it in place of `data.db`, and delete `data.db-wal` and `data.db-shm`. The copy goes after 7 days, for it holds what you delete. The app does not update itself: pull
 the repository, and build it again.
@@ -377,7 +392,7 @@ the repository, and build it again.
 `suba doctor` on the server, or **Réglages › Serveur › Lancer le diagnostic**, checks the installation. The logs:
 
 ```sh
-journalctl --user -u suba.service -f
+suba logs -f
 ```
 
 ## Uninstall

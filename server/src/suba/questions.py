@@ -15,19 +15,42 @@ from .vault import GOOGLE_KEY, Vault
 _HEADERS = {"CF-Access-Client-Id": "SUBA_ACCESS_ID", "CF-Access-Client-Secret": "SUBA_ACCESS_SECRET"}
 _REMOVE = "-"
 
+SECTIONS = {"address": "Server address and proxy", "access": "Cloudflare Access",
+            "apple": "Apple notifications", "google": "Google voices"}
 
-def ask(paths: Paths) -> None:
+
+def _settings(paths: Paths) -> dict[str, Any]:
+    # Setup must still open when a Cloudflare secret is missing from .env.
+    try:
+        raw: dict[str, Any] = yaml.safe_load(read_text(paths.config) or "") or {}
+    except yaml.YAMLError as error:
+        raise ConfigError(f"config.yaml is not valid YAML: {error}") from error
+    if not isinstance(raw, dict) or not isinstance(raw.get("api") or {}, dict):
+        raise ConfigError("Expected a mapping for config.yaml and its api section")
+    return raw
+
+
+def has_address(paths: Paths) -> bool:
+    return bool((_settings(paths).get("api") or {}).get("url"))
+
+
+def ask(paths: Paths, sections: frozenset[str] = frozenset(SECTIONS)) -> None:
     print("\nSettings. Enter keeps what is there, or skips the question. - removes it. `suba setup` asks again.")
-    raw: dict[str, Any] = yaml.safe_load(read_text(paths.config) or "") or {}
+    raw = _settings(paths)
     before, vault = yaml.safe_dump(raw), Vault(paths)
-    api = raw.setdefault("api", None) or {}
-    _address(api)
-    if api.get("url"):
+    api = raw.get("api") or {}
+    if "address" in sections:
+        _address(api)
+    if "access" in sections and api.get("url"):
         _access(api, vault)
-    raw["api"] = api
-    _apple(raw, paths)
-    _google(vault)
-    raw = {name: value for name, value in raw.items() if value not in (None, {})}
+    if api:
+        raw["api"] = api
+    else:
+        raw.pop("api", None)
+    if "apple" in sections:
+        _apple(raw, paths)
+    if "google" in sections:
+        _google(vault)
     if yaml.safe_dump(raw) != before:
         _write(paths, raw)
 
@@ -118,7 +141,7 @@ def _apple(raw: dict[str, Any], paths: Paths) -> None:
     while True:
         file = _line("  File", push.get("key", ""))
         if not file:
-            raw["push"] = None
+            raw.pop("push", None)
             return
         path = Path(file.strip("'\"")).expanduser()
         text = read_text(path) or ""

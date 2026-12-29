@@ -42,10 +42,10 @@ The app is in French only.
 curl -fsSL https://raw.githubusercontent.com/emilienrk/suba/main/install.sh | bash
 ```
 
-It installs Python and the server in `~/.suba`, then asks for the settings: the https address, the service token of Cloudflare Access
-if you use it, and the keys for the notifications and the voices. Enter skips what you do not have. Then tick the agents to
-install, and let it start the server, now and at every boot. For [the voice](docs/guide.md#voice), put `SUBA_EXTRAS="tts stt"` before
-`bash`.
+The installer puts Python and the server in `~/.suba`. Skip optional settings with Enter, or select Cloudflare Access,
+notifications or voices. Give the https address, choose the agents and let Suba start now and at every boot.
+Use ↑ ↓ and Enter for one item, or mark several with Space or their numbers and press Enter. Press **q** to skip a menu.
+For [voice](docs/guide.md#voice), put `SUBA_EXTRAS="tts stt"` before `bash`.
 
 Two things are left:
 
@@ -53,7 +53,14 @@ Two things are left:
    `flush_interval -1`. The guide has [the whole block](docs/guide.md#proxy-and-cloudflare-access).
 2. `suba doctor` checks everything, the public address included.
 
-`suba setup` asks the questions again, with your answers already there.
+### Add an agent later
+
+On the server, run `suba install codex` to add Codex, or `suba install` to choose from a menu.
+Check `suba agents`, then sign in from **Réglages › Quotas › Reconnecter** in the app.
+Your settings and conversations stay in place.
+
+Once the address is set, `suba setup` opens a menu to change just the settings you choose.
+See [all server commands](docs/guide.md#the-server), including `suba update`, `suba status` and `suba logs -f`.
 
 ## Install the app
 

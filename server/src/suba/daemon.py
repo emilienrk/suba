@@ -101,7 +101,7 @@ async def serve(paths: Paths, config: Config) -> AsyncIterator[Suba]:
             pilot = Pilot(store, engine, service, admin, asking)
             tools = Tools(store, engine, service, asking, attachments, scheduler, pilot,
                           Delegation(store, engine, service))
-            requests = LocalRequests(tools, incognito, auth)
+            requests = LocalRequests(tools, incognito, auth, updates)
             relays = Relays(config.api.relay, vault)
             listener = socket.create_server((config.api.host, config.api.port))
             local = await ipc.serve(paths.socket, requests.answer)
@@ -182,15 +182,20 @@ async def _keep_house(service: Service) -> None:
 class LocalRequests:
     """What comes through the local socket: the tools of the agents, and the `suba` command."""
 
-    def __init__(self, tools: Tools, incognito: Incognito, auth: Auth) -> None:
+    def __init__(self, tools: Tools, incognito: Incognito, auth: Auth, updates: Updates) -> None:
         self._tools = tools
         self._incognito = incognito
         self._auth = auth
+        self._updates = updates
 
     async def answer(self, request: dict[str, Any]) -> dict[str, Any]:
         operation = request.get("op")
         if operation == "ping":
             return {"text": "pong"}
+        if operation in ("start-update", "update-status") and "agent" not in request:
+            if operation == "start-update" and not self._updates.start():
+                return {"error": "An update is already in progress."}
+            return self._updates.view()
         if operation == "pair":
             return {"code": self._auth.new_code()}
         if operation == "paired":

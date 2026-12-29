@@ -1,9 +1,9 @@
 """Setup, the service, the checks, the removal, and the relay to other services."""
 
+import asyncio
 import json
 import os
 import pty
-import re
 import select
 import subprocess
 import sys
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from suba import cli, doctor, questions, setup, uninstall
+from suba import choose, cli, doctor, questions, setup, uninstall, updates
 from suba.config import PushConfig, load
 from suba.daemon import AlreadyRunning, Lock
 from suba.paths import Paths
@@ -101,15 +101,15 @@ def test_the_questions_keep_the_other_settings(home: Path, monkeypatch: pytest.M
 
 
 def test_a_list_to_tick() -> None:
-    def ticked(keys: bytes) -> str:
+    def ticked(*keys: bytes) -> str:
         terminal, entry = pty.openpty()
         code = "from suba.choose import choose; print(choose('Which ones?', ['one', 'two', 'three']))"
-        child = subprocess.Popen([sys.executable, "-c", code], stdin=entry, stdout=entry, stderr=entry)
+        child = subprocess.Popen([sys.executable, "-c", code], stdin=entry, stdout=entry, stderr=entry, env={**os.environ, "TERM": "xterm"})
         os.close(entry)
         shown = b""
         while b"three" not in shown:
             shown += os.read(terminal, 1000)
-        for key in re.findall(rb"\x1b\[.|.", keys, re.S):
+        for key in keys:
             os.write(terminal, key)
             time.sleep(0.05)
         while select.select([terminal], [], [], 5)[0]:
@@ -124,10 +124,14 @@ def test_a_list_to_tick() -> None:
         os.close(terminal)
         return shown.decode()
 
-    assert "[]" in ticked(b"\r")
+    assert "[0]" in ticked(b"\r")
+    assert "[]" in ticked(b"q")
+    assert "[1]" in ticked(b"\x1b", b"[", b"B\r")
+    assert "[0, 2]" in ticked(b"31\r")
+    assert "[]" in ticked(b"22\r")
     shown = ticked(b" \x1b[B\x1b[B \r")
-    assert "[0, 2]" in shown and "❯ ◉ three" in shown
-    assert "[1]" in ticked(b"\x1b[A  \x1b[A \r")  # it goes round, and Space unticks
+    assert "[0, 2]" in shown and "❯ 3  [x] three" in shown
+    assert "[1]" in ticked(b"\x1b[A\x1b[A\x1b[A \r")
     assert "KeyboardInterrupt" in ticked(b" \x03")
 
 
@@ -143,8 +147,8 @@ async def test_setup_installs_the_missing_agents(home: Path, monkeypatch: pytest
         file.chmod(0o700)
         return subprocess.CompletedProcess(command, 0)
 
-    left = answer(monkeypatch, "", "", "")  # no address, no key
-    monkeypatch.setattr(setup, "choose", lambda _, options: [options.index("Codex")])
+    left = answer(monkeypatch, "")
+    monkeypatch.setattr(setup, "choose", lambda _, options, skip_first=False: [] if skip_first else [options.index("Codex")])
     monkeypatch.setattr(subprocess, "run", install)
     assert await setup.setup(Paths(home / "suba")) == 0
     output = capsys.readouterr().out
@@ -278,3 +282,95 @@ async def test_relay(suba: Harness, neighbour: tuple[int, list[dict[str, object]
     del client.http.headers["Authorization"]
     await refused(client.call("GET", "/relay/pages/x"), "unauthorized", 401)
     assert len(seen) == 2
+
+
+def test_plain_menu(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TERM", "dumb")
+    left = answer(monkeypatch, "7", "a", "1, 3 1", "")
+    assert choose.choose("Agents", ["A", "B", "C"]) == [0, 2]
+    assert choose.choose("Agents", ["A", "B"]) == []
+    assert not left
+
+
+async def test_return_to_setup(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = Paths(home)
+    original = "# leave me alone\napi: {url: https://example.com}\n"
+    paths.config.write_text(original)
+    paths.env.write_text("OTHER=test\n")
+    answer(monkeypatch)
+    menus = []
+
+    def select_first(title: str, options: list[str], *, skip_first: bool = False) -> list[int]:
+        assert not skip_first
+        menus.append(options)
+        return [0] if len(menus) == 1 else []
+
+    monkeypatch.setattr(setup, "choose", select_first)
+    assert await setup.setup(paths) == 0
+    assert menus[0][0] == "Install agents" and "Codex" in menus[1]
+    assert paths.config.read_text() == original and paths.env.read_text() == "OTHER=test\n"
+
+
+async def test_install_by_name(home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    paths = Paths(home)
+    paths.config.write_text("backends: {agy: {enabled: false}, claude: {path: /missing/claude}}")
+    calls = []
+
+    def install(command: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(command[-1])
+        return subprocess.CompletedProcess(command, 1)
+
+    monkeypatch.setattr(subprocess, "run", install)
+    assert await setup.install(paths, ["agy", "claude"]) == 1
+    assert not calls
+    assert await setup.install(paths, ["codex", "codex"]) == 1
+    assert len(calls) == 1 and "chatgpt.com/codex" in calls[0]
+    binary = home / ".local/bin/codex"
+    binary.parent.mkdir(parents=True)
+    binary.write_text('#!/bin/sh\n[ "$1" = --version ] || exit 1\necho "codex 1.0"\n')
+    binary.chmod(0o700)
+    assert await setup.install(paths, ["codex"]) == 0
+    assert len(calls) == 1 and "Reconnecter" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("fails", [True, False])
+async def test_cli_update(suba: Harness, monkeypatch: pytest.MonkeyPatch, fails: bool, capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli._run("status", suba.paths) == 1
+    assert cli._run("update", suba.paths) == 1
+    await suba.start()
+    for backend in suba.engine.backends.values():
+        monkeypatch.setattr(backend.settings, "enabled", False)
+
+    async def capture(command: list[str], **_: object) -> tuple[int, str]:
+        if fails and "pull" in command:
+            return 1, "cannot pull"
+        return 0, "abcd"
+
+    monkeypatch.setattr(updates, "capture", capture)
+    assert await asyncio.to_thread(cli._run, "status", suba.paths) == 0
+    assert await asyncio.to_thread(cli._run, "update", suba.paths) == int(fails)
+    assert ("cannot pull" if fails else "✓ suba") in capsys.readouterr().out
+
+
+async def test_setup_only_google(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = Paths(home)
+    original = "# keep this\napi: {url: https://example.com}\n"
+    paths.config.write_text(original)
+    monkeypatch.setenv("TERM", "dumb")
+    left = answer(monkeypatch, "5", "voice-key")
+    assert await setup.setup(paths) == 0
+    assert not left and Vault(paths).value(GOOGLE_KEY) == "voice-key" and paths.config.read_text() == original
+
+
+def test_logs(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+
+    def journal(command: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(subprocess, "run", journal)
+    monkeypatch.setattr(sys, "argv", ["suba", "logs", "-f"])
+    with pytest.raises(SystemExit) as exit:
+        cli.main()
+    assert exit.value.code == 0 and calls == [["journalctl", "--user", "-u", "suba.service", "-n", "50", "--no-pager", "--follow"]]
