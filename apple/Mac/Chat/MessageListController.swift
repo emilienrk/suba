@@ -65,7 +65,8 @@ final class MessageListController: NSViewController {
         list.firstHeight = { [unowned self] id in
             model.row(id.message)?.waitsForText(id.part) == true ? 0 : nil
         }
-        list.onUserScroll = { [unowned self] in following = list.offset - list.bottom < 12 ? .newest : .nothing }
+        // On the way up, not even a little: a wheel says nothing of when it ends, and the list would take back its first notch.
+        list.onUserScroll = { [unowned self] in following = list.offset - list.bottom < (list.goesDown ? 12 : 1) ? .newest : .nothing }
         list.onScroll = { [unowned self] in scrolled() }
         list.onHover = { [unowned self] in hovered($0) }
         let center = NotificationCenter.default

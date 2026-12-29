@@ -152,6 +152,7 @@ final class TasksTests: TrialCase {
         for _ in 0..<4 where !chip.isHittable { app.scrollViews.firstMatch.swipeLeft() }
         chip.tap()
         XCTAssert(discussion(name).waitForExistence(timeout: 5))
+        try shoot("automatic")
         discussion(name).tap()
         try await eventually("its runs are not there") { runs.count == 2 }
         runs.firstMatch.tap()

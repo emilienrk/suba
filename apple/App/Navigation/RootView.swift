@@ -60,7 +60,7 @@ struct TabsView: View {
     var body: some View {
         TabView(selection: $router.tab) {
             Tab(value: Router.Tab.discussions) { DiscussionsScreen() } label: { label("Discussions", .discussions) }.badge(unread)
-            Tab(value: Router.Tab.tasks) { TasksScreen() } label: { label("Tâches", .tasks) }.badge(client.tasks.over.count)
+            Tab(value: Router.Tab.tasks) { TasksScreen().tabs(isHidden: router.tasks.last?.isTask == false) } label: { label("Tâches", .tasks) }.badge(client.tasks.over.count)
             Tab(value: Router.Tab.files) { FilesScreen() } label: { label("Fichiers", .files) }
             Tab(value: Router.Tab.settings) { SettingsScreen() } label: { label("Réglages", .settings) }
         }
@@ -68,6 +68,29 @@ struct TabsView: View {
         .task { do { for try await count in client.store.followingUnread() { unread = count } } catch {} }
         .tabViewBottomAccessory(isEnabled: needsEngine) { ConnectEngine { router.open(.usage) } }
         .task(id: client.isConnected) { if client.isConnected { await client.loadBackends() } }
+    }
+}
+
+extension View {
+    /// By the path, and not by the conversation itself: the tabs would only come back once it is wholly gone. On the whole of a
+    /// tab, as this wins over what is inside.
+    func tabs(isHidden: Bool) -> some View { modifier(TabsHiding(isWanted: isHidden)) }
+}
+
+/// Just after the path has changed, and not with it: when another tab was on the screen, iOS would empty the path.
+private struct TabsHiding: ViewModifier {
+    let isWanted: Bool
+    @State private var isHidden: Bool
+
+    init(isWanted: Bool) {
+        self.isWanted = isWanted
+        _isHidden = State(initialValue: isWanted)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .toolbarVisibility(isHidden ? .hidden : .automatic, for: .tabBar)
+            .task(id: isWanted) { isHidden = isWanted }
     }
 }
 

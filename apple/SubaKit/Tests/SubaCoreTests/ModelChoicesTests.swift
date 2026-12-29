@@ -1,3 +1,4 @@
+import Foundation
 @testable import SubaCore
 import Testing
 
@@ -21,7 +22,7 @@ struct ModelChoicesTests {
         #expect(choices.pinned(of: engine).map(\.id) == ["a", "c"] && choices.hidden(of: engine).isEmpty)
         choices.hide("c", of: engine)
         #expect(choices.pinned(of: engine).map(\.id) == ["a"] && choices.hidden(of: engine).map(\.id) == ["c"])
-        #expect(ModelChoices(rawValue: choices.rawValue) == choices)
+        #expect(try Wire.decode(from: Wire.encode(choices)) == choices)
     }
 
     @Test func aNewModelShows() {
@@ -32,6 +33,20 @@ struct ModelChoicesTests {
         #expect(choices.others(of: later).map(\.id) == ["new"] && choices.hidden(of: later).map(\.id) == ["b", "c"])
         choices.showAll(of: later)
         #expect(choices.others(of: later).map(\.id) == ["b", "c", "new"] && choices.pinned(of: later).map(\.id) == ["a"])
-        #expect(ModelChoices(rawValue: "not json") == nil)
+    }
+
+    /// The names of the models are keys, that must cross the network as they are.
+    @Test func theUsualEfforts() throws {
+        let engine = engine("opencode", "test/one_two", "b")
+        // As it was kept before there were any.
+        var choices: ModelChoices = try Wire.decode(from: Data(#"{"opencode": {"pinned": ["b"], "hidden": []}}"#.utf8))
+        #expect(choices.pinned(of: engine).map(\.id) == ["b"] && choices.effort(of: engine) == nil)
+        choices.setEffort("low", of: engine)
+        choices.setEffort("max", for: "test/one_two", of: engine)
+        let text = String(decoding: try Wire.encode(choices), as: UTF8.self)
+        #expect(text == #"{"opencode":{"effort":"low","efforts":{"test/one_two":"max"},"hidden":[],"pinned":["b"]}}"#)
+        #expect(try Wire.decode(from: Data(text.utf8)) == choices)
+        choices.setEffort(nil, for: "test/one_two", of: engine)
+        #expect(choices.effort("test/one_two", of: engine) == nil && choices.effort(of: engine) == "low")
     }
 }

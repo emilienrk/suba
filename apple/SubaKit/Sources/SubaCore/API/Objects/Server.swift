@@ -59,6 +59,8 @@ public struct DeviceChanges: Encodable, Equatable, Sendable {
 public struct ServerSettings: Codable, Equatable, Sendable {
     /// Null: never.
     public var archiveAfterDays: Int?
+    /// Null: the server is too old to keep them. Empty: nothing was ever chosen.
+    public var modelChoices: ModelChoices?
 }
 
 /// One of the CLIs.
@@ -92,12 +94,6 @@ public struct Backend: Codable, Identifiable, Equatable, Sendable {
 
     /// It can answer: installed, and signed in.
     public var isReady: Bool { installed && (problem == .none || problem == .outdated) }
-
-    /// « Sonnet 5.6 » for `claude-sonnet-5-6`, which is what an answer says. The others stay as they are.
-    public static func modelName(_ id: String) -> String {
-        guard let parts = id.wholeMatch(of: /claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?/)?.output else { return id }
-        return "\(parts.1.capitalized) \(parts.2)" + (parts.3.map { ".\($0)" } ?? "")
-    }
 }
 
 /// An attempt to sign a CLI in.
@@ -242,6 +238,15 @@ public struct ServerStatus: Codable, Equatable, Sendable {
 
         public var running: Bool
         public var results: [Result]
+        // Null: the server is too old to say it.
+        /// The names of what is updated, in order.
+        public var steps: [String]?
+        /// The present one, or `waiting` for the agents, then `restarting`. Empty when nothing is under way.
+        public var step: String?
+        /// When the last one ended.
+        public var at: Date?
+
+        public var isUnderWay: Bool { running || step?.isEmpty == false }
     }
 
     public struct Check: Codable, Equatable, Sendable {

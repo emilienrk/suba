@@ -157,6 +157,32 @@ struct FolderMenu<Label: View>: View {
     }
 }
 
+extension View {
+    /// Before some files are deleted for good.
+    func deletes(_ files: Binding<[File]?>, _ delete: @escaping ([File]) -> Void) -> some View {
+        let some = files.wrappedValue ?? []
+        return confirmationDialog(
+            some.count == 1 ? Text("Supprimer « \(some[0].title) » ?") : Text("Supprimer \(some.count) fichiers ?"),
+            isPresented: Binding { files.wrappedValue != nil } set: { if !$0 { files.wrappedValue = nil } }, titleVisibility: .visible,
+            presenting: files.wrappedValue
+        ) { files in
+            Button("Supprimer", role: .destructive) { delete(files) }
+        } message: { files in
+            Text(files.count == 1 ? "Il est effacé du serveur et de tes appareils. Le message d’où il vient reste."
+                : "Ils sont effacés du serveur et de tes appareils. Les messages d’où ils viennent restent.")
+        }
+    }
+}
+
+extension Errand {
+    func delete(_ files: [File], from list: FileList?, then: @escaping () -> Void) {
+        run([.invalid: String(localized: "Ton serveur est trop ancien pour supprimer des fichiers.")]) {
+            try await list?.delete(files.map(\.id))
+            then()
+        }
+    }
+}
+
 extension File.Kind {
     /// Those that can be looked for.
     fileprivate static let several: [Self] = [.page, .image, .video, .document, .audio, .voice]

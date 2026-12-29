@@ -48,6 +48,8 @@ private struct FileBrowser: View {
     @State private var newFolder: String?
     /// What goes in the folder whose name is asked for. Empty: they are chosen next.
     @State private var naming: [File]?
+    /// Those that the user is asked about.
+    @State private var deleting: [File]?
     @State private var name = ""
     @State private var errand = Errand()
     @State private var shared: Shared?
@@ -110,6 +112,7 @@ private struct FileBrowser: View {
             Button("Annuler", role: .cancel) { name = "" }
             Button("Continuer") { make(files) }.disabled(FilePage.Folder.name(name) == nil)
         }
+        .deletes($deleting) { files in errand.delete(files, from: list) { leave() } }
         .alert(errand)
         .sheet(item: $shared) { ShareSheet(urls: $0.urls) }
         .animation(.easeOut(duration: 0.2), value: chosen == nil)
@@ -173,6 +176,7 @@ private struct FileBrowser: View {
             }
             .disabled(client.isOffline)
         }
+        Button("Supprimer", systemImage: "trash", role: .destructive) { deleting = [file] }.disabled(client.isOffline || errand.isRunning)
     }
 
     /// « Page · Coach », « Image · toi ».
@@ -219,11 +223,15 @@ private struct FileBrowser: View {
                 .disabled(chosen.isEmpty || errand.isRunning || client.isOffline)
                 Spacer()
             }
+            Button("Supprimer", systemImage: "trash", role: .destructive) { deleting = chosen }
+                .disabled(chosen.isEmpty || errand.isRunning || client.isOffline)
+            Spacer()
             if errand.isRunning {
                 ProgressView()
             } else {
-                // With very large texts, iOS would put it away behind « … ».
-                Button(chosen.isEmpty || typeSize.isAccessibilitySize ? "Partager" : "Partager \(chosen.count)") { share(chosen) }.disabled(chosen.isEmpty)
+                // In words, there is no room for it: iOS would put it away behind « … ».
+                Button("Partager", systemImage: "square.and.arrow.up") { share(chosen) }.disabled(chosen.isEmpty)
+                    .accessibilityLabel(chosen.isEmpty ? "Partager" : "Partager \(chosen.count)")
             }
         }
     }
@@ -245,10 +253,14 @@ private struct FileBrowser: View {
     private func put(_ files: [File], in folder: String?) {
         errand.run {
             try await list?.put(files.map(\.id), in: folder)
-            stop()
-            // There is no empty folder.
-            if self.folder != nil, list?.files.isEmpty == true, !query.isNarrowed { dismiss() }
+            leave()
         }
+    }
+
+    private func leave() {
+        stop()
+        // There is no empty folder.
+        if folder != nil, list?.files.isEmpty == true, !query.isNarrowed { dismiss() }
     }
 
     /// Those that are not on the iPhone come first.

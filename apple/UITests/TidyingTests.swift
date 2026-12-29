@@ -67,6 +67,7 @@ final class TidyingTests: TrialCase {
 
     func testTheMenuOfAConversation() async throws {
         FaceID.enroll()
+        choices = ["-lastMessages", "YES"]  // what a lock has to hide
         let title = "Menu \(Int.random(in: 0..<1_000_000))", new = "Autre \(Int.random(in: 0..<1_000_000))"
         _ = try await conversation(title)
         try launchPaired()

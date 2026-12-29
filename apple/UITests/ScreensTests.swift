@@ -28,8 +28,10 @@ final class ScreensTests: TrialCase {
         app.buttons["work"].firstMatch.tap()
         waitFor("ls projects")
         try shoot("\(theme)-chat")
-        text("Le disque est plein").press(forDuration: 1)
-        XCTAssert(app.buttons["Partager"].firstMatch.waitForExistence(timeout: 5))
+        // By its first line. Unfolded, the steps push what is next under the field.
+        app.buttons["work"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.1)).tap()
+        app.buttons["more"].firstMatch.tap()
+        XCTAssert(app.buttons["Sélectionner le texte"].waitForExistence(timeout: 5))
         try await Task.sleep(for: .seconds(0.5))
         try shoot("\(theme)-menu")
         app.buttons["Copier"].firstMatch.tap()

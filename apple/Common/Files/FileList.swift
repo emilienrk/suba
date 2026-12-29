@@ -115,4 +115,17 @@ final class FileList {
         })
         if self.files.isEmpty { await loadMore() }
     }
+
+    func delete(_ files: [String]) async throws {
+        try await client.api.deleteFiles(files)
+        let page = try? await client.api.filePage()
+        if let page {
+            folders = page.folders
+            await client.files.remember(page)
+        }
+        // The copy of a conversation that continues elsewhere takes the place of the one that is gone.
+        let known = Set(found.map(\.id)), new = page?.files.filter { !known.contains($0.id) } ?? []
+        show((found.filter { !files.contains($0.id) } + new).sorted { $0.createdAt > $1.createdAt })
+        if self.files.isEmpty { await loadMore() }
+    }
 }

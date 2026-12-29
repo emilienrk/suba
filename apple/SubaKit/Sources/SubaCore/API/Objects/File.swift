@@ -32,6 +32,8 @@ public struct File: Codable, Identifiable, Equatable, Sendable {
     public var createdAt: Date
     /// Null: in none. An older server does not say it.
     public var folder: String?
+    /// The user erased its content: only its name is left. An older server does not say it.
+    public var deleted: Bool?
 
     // Only in the list of all the files.
     public var message: String?
@@ -40,6 +42,8 @@ public struct File: Codable, Identifiable, Equatable, Sendable {
 }
 
 extension File {
+    public var isDeleted: Bool { deleted == true }
+
     /// As the server will give it, once it has its message.
     public init(_ file: NewFile, at date: Date) {
         self.init(id: file.id, kind: file.kind, name: file.name, mime: file.mime, size: file.size, info: file.info, complete: false, createdAt: date)

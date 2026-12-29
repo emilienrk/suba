@@ -1,22 +1,38 @@
 import Foundation
 
-/// By engine, the models that the user pinned and those that they hid. One that is new to an engine is shown.
-/// As a text, to stay in the preferences of the app.
-public struct ModelChoices: RawRepresentable, Equatable, Sendable {
+/// By engine, the models that the user pinned, those that they hid, and the usual efforts. A model that is new to an engine is shown.
+public struct ModelChoices: Codable, Equatable, Sendable {
     private struct Engine: Codable, Equatable {
         var pinned: [String] = [], hidden: [String] = []
+        /// When neither the conversation, the agent nor the model says one.
+        var effort: String?
+        /// By model.
+        var efforts: [String: String] = [:]
+
+        init() {}
+
+        init(from decoder: Decoder) throws {  // the choices that stayed on the device have no effort
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            pinned = try container.decodeIfPresent([String].self, forKey: .pinned) ?? []
+            hidden = try container.decodeIfPresent([String].self, forKey: .hidden) ?? []
+            effort = try container.decodeIfPresent(String.self, forKey: .effort)
+            efforts = try container.decodeIfPresent([String: String].self, forKey: .efforts) ?? [:]
+        }
     }
 
     private var engines: [String: Engine] = [:]
 
     public init() {}
 
-    public init?(rawValue: String) {
-        guard let engines = try? JSONDecoder().decode([String: Engine].self, from: Data(rawValue.utf8)) else { return nil }
-        self.engines = engines
+    public init(from decoder: Decoder) throws { engines = try decoder.singleValueContainer().decode([String: Engine].self) }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(engines)
     }
 
-    public var rawValue: String { (try? JSONEncoder().encode(engines)).map { String(decoding: $0, as: UTF8.self) } ?? "{}" }
+    /// Nothing was ever chosen.
+    public var isEmpty: Bool { engines.isEmpty }
 
     /// In the order of the engine. `default` is not a model.
     public func pinned(of engine: Backend) -> [Backend.Model] { models(of: engine) { engines[engine.name]?.pinned.contains($0) == true } }
@@ -34,6 +50,16 @@ public struct ModelChoices: RawRepresentable, Equatable, Sendable {
     /// All but the pinned ones.
     public mutating func hideOthers(of engine: Backend) { move(others(of: engine).map(\.id), of: engine, pinned: false, hidden: true) }
     public mutating func showAll(of engine: Backend) { engines[engine.name]?.hidden = [] }
+
+    /// That of a model, or of the whole engine without one. Null: nothing was chosen there.
+    public func effort(_ model: String? = nil, of engine: Backend) -> String? {
+        let known = engines[engine.name]
+        return if let model { known?.efforts[model] } else { known?.effort }
+    }
+
+    public mutating func setEffort(_ effort: String?, for model: String? = nil, of engine: Backend) {
+        if let model { engines[engine.name, default: Engine()].efforts[model] = effort } else { engines[engine.name, default: Engine()].effort = effort }
+    }
 
     private func models(of engine: Backend, where isWanted: (String) -> Bool) -> [Backend.Model] {
         engine.models.filter { $0.id != "default" && isWanted($0.id) }

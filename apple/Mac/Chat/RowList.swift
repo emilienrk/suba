@@ -33,7 +33,7 @@ final class RowList: NSScrollView {
     private var width: CGFloat = 0
     private var knownHeight: CGFloat = 0
     private var isMovedByUs = false
-    private var goesDown = false
+    private(set) var goesDown = false
     private var last: CGFloat = 0
 
     private static let guess: CGFloat = 60

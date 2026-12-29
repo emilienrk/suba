@@ -343,7 +343,7 @@ final class ChatModel {
             group.reduce(into: [[Message]]()) { if $0.isEmpty || $1.fresh == true { $0.append([$1]) } else { $0[$0.count - 1].append($1) } }
         }
         for group in groups {
-            show(group.flatMap(\.looseFiles).filter { $0.kind == .image }, in: group[0])
+            show(group.flatMap(\.looseFiles).filter { $0.kind == .image && !$0.isDeleted }, in: group[0])
             for message in group.dropFirst() { show([], in: message) }
         }
         return changed
@@ -762,6 +762,8 @@ final class ChatModel {
     /// The conversation is on the screen, or not any more.
     func setVisible(_ isVisible: Bool) {
         self.isVisible = isVisible
+        // The next conversation may show before this one goes.
+        if !isIncognito { if isVisible { client.shown = id } else if client.shown == id { client.shown = nil } }
         markRead()
     }
 
@@ -809,9 +811,10 @@ final class ChatModel {
 
     /// Of the model that answers the next message, or of its engine as long as no answer has said it.
     var modelName: String {
-        let engine = client.backends.first { $0.name == backend }
-        guard let id = chosenModel ?? usualModels[backend] else { return engine?.label ?? Backend.name(backend) }
-        return engine?.models.first { $0.id == id }?.label ?? Backend.modelName(id)
+        guard let id = chosenModel ?? usualModels[backend] else {
+            return client.backends.first { $0.name == backend }?.label ?? Backend.name(backend)
+        }
+        return client.modelName(id, of: backend)
     }
 
     /// `<synthetic>`: Claude wrote the answer without any model, and an older server says so as it is.

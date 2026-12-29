@@ -28,7 +28,6 @@ struct LockGate<Content: View>: View {
                 Button("Ouvrir avec Face ID") { Task { await ask() } }.buttonStyle(.glassProminent).accessibilityIdentifier("unlock")
             }
             .background(Palette.background)
-            .toolbarVisibility(.hidden, for: .tabBar)
             .task(id: phase) { if phase == .active { await ask() } }
         }
     }

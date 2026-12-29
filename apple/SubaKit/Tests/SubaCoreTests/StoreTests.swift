@@ -198,6 +198,22 @@ extension Store {
         #expect(try !store.thread("c").isFilled)
     }
 
+    /// Its message stays, and the copies of its content go, even when that message is not here.
+    @Test func aDeletedFileLeavesItsMessage() async throws {
+        let store = try await store()
+        func file(_ id: String, _ more: JSONObject) -> JSONObject {
+            ["id": id, "kind": "image", "name": "\(id).png", "mime": "image/png", "size": 1, "info": [:], "complete": true, "created_at": 1]
+                .merging(more) { $1 }
+        }
+        try await store.add([Wrote.message("m5", 5, ["files": [file("a", [:]), file("b", ["deleted": false])]])])
+        let applied = try await store.apply(["messages": [
+            Wrote.message("m1", 1, rev: 2, ["files": [file("old", ["deleted": true])]]),
+            Wrote.message("m5", 5, rev: 2, ["files": [file("a", ["deleted": true]), file("b", ["deleted": false])]]),
+        ]], 2)
+        #expect(applied.files == ["old", "a"] && !applied.hasDeleted)
+        #expect(try store.messages(["m5"]).flatMap(\.files).map(\.isDeleted) == [true, false])
+    }
+
     // MARK: What the user does
 
     @Test func whatIsDoneShowsAtOnce() async throws {

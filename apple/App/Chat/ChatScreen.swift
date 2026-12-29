@@ -61,7 +61,6 @@ struct ChatView: View {
                 .sharedBackgroundVisibility(.hidden)
             }
             .modifier(OwnMenu(model: model))
-            .toolbarVisibility(.hidden, for: .tabBar)
             .onAppear { (isShown, router.turned) = (true, nil) }
             .onDisappear { isShown = false; model.draft.save() }
             .onChange(of: isShown && phase == .active, initial: true) { model.setVisible($1) }

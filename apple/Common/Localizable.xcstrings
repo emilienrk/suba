@@ -140,6 +140,16 @@
     "^[%lld agent](inflect: true)" : {
 
     },
+    "^[%lld discussion](inflect: true) · %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "^[%1$lld discussion](inflect: true) · %2$@"
+          }
+        }
+      }
+    },
     "^[%lld fichier](inflect: true)" : {
 
     },
@@ -351,6 +361,9 @@
 
     },
     "Arrêter les agents" : {
+
+    },
+    "Attend que tes agents aient fini" : {
 
     },
     "attend son tour" : {
@@ -741,6 +754,9 @@
     "Déplié" : {
 
     },
+    "Dernier message dans la liste" : {
+
+    },
     "Des lettres sans accent, des chiffres et « _ »." : {
 
     },
@@ -816,6 +832,12 @@
     "Effort" : {
 
     },
+    "Effort de %@" : {
+
+    },
+    "Effort par défaut" : {
+
+    },
     "Elle travaille déjà." : {
 
     },
@@ -826,6 +848,9 @@
 
     },
     "En attente de ta connexion…" : {
+
+    },
+    "En cours…" : {
 
     },
     "En partie" : {
@@ -1085,6 +1110,9 @@
     "Il est copié quand tu ouvres la page." : {
 
     },
+    "Il est effacé du serveur et de tes appareils. Le message d’où il vient reste." : {
+
+    },
     "Il garderait %@ parmi ses appareils : tu pourras l’y retirer plus tard, depuis un autre appareil." : {
 
     },
@@ -1101,6 +1129,9 @@
 
     },
     "Il perd l’accès tout de suite, et ses données s’effacent à sa prochaine connexion. Pour revenir, il faudra le relier à nouveau." : {
+
+    },
+    "Ils sont effacés du serveur et de tes appareils. Les messages d’où ils viennent restent." : {
 
     },
     "Images" : {
@@ -1292,6 +1323,9 @@
     "Le serveur refuse ce nom ou cette valeur. Une valeur tient sur une seule ligne." : {
 
     },
+    "Le serveur revient dans un instant" : {
+
+    },
     "Le serveur vérifie la connexion…" : {
 
     },
@@ -1419,6 +1453,18 @@
 
     },
     "Minute, heure, jour, mois et jour de la semaine, à l’heure du serveur." : {
+
+    },
+    "Mis à jour" : {
+
+    },
+    "Mise à jour" : {
+
+    },
+    "Mise à jour…" : {
+
+    },
+    "Mises à jour" : {
 
     },
     "Mises à jour des moteurs" : {
@@ -1791,6 +1837,12 @@
     "Récurrent" : {
 
     },
+    "Redémarrage" : {
+
+    },
+    "Redémarrage, s’il le faut" : {
+
+    },
     "Réessaie dehors, ou dans un instant." : {
 
     },
@@ -2055,6 +2107,9 @@
     "Supprimer %lld discussions" : {
 
     },
+    "Supprimer %lld fichiers ?" : {
+
+    },
     "Supprimer ce fait" : {
 
     },
@@ -2115,9 +2170,6 @@
     "Tes fichiers sont sur ton serveur. Ils s’afficheront dès qu’il sera joint." : {
 
     },
-    "Tes moteurs et Suba. Chaque nouvelle version est essayée avec un vrai message." : {
-
-    },
     "Thème" : {
 
     },
@@ -2149,6 +2201,9 @@
 
     },
     "Ton serveur est trop ancien pour les lister." : {
+
+    },
+    "Ton serveur est trop ancien pour supprimer des fichiers." : {
 
     },
     "Ton serveur ne sait pas lire à voix haute." : {
@@ -2190,7 +2245,13 @@
     "Tout afficher" : {
 
     },
+    "Tout est à jour" : {
+
+    },
     "Tout exporter" : {
+
+    },
+    "Tout n’a pas pu être mis à jour" : {
 
     },
     "Toutes" : {

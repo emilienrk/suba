@@ -94,6 +94,63 @@ enum ListTrial {
         try Trial.check("the long answer does not begin at the top: \(top)", abs(top - list.contentInsets.top) < 2)
     }
 
+    /// The mouse goes over the messages: their text can then be selected, and must not move for it.
+    static func hover(_ app: AppModel) async throws {
+        /// The lines that something is drawn on, from the top.
+        func ink(_ cell: RowCell) -> [Int] {
+            guard let image = Trial.picture(of: cell) else { return [] }
+            let map = NSBitmapImageRep(cgImage: image)
+            return (0..<map.pixelsHigh).map { y in (0..<map.pixelsWide / 2).count { (map.colorAt(x: $0 * 2, y: y)?.alphaComponent ?? 0) > 0.3 } }
+        }
+        let server = try await FalseServer(messages: FalseServer.long(40)), stage = try ChatStage(server.client, .init(id: FalseServer.conversation)), list = stage.list
+        var moved: [String] = [], seen = 0
+        for _ in 0..<4 {
+            for id in list.visible.map({ list.ids[$0] }) where id.isText || id.part == .bubble {
+                guard let index = list.index(of: id), list.rect(at: index).height > 0, let cell = list.cell(of: id), !cell.selects else { continue }
+                let before = ink(cell), height = list.rect(at: index).height, asked = cell.asked
+                let rect = list.rect(at: index)
+                list.hover(at: list.documentView!.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil))
+                guard cell.selects else { continue }
+                try await Task.sleep(for: .milliseconds(30))
+                stage.settle()
+                seen += 1
+                let after = ink(cell), now = list.index(of: id).map { list.rect(at: $0).height } ?? -1
+                let first = (before.firstIndex { $0 > 0 } ?? -1, after.firstIndex { $0 > 0 } ?? -1), last = (before.lastIndex { $0 > 0 } ?? -1, after.lastIndex { $0 > 0 } ?? -1)
+                if abs(first.0 - first.1) > 1 || abs(last.0 - last.1) > 1 || abs(now - height) > 0.1 {
+                    moved.append("\(id.part): \(height) to \(now) points, asked \(asked) then \(cell.asked), ink \(first.0)…\(last.0) to \(first.1)…\(last.1)")
+                }
+            }
+            for _ in 0..<15 { stage.frame { stage.move(to: list.offset + 40) } }
+            stage.settle()
+        }
+        print("  \(seen) texts under the mouse, \(moved.count) of them moved")
+        for line in moved.prefix(12) { print("    \(line)") }
+        try Trial.check("nothing was tried", seen > 5)
+        try Trial.check("a text moves under the mouse", moved.isEmpty)
+        stage.close()
+    }
+
+    /// A mouse with a wheel says neither when it begins nor when it ends, unlike the trackpad: the list must not go back between two notches.
+    static func wheel(_ app: AppModel) async throws {
+        let server = try await FalseServer(messages: FalseServer.long(40)), stage = try ChatStage(server.client, .init(id: FalseServer.conversation)), list = stage.list
+        try Trial.check("not at the end", abs(list.offset - list.bottom) < 1)
+        var last = list.offset, back: CGFloat = 0, furthest = last
+        for count in 0..<160 {
+            if count < 100, count.isMultiple(of: 40), let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 8, wheel2: 0, wheel3: 0).flatMap(NSEvent.init) {
+                list.scrollWheel(with: event)
+            }
+            stage.frame()
+            back += max(0, last - list.offset)
+            last = list.offset
+            furthest = max(furthest, last)
+            try await Task.sleep(for: .milliseconds(8))
+        }
+        print("  \(Int(furthest - list.bottom)) points up at most, \(Int(back)) points back")
+        try Trial.check("the wheel moves nothing", furthest - list.bottom > 5)
+        try Trial.check("the list goes back by \(Int(back)) points", back < 1)
+        stage.close()
+    }
+
     /// What an agent says between its actions, first among its steps, then in the conversation: it does not move as it becomes a step.
     static func asides(_ app: AppModel) async throws {
         for (name, shows, isFar) in [("folded", false, false), ("shown", true, false), ("shown from above", true, true)] {

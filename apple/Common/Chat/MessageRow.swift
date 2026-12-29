@@ -199,7 +199,7 @@ final class MessageRow: Identifiable {
             parts += files + message.blocks.map { .block($0.id) }.filter { !past.contains($0) }
             if [.failed, .stopped, .interrupted].contains(message.status) { parts.append(.outcome) }
             if agentCount > 0 { parts.append(.agents) }
-            if message.status == .done, !message.text.isEmpty, !answer.isWriting { parts.append(.actions) }
+            if hasActions { parts.append(.actions) }
         } else {
             if message.shared?.isEmpty == false { parts.append(.shared) }
             parts += files
@@ -210,11 +210,20 @@ final class MessageRow: Identifiable {
         return parts.reversed().map { RowID(message: id, part: $0) }
     }
 
+    /// The row of buttons under an answer that is over. On the iPhone it also has the menu, whatever the end was.
+    var hasActions: Bool {
+        guard let answer, message.sender == nil, message.kind != .event, !message.isReport, !answer.isWriting else { return false }
+        #if os(iOS)
+        if [.failed, .stopped, .interrupted].contains(message.status) { return true }
+        #endif
+        return message.status == .done && !message.text.isEmpty
+    }
+
     /// Where the message itself begins, under its wave.
     var beginning: RowID.Part? { ids.last { $0.part != .wave }?.part }
 
     private var files: [RowID.Part] {
-        (album.isEmpty ? [] : [.album]) + message.looseFiles.filter { $0.kind != .image }.map { .file($0.id) }
+        (album.isEmpty ? [] : [.album]) + message.looseFiles.filter { $0.kind != .image || $0.isDeleted }.map { .file($0.id) }
     }
 
     /// While an answer is written, it has empty rows in advance, without any height: a new block fills one. To insert a row
@@ -338,7 +347,7 @@ struct MessageRowView: View {
         case .album: PicturesRow(row: row, model: model)
         case .file(let id):
             if let file = row.message.files.first(where: { $0.id == id }) {
-                if file.kind == .voice, row.message.role == .user {
+                if file.kind == .voice, row.message.role == .user, !file.isDeleted {
                     VoiceNoteRow(file: file, row: row, model: model)
                 } else {
                     FileRow(file: file, row: row, model: model)

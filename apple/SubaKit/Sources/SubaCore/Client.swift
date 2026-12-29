@@ -18,7 +18,12 @@ public final class Client {
     public private(set) var tasks: [ScheduledTask] = []
     public private(set) var devices: [Device] = []
     public private(set) var settings: ServerSettings?
-    /// The CLIs, once `loadBackends` has come back. Empty until then.
+    /// What was just chosen, until the server has it. See `modelChoices`.
+    var wantedChoices: ModelChoices?
+    /// Those of a server that is too old to keep them.
+    var localChoices: ModelChoices
+    @ObservationIgnored let defaults: UserDefaults
+    /// The CLIs, as `loadBackends` last found them, maybe before this launch. Empty until the first time.
     public private(set) var backends: [Backend] = []
 
     /// The stream is open: what is on the screen is what the server has.
@@ -27,6 +32,10 @@ public final class Client {
     public private(set) var isOffline = false
     /// The server does not know this device any more: everything here has to be erased.
     public private(set) var isRemoved = false
+
+    /// The conversation before the eyes of the user, here: no device rings about it.
+    @ObservationIgnored public var shown: String? { didSet { if shown != oldValue { sayShown() } } }
+    @ObservationIgnored private var saying: Task<Void, Never>?
 
     /// The user has just sent a message, in this conversation.
     @ObservationIgnored public var onSend: (@MainActor (String) -> Void)?
@@ -72,11 +81,15 @@ public final class Client {
     }
 
     init(api: API, store: Store, folder: URL?, shared: SharedFolder?, background: URLSessionConfiguration,
-         parts: URLSessionConfiguration = .default, cache: URL? = nil, silence: TimeInterval = Sync.silence) throws {
+         parts: URLSessionConfiguration = .default, cache: URL? = nil, silence: TimeInterval = Sync.silence,
+         defaults: UserDefaults = .standard) throws {
         self.api = api
         self.store = store
         self.folder = folder
         self.shared = shared
+        self.defaults = defaults
+        localChoices = Self.localChoices(defaults)
+        backends = Self.keptBackends(folder)
         self.cache = cache ?? (folder ?? .temporaryDirectory).appending(path: "Files", directoryHint: .isDirectory)
         live = Live()
         let outgoing = (folder ?? .temporaryDirectory).appending(path: "Outgoing", directoryHint: .isDirectory)
@@ -207,6 +220,15 @@ public final class Client {
         sendWaiting()
     }
 
+    /// In order, or the server could keep the one before. An older server does not know of it, and it is only a comfort.
+    private func sayShown() {
+        guard isConnected else { return }
+        saying = Task { [api, shown, saying] in
+            await saying?.value
+            try? await api.show(shown)
+        }
+    }
+
     public func markRead(_ conversation: String, through position: Int) {
         try? store.markRead(conversation, through: position)
         sendWaiting()
@@ -261,7 +283,12 @@ public final class Client {
     }
 
     public func changeSettings(archiveAfterDays days: Int?) async throws {
-        try await store.keep(settings: api.archive(afterDays: days))
+        try await keep(api.archive(afterDays: days))
+    }
+
+    func keep(_ settings: ServerSettings) async throws {
+        try await store.keep(settings: settings)
+        self.settings = settings  // the store says it a little later
     }
 
     /// Asks for the list again when it is old, or when something has just changed: a CLI that was signed in.
@@ -270,7 +297,13 @@ public final class Client {
         if !again, let last = backendsAskedAt, now - last < Self.backendsLast { return }
         backendsAskedAt = now
         do {
-            backends = try await api.backends()
+            var found = try await api.backends()
+            // A CLI that did not give its list this time still has its models.
+            for index in found.indices where found[index].models.isEmpty {
+                found[index].models = backends.first { $0.name == found[index].name }?.models ?? []
+            }
+            backends = found
+            keepBackends(found)
         } catch {
             if backendsAskedAt == now { backendsAskedAt = nil }
         }
@@ -290,7 +323,9 @@ public final class Client {
             offlineSoon?.cancel()
             (offlineSoon, isOffline) = (nil, false)
             sweepDrafts()
+            sayShown()
             Task { await closeLeftIncognito() }
+            Task { await shareModelChoices() }
         case .connecting:
             guard isRunning, offlineSoon == nil else { return }
             offlineSoon = Task { [weak self] in

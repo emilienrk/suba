@@ -21,6 +21,7 @@ final class AppModel {
 
     /// How many things are being done with the server while the app may not be on the screen. See `wake`.
     @ObservationIgnored var awake = 0
+    @ObservationIgnored private var leftAt: Date?
     @ObservationIgnored private var background = UIBackgroundTaskIdentifier.invalid
     @ObservationIgnored private let logger = Logger(subsystem: "suba", category: "app")
 
@@ -84,7 +85,10 @@ final class AppModel {
         case .active:
             start()
             client?.resume()
+            if let client, let leftAt { router.startAgain(client, after: Date.now.timeIntervalSince(leftAt)) }
+            leftAt = nil
         case .background:
+            leftAt = .now
             guard let client, awake == 0 else { return }  // `wake` pauses it at its end
             // Long enough to hand the outbox over to iOS.
             background = UIApplication.shared.beginBackgroundTask { self.endBackground() }

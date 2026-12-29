@@ -2,7 +2,7 @@ import SubaCore
 import SubaUI
 import UIKit
 
-/// The menu of a message, after a long press. Each action is a function of this file: add it to `actions`.
+/// The menu of a message: after a long press, or from the « … » of an answer. Each action is a function of this file: add it to `actions`.
 @MainActor
 struct MessageMenu {
     let row: MessageRow
@@ -79,9 +79,43 @@ struct MessageMenu {
     }
 }
 
+extension MessageListController {
+    /// « Citer », in the menu of a passage that is selected in an answer. SwiftUI gives neither this menu nor the passage: they come
+    /// from the first responder.
+    override func buildMenu(with builder: any UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard builder.system == .context, let passage = selectedPassage else { return }
+        builder.insertChild(UIMenu(options: .displayInline, children: [
+            UIAction(title: String(localized: "Citer")) { [model] _ in
+                model.propose(passage.asQuote)
+                model.isAsking = true
+            },
+        ]), atStartOfMenu: .root)
+    }
+
+    /// Not in the field of a card.
+    private var selectedPassage: String? {
+        guard let holder = list.passageHolder, let range = holder.selectedTextRange, let passage = holder.text(in: range), !passage.trimmed.isEmpty else { return nil }
+        return passage
+    }
+
+    /// A passage may not take the focus from the field: iOS 27 would hide the keys and keep their place, even afterwards. The list comes
+    /// down with the keyboard, and the next press selects.
+    @objc func pressed(_ press: UILongPressGestureRecognizer) {
+        guard press.state == .began, model.isWriting, let id = message(at: press.location(in: list)), model.row(id)?.hasActions == true else { return }
+        closeKeyboard()
+    }
+
+    /// A tap elsewhere in the list lets go of the passage, but not one on its handles.
+    @objc func tapped(_ tap: UITapGestureRecognizer) {
+        guard let holder = list.passageHolder, !holder.bounds.insetBy(dx: -24, dy: -24).contains(tap.location(in: holder)) else { return }
+        holder.resignFirstResponder()
+    }
+}
+
 extension MessageListController: UIContextMenuInteractionDelegate {
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        guard let id = message(at: location), let row = model.row(id) else { return nil }
+        guard let id = message(at: location), let row = model.row(id), !row.hasActions else { return nil }
         let menu = MessageMenu(row: row, model: model, controller: self).menu
         guard !menu.children.isEmpty else { return nil }
         return UIContextMenuConfiguration(identifier: id as NSString, previewProvider: nil) { _ in menu }

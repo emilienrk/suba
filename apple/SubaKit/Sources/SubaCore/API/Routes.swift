@@ -139,6 +139,11 @@ extension API {
         _ = try await call(.patch, "/files", body: body)
     }
 
+    /// Their messages stay, without their content. `invalid`: this server is too old.
+    public func deleteFiles(_ ids: [String]) async throws {
+        _ = try await call(.post, "/files/delete", body: ["ids": ids])
+    }
+
     /// The address of a temporary copy, for the caller to move.
     public func file(_ id: String) async throws -> URL {
         try await download("/files/\(id)")
@@ -210,7 +215,7 @@ extension API {
     public func backends() async throws -> [Backend] {
         struct Answer: Decodable { var backends: [Backend] }
         let answer: Answer = try await get("/backends")
-        return answer.backends
+        return answer.backends.map(\.named)
     }
 
     /// Returns once the link is there, up to a minute later.
@@ -342,6 +347,16 @@ extension API {
         try Wire.decode(from: await call(.patch, "/settings", body: ["archive_after_days": days]))
     }
 
+    /// In the place of all those that the server has.
+    func choose(_ models: ModelChoices) async throws -> ServerSettings {
+        try Wire.decode(from: await call(.patch, "/settings", body: ["model_choices": models]))
+    }
+
+    /// `bootstrap` gives them too, with everything else. A change of nothing asks for them alone.
+    func settings() async throws -> ServerSettings {
+        try Wire.decode(from: await call(.patch, "/settings", body: [String: String]()))
+    }
+
     // The screens read `Client.devices`, which the stream keeps up to date, and change the conversations through the outbox:
     // these two are for the extensions and the tests.
 
@@ -359,6 +374,11 @@ extension API {
 
     public func changeDevice(_ id: String, _ changes: DeviceChanges) async throws {
         _ = try await call(.patch, "/devices/\(id)", body: changes)
+    }
+
+    /// What this device has on its screen. Null: no conversation.
+    public func show(_ conversation: String?) async throws {
+        _ = try await call(.put, "/shown", body: ["conversation": conversation])
     }
 
     /// Its access ends at once.

@@ -20,7 +20,7 @@ final class MessageListController: UIViewController {
     }
 
     let model: ChatModel
-    private let list = RowList()
+    let list = RowList()
     private let composer: UIHostingController<ComposerView>
     private lazy var shadeTop = bottomShade.topAnchor.constraint(equalTo: composer.view.topAnchor, constant: 48 - ShadeView.softness)
     private lazy var composerHeight = composer.view.heightAnchor.constraint(equalToConstant: 60)
@@ -82,6 +82,13 @@ final class MessageListController: UIViewController {
         list.accessibilityIdentifier = "messages"
         list.delegate = self
         list.addInteraction(UIContextMenuInteraction(delegate: self))
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        let press = UILongPressGestureRecognizer(target: self, action: #selector(pressed))
+        press.minimumPressDuration = 0.25  // before the selection
+        for gesture in [tap, press] {
+            (gesture.cancelsTouchesInView, gesture.delegate) = (false, self)
+            list.addGestureRecognizer(gesture)
+        }
 
         composer.view.backgroundColor = .clear
         composer.safeAreaRegions = []
@@ -514,6 +521,11 @@ final class MessageListController: UIViewController {
             self.newestButton.transform = isShown ? .identity : CGAffineTransform(scaleX: 0.8, y: 0.8)
         }
     }
+}
+
+extension MessageListController: UIGestureRecognizerDelegate {
+    /// Those of a selection take nothing from what they land on.
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }
 
 extension MessageListController: UIScrollViewDelegate {

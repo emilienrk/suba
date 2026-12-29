@@ -147,7 +147,7 @@ private final class Road {
 enum SettingsTrial {
     static let scenarios: [String: Trial.Scenario] = [
         "pair-link": pairByLink, "pair-silent": pairWithASilentServer, "pair-removed": removedByTheServer, "pair-undo": unpair,
-        "settings-agent": agent, "settings-secret": secret, "settings-login": login, "settings-export": export, "settings-pages": pages, "settings-sheets": sheets,
+        "settings-agent": agent, "settings-secret": secret, "settings-login": login, "settings-export": export, "settings-models": models, "settings-pages": pages, "settings-sheets": sheets,
     ]
 
     private static let environment = ProcessInfo.processInfo.environment
@@ -573,6 +573,29 @@ enum SettingsTrial {
         @State private var voice: String?
 
         var body: some View { Color.clear.sheet(isPresented: $isThere) { VoiceSheet(voice: $voice, voices: voices) } }
+    }
+
+    // MARK: The models
+
+    private static func models(_ app: AppModel) async throws {
+        let client = try await Trial.pair(app), screen = try await settings(app)
+        await client.loadBackends()
+        try await Trial.eventually("no engine", 60) { !client.backends.isEmpty }  // the window may already be asking
+        app.router.settings = [.models, .modelsOf("claude")]
+        try await screen.press("Cacher Opus 5.5")
+        try await Trial.eventually("not hidden") { screen.has("Cachés") && !screen.all("Afficher Opus 5.5").isEmpty }
+        try await screen.press("Épingler Opus 5")
+        try await Trial.eventually("not pinned") { screen.has("Épinglés") && !screen.all("Ne plus épingler Opus 5").isEmpty }
+        guard let claude = client.backends.first(where: { $0.name == "claude" }) else { throw Trial.Failure(words: "no Claude") }
+        var choices = client.modelChoices
+        choices.setEffort("high", of: claude)
+        choices.setEffort("max", for: "claude-opus-5", of: claude)
+        client.change(choices) { print("  refused: \($0)") }
+        try await Trial.eventually("its effort does not show") { !screen.all("Maximum").isEmpty }
+        try await Trial.eventually("not on the server") { try client.store.catalog().settings?.modelChoices == choices }
+        try await screen.shoot("models-chosen")
+        app.router.settings = [.models, .modelsOf("opencode")]
+        try await Trial.eventually("a slug") { screen.has("One") && !screen.has("test/one") }
     }
 
     // MARK: Every page

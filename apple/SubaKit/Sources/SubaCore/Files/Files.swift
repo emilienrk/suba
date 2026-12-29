@@ -167,6 +167,10 @@ public actor Files {
             downloads[file]?.cancel()
             remove(FilePlace(file, in: folder))
         }
+        var latest = remembered()
+        let count = latest.files.count
+        latest.files.removeAll { files.contains($0.id) }
+        if latest.files.count < count { remember(latest) }
     }
 
     private func touch(_ place: FilePlace) {

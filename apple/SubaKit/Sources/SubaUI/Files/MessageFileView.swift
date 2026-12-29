@@ -22,20 +22,21 @@ public struct MessageFileView: View {
 
     public var body: some View {
         Group {
-            if file.kind == .video || file.kind == .image { picture } else { card }
+            if !file.isDeleted, file.kind == .video || file.kind == .image { picture } else { card }
         }
         .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(verbatim: "\(file.kind.name), \(file.title)"))
         .accessibilityValue(Text(verbatim: line))
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(file.isDeleted ? [] : .isButton)
         .accessibilityActions { if let cancel { Button(action: cancel) { Text("Annuler", bundle: .module) } } }
         .accessibilityIdentifier("file")
     }
 
     /// Under the name: what it is, or what happens to it.
     private var line: String {
-        switch transfer.state {
+        if file.isDeleted { return String(localized: "Supprimé", bundle: .module) }
+        return switch transfer.state {
         case .idle: file.details
         case .waiting: String(localized: "En attente", bundle: .module)
         case .moving(let fraction):
@@ -113,7 +114,9 @@ public struct MessageFileView: View {
     private var card: some View {
         HStack(spacing: 12) {
             ZStack {
-                if transfer.state == .idle {
+                if file.isDeleted {
+                    Image(systemName: "trash").font(.system(size: 21, weight: .light)).foregroundStyle(Palette.muted)
+                } else if transfer.state == .idle {
                     FilePreview(file, in: files, symbolSize: 21).clipShape(.rect(cornerRadius: 10))
                 } else {
                     TransferRing(transfer.state, stop: cancel)
@@ -122,6 +125,7 @@ public struct MessageFileView: View {
             .frame(width: Touch.size, height: Touch.size)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: file.title).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                    .foregroundStyle(file.isDeleted ? Palette.muted : Palette.text)
                 Text(verbatim: line).font(.footnote).monospacedDigit().foregroundStyle(isFailed ? Palette.danger : Palette.muted).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -130,10 +134,10 @@ public struct MessageFileView: View {
         .frame(width: min(width * 0.81, 320))
         .background(Palette.card, in: .rect(cornerRadius: 20))
         .contentShape(.rect(cornerRadius: 20))
-        .onTapGesture(perform: open)
+        .onTapGesture { if !file.isDeleted { open() } }
     }
 
     private var isFailed: Bool {
-        if case .failed = transfer.state { true } else { false }
+        if !file.isDeleted, case .failed = transfer.state { true } else { false }
     }
 }

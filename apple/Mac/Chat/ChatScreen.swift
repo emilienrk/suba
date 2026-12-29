@@ -49,6 +49,8 @@ struct ChatView: View {
         GeometryReader { geometry in
             MessageList(model: model, place: place, top: geometry.safeAreaInsets.top, bottom: composerHeight)
                 .ignoresSafeArea(edges: .vertical)  // not under the sidebar
+                // Behind the toolbar, a bubble would leave a blur in its color. Not the background of the toolbar itself: it goes over the sidebar too.
+                .overlay(alignment: .top) { background.frame(height: geometry.safeAreaInsets.top).ignoresSafeArea(edges: .top).allowsHitTesting(false) }
                 .accessibilitySortPriority(1)  // before the field
         }
         .overlay { if model.isIncognito, model.isEmpty { IncognitoWelcome().allowsHitTesting(false) } }

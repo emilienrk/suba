@@ -21,7 +21,7 @@ extension Store {
         /// Answers that are not being written.
         var settled: Set<String> = []
         var hasDeleted = false
-        /// The files of the messages that were deleted: their copies go too.
+        /// Those that were deleted, alone or with their messages: their copies go too.
         var files: [String] = []
     }
 
@@ -50,6 +50,9 @@ extension Store {
             }
             var runs: [String: Run] = [:]
             for object in change["messages"] as? [JSONObject] ?? [] {
+                for file in object["files"] as? [JSONObject] ?? [] where file["deleted"] as? Bool == true {
+                    if let id = file["id"] as? String { applied.files.append(id) }
+                }
                 guard let id = object["id"] as? String, let conversation = object["conversation"] as? String,
                       let position = object["position"] as? Int else { continue }
                 if object["status"] as? String != "running" { applied.settled.insert(id) }
@@ -79,6 +82,9 @@ extension Store {
                     """, arguments: [conversation])
                 if db.changesCount > 0 { applied.unfilled.insert(conversation) }
                 try Self.edit(db, conversation)
+            }
+            if let settings = change["settings"] as? JSONObject {
+                try db.execute(sql: "UPDATE sync SET settings = ?", arguments: [JSONSerialization.text(settings)])
             }
             try db.execute(sql: "UPDATE sync SET rev = ?", arguments: [revision])
             return applied

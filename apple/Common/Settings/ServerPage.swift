@@ -9,9 +9,6 @@ struct ServerPage: View {
     @State private var status: ServerStatus?
     @State private var checks = Remote<[ServerStatus.Check]>()
     @State private var isChecking = false
-    @State private var isUpdating = false
-    @State private var isAskingToUpdate = false
-    @State private var results: [ServerStatus.Update.Result] = []
     @State private var errand = Errand()
     @State private var isAsking = false
     @State private var isUnreachable = false
@@ -26,7 +23,7 @@ struct ServerPage: View {
                 }
                 LabeledContent("Version", value: status?.version ?? "–")
             }
-            update
+            UpdateSection(status: $status)
             diagnostic
             Section {
                 Button("Délier \(ThisDevice.this)", role: .destructive) { isAsking = true }.foregroundStyle(Palette.danger)
@@ -47,8 +44,7 @@ struct ServerPage: View {
         }
         .navigationTitle("Serveur")
         .inlineTitle()
-        .task(id: client.isConnected) { await load() }
-        .task(id: isUpdating) { await followUpdate() }
+        .task(id: client.isConnected) { if let known = try? await client.api.status() { status = known } }
         .task(id: isChecking) {
             guard isChecking else { return }
             await checks.load { try await client.api.status(checks: true).checks ?? [] }
@@ -60,60 +56,6 @@ struct ServerPage: View {
             Button("Annuler", role: .cancel) {}
         } message: {
             Text("Il garderait \(ThisDevice.this) parmi ses appareils : tu pourras l’y retirer plus tard, depuis un autre appareil.")
-        }
-    }
-
-    // MARK: Its update
-
-    private var update: some View {
-        Section {
-            Button { isAskingToUpdate = true } label: {
-                HStack {
-                    Label("Mettre à jour", systemImage: "arrow.down.circle")
-                    Spacer()
-                    if isUpdating { ProgressView() }
-                }
-            }
-            .disabled(isUpdating || errand.isRunning || client.isOffline)
-            .confirmationDialog("Mettre à jour le serveur ?", isPresented: $isAskingToUpdate, titleVisibility: .visible) {
-                Button("Mettre à jour") {
-                    errand.run {
-                        try await client.api.update()
-                        (results, isUpdating) = ([], true)
-                    }
-                }
-            } message: {
-                Text("Les moteurs d’abord, puis Suba, qui attend que tes agents aient fini avant de redémarrer.")
-            }
-            ForEach(results, id: \.name) { result in
-                let name = result.name == "suba" ? "Suba" : Backend.name(result.name)
-                VStack(alignment: .leading, spacing: 3) {
-                    LabeledContent(name) {
-                        Text(result.before == result.after ? result.after : "\(result.before) → \(result.after)").monospacedDigit()
-                    }
-                    if let problem = result.problem.words { Text(problem).font(.subheadline).foregroundStyle(Palette.danger) }
-                    if !result.detail.isEmpty { Text("Ce que dit \(name) : \(result.detail)").font(.footnote).foregroundStyle(Palette.muted).textSelection(.enabled) }
-                }
-            }
-        } footer: {
-            Text(isUpdating ? "Quelques minutes. Tu peux quitter cette page." : "Tes moteurs et Suba. Chaque nouvelle version est essayée avec un vrai message.").foregroundStyle(Palette.muted)
-        }
-    }
-
-    private func load() async {
-        guard let known = try? await client.api.status() else { return }
-        status = known
-        if !known.update.results.isEmpty { results = known.update.results }
-        if known.update.running { isUpdating = true }
-    }
-
-    /// Suba may start again at the end: what it said before stays on the screen.
-    private func followUpdate() async {
-        while isUpdating, (try? await Task.sleep(for: .seconds(2))) != nil {
-            guard let known = try? await client.api.status() else { continue }
-            status = known
-            if !known.update.results.isEmpty { results = known.update.results }
-            if !known.update.running { isUpdating = false }
         }
     }
 
@@ -146,19 +88,6 @@ struct ServerPage: View {
             await app.unpair(.asked)
         } catch {
             isUnreachable = true
-        }
-    }
-}
-
-extension ServerStatus.Update.Result.Problem {
-    fileprivate var words: LocalizedStringKey? {
-        switch self {
-        case .none: nil
-        case .outdated: "Trop ancien pour se mettre à jour seul"
-        case .failed: "La mise à jour a échoué"
-        case .silent: "Ne répond plus depuis la mise à jour"
-        case .broken: "Répond mal depuis la mise à jour"
-        case .unknown: "Un problème"
         }
     }
 }

@@ -7,6 +7,7 @@ struct DiscussionRow: View {
     @Environment(Client.self) private var client
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage(Preferences.lastMessages) private var showsLast = false
 
     private var conversation: Conversation { row.conversation }
     private var isUnread: Bool { conversation.unread > 0 }
@@ -30,7 +31,7 @@ struct DiscussionRow: View {
                 }
             } else {
                 HStack(spacing: 12) {
-                    AvatarView(agent?.avatar, size: 54)
+                    AvatarView(agent?.avatar, size: showsLast ? 54 : 44)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             name
@@ -64,9 +65,10 @@ struct DiscussionRow: View {
     }
 
     @ViewBuilder private func words(of agent: Agent?) -> some View {
-        Text(agent?.name ?? "").font(.subheadline).foregroundStyle(Palette.muted)
+        if showsLast { Text(agent?.name ?? "").font(.subheadline).foregroundStyle(Palette.muted) }
         HStack(spacing: 8) {
-            preview.font(.subheadline.weight(isUnread ? .medium : .regular)).lineLimit(isLarge ? 3 : 1)
+            // What happens in it takes the place of the agent, whose face is there.
+            (showsLast ? preview : news ?? Text(agent?.name ?? "").foregroundStyle(Palette.muted)).font(.subheadline.weight(isUnread ? .medium : .regular)).lineLimit(isLarge ? 3 : 1)
             Spacer(minLength: 0)
             if isAtWork {
                 Image(systemName: "circle.fill").font(.system(size: 10)).foregroundStyle(Palette.live)
@@ -84,10 +86,16 @@ struct DiscussionRow: View {
         }
     }
 
-    private var preview: Text {
-        if conversation.locked { return Text("Verrouillée").foregroundStyle(Palette.muted) }
+    /// Null when nothing is under way.
+    private var news: Text? {
         if row.isRefused { return Text("Un message n’est pas parti").foregroundStyle(Palette.danger) }
         if isAtWork { return Text(row.occupation).foregroundStyle(row.crew == .asking ? Palette.link : Palette.live) }
+        return nil
+    }
+
+    private var preview: Text {
+        if conversation.locked { return Text("Verrouillée").foregroundStyle(Palette.muted) }
+        if let news { return news }
         return Text(verbatim: conversation.preview.inUserWords.plain).foregroundStyle(isUnread ? Palette.text : Palette.muted)
     }
 }

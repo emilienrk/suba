@@ -127,6 +127,7 @@ final class Router {
         default:
             guard let tab = Tab(rawValue: host) else { return false }
             self.tab = tab
+            if tab == .discussions { discussions = [] }  // the list, and not the conversation that the app opens on
         }
         return true
     }

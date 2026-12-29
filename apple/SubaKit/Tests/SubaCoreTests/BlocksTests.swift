@@ -156,7 +156,7 @@ import Testing
             {"field": "rights", "before": ["web"], "after": ["terminal"]}, {"field": "new_thing", "before": true, "after": false}]
             """#)
         #expect(changed.heading("") == "Modifier l’agent Coach" && changed.verb == "Modifier" && changed.avatar == nil)
-        #expect(lines(changed) == ["Modèle: -opus +Par défaut", "Dossier: -Aucun +~/projets", "Place dans la liste: -3 +1", "Serveurs MCP: -Tous +Aucun",
+        #expect(lines(changed) == ["Modèle: -Opus +Par défaut", "Dossier: -Aucun +~/projets", "Place dans la liste: -3 +1", "Serveurs MCP: -Tous +Aucun",
                                    "Secrets: -A +C", "Droits: -Web +Terminal et fichiers", "new_thing: -Oui +Non"])
         let gone = try approval(#""action": "delete_agent", "name": "Coach", "deletes": true, "changes": [{"field": "heir", "before": null, "after": "Assistant"}]"#)
         #expect(gone.heading("") == "Supprimer l’agent Coach" && gone.verb == "Supprimer" && gone.lines.isEmpty)

@@ -38,12 +38,12 @@ struct DiscussionsScreen: View {
                     ToolbarItemGroup(placement: .bottomBar) { selectionBar }
                 }
             }
-            .toolbarVisibility(selected == nil ? .automatic : .hidden, for: .tabBar)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Rechercher partout")
             .renaming($renamed)
             .deleting($deleted) { selected = nil }
             .navigationDestination(for: Router.Chat.self) { $0.screen }
         }
+        .tabs(isHidden: selected != nil || router.discussions.last?.isTask == false)
         .sheet(isPresented: $isChoosing) { AgentSheet { router.newConversation(with: $0) } }
         .asksForLostVoice()
     }

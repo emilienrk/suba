@@ -6,7 +6,7 @@ import SwiftUI
 /// The sidebar, the tasks and the files.
 @MainActor
 enum WindowTrial {
-    static let scenarios: [String: Trial.Scenario] = ["window": look, "tasks": tasks, "files": files, "handling": handling, "everywhere": everywhere, "schedule": schedule, "engine": engine, "sidebar": sidebar, "life": life, "removed": removed, "arrows": arrows, "export": export]
+    static let scenarios: [String: Trial.Scenario] = ["window": look, "tasks": tasks, "files": files, "handling": handling, "everywhere": everywhere, "schedule": schedule, "engine": engine, "sidebar": sidebar, "selection": selection, "life": life, "removed": removed, "arrows": arrows, "export": export]
 
     static var window: NSWindow? { NSApp.windows.first { $0.identifier?.rawValue.contains("main") == true } }
 
@@ -186,6 +186,35 @@ enum WindowTrial {
     static func resize(_ width: CGFloat, _ height: CGFloat = 760) { window?.setContentSize(CGSize(width: width, height: height)) }
 
     // MARK: The sidebar
+
+    /// A click gives the keyboard to the sidebar, then the conversation that opens takes it: in the same frame, or its line flashes in blue.
+    private static func selection(_ app: AppModel) async throws {
+        let client = try await fresh(app)
+        for name in ["Première", "Deuxième", "Troisième"] { try await talk(client, "SAY bonjour", name) }
+        app.router.discussions = [.init(id: try client.store.conversations(.all)[0].id)]
+        try await pause(1)
+        guard let outline, let window, let present = outline.selectedRowIndexes.first else { throw Trial.Failure(words: "nothing is selected") }
+        for (index, name) in [(present + 1, "the second"), (present + 2, "the third"), (present, "the first")] {
+            var flashes = 0, passes = 0
+            // Each time that the main thread goes on to something else: what is there then may be drawn.
+            let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.allActivities.rawValue, true, 3_000_000) { _, _ in
+                MainActor.assumeIsolated {
+                    passes += 1
+                    if outline.selectedRow == index, window.firstResponder === outline { flashes += 1 }
+                }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+            // What a click does. A window that is behind the others would ignore a real one.
+            window.makeFirstResponder(outline)
+            outline.selectRowIndexes([index], byExtendingSelection: false)
+            try await pause(1)
+            CFRunLoopRemoveObserver(CFRunLoopGetMain(), observer, .commonModes)
+            print("  \(name): \(passes) passes, \(flashes) with the keyboard still in the sidebar")
+            try Trial.check("not selected", outline.selectedRow == index)
+            try Trial.check("the field has no cursor", window.firstResponder is NSTextView)
+            try Trial.check("the line flashes", flashes == 0)
+        }
+    }
 
     static var outline: NSOutlineView? {
         func find(_ view: NSView) -> NSOutlineView? { (view as? NSOutlineView) ?? view.subviews.lazy.compactMap(find).first }

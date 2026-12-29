@@ -165,6 +165,36 @@ import Testing
         #expect(page.files.count == 2 && page.files.allSatisfy { $0.folder == nil } && page.folders == [])
     }
 
+    @Test func aDeletedFile() async throws {
+        let launched = try await launch(), server = launched.server
+        let api = API(try await pair(server), shelf: .none), path = server.folder.appending(path: "a.txt")
+        try Data("x".utf8).write(to: path)
+        _ = try await api.sendIncognito(OutgoingMessage(text: "SAY Voici\\nMEDIA:\(path.path())"), to: "c")
+        var found: [File] = []
+        let end = ContinuousClock.now + .seconds(20)
+        while found.isEmpty, ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(50))
+            found = try await api.files()
+        }
+        let file = try #require(found.first)
+        #expect(!file.isDeleted)
+        try await api.deleteFiles([file.id])
+        #expect(try await api.files().isEmpty)
+        let left = try await api.messages("c", around: 1).flatMap(\.files)
+        #expect(left.map(\.id) == [file.id] && left[0].isDeleted && left[0].name == "a.txt")
+        await #expect(throws: APIError.self) { try await api.file(file.id) }
+    }
+
+    @Test func whatIsForgottenIsNotListed() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = files()
+        try await adopt("a", 1, files)
+        await files.remember(FilePage(files: [file("a", "a.txt", 1), file("b", "b.txt", 1)]))
+        await files.forget(["a"])
+        #expect(!isHere("a"))
+        #expect(await files.remembered().files.map(\.id) == ["b"])
+    }
+
     @Test func theNameOfAFolder() {
         #expect(FilePage.Folder.name(" \n ") == nil)
         #expect(FilePage.Folder.name(" Notes  de\tfrais ") == "Notes de frais")

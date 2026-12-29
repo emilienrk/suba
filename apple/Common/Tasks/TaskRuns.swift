@@ -76,7 +76,7 @@ struct TaskLine: View {
     @Environment(Router.self) private var router
 
     var body: some View {
-        Button { router.discussions = [.runs(of: task)] } label: { DiscussionRow(row: row) }
+        Button { router.discussions = [.runs(of: task)] } label: { TaskRow(row: row, task: task) }
             .buttonStyle(.plain)
             .selectionDisabled()
             .archiving([row.id] + row.others, isArchived: row.conversation.archived)
@@ -84,6 +84,50 @@ struct TaskLine: View {
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
             .accessibilityIdentifier("discussion")
+    }
+}
+
+/// A pile, and not a conversation: a square in the place of the face, how many it holds, and the mark of what opens a list.
+private struct TaskRow: View {
+    let row: ConversationRow
+    let task: String
+    @Environment(Client.self) private var client
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage(Preferences.lastMessages) private var showsLast = false
+
+    private var conversation: Conversation { row.conversation }
+    private var isUnread: Bool { conversation.unread > 0 }
+
+    var body: some View {
+        let known = client.tasks.first { $0.id == task }
+        HStack(spacing: 12) {
+            if !typeSize.isAccessibilitySize { pile }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(known?.title ?? conversation.name).font(.body.weight(isUnread ? .bold : .medium)).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                Text("^[\(row.others.count + 1) discussion](inflect: true) · \(conversation.activeAt.short)").font(.subheadline).foregroundStyle(Palette.muted)
+            }
+            Spacer(minLength: 0)
+            if isUnread {
+                Text(conversation.unread, format: .number)
+                    .font(.footnote.bold()).foregroundStyle(.white)
+                    .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 22).background(Palette.accent, in: .capsule)
+                    .accessibilityLabel("^[\(conversation.unread) message](inflect: true) à lire")
+            }
+            Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(Palette.muted).accessibilityHidden(true)
+        }
+        .foregroundStyle(Palette.text)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Ouvre ses discussions")
+    }
+
+    private var pile: some View {
+        RoundedRectangle(cornerRadius: 11).fill(Palette.card)
+            .overlay { Icon.tasks.sized(20).foregroundStyle(Palette.link) }
+            .frame(width: 38, height: 38)
+            .background { RoundedRectangle(cornerRadius: 12).fill(Palette.field).frame(width: 31, height: 38).offset(y: -4) }
+            .frame(width: showsLast ? 54 : 44, height: 44)
+            .accessibilityHidden(true)
     }
 }
 

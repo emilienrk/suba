@@ -119,7 +119,7 @@ private struct BlockRow: View {
         case .form(let form):
             FormView(form: form, block: block, sending: sending, drafts: actions.drafts)
         case .album(let album):
-            let pictures = album.files.compactMap { id in files.first { $0.id == id } }
+            let pictures = album.files.compactMap { id in files.first { $0.id == id && !$0.isDeleted } }
             if pictures.isEmpty {
                 WordsView(text: block.text)
             } else {

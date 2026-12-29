@@ -16,7 +16,7 @@ final class FromAMessageTests: TrialCase {
     func testQuote() async throws {
         let conversation = try await conversation(["SAY **Le disque** est plein.\\n\\nVide la corbeille."])
         try open(conversation)
-        press(text("Vide la corbeille."), "Sélectionner le texte")
+        choose("Sélectionner le texte", under: bubble("Vide la corbeille."))
         let words = app.textViews["selectable"]
         XCTAssert(words.waitForExistence(timeout: 5))
         XCTAssertEqual(words.value as? String, "Le disque est plein.\n\nVide la corbeille.")
@@ -33,6 +33,54 @@ final class FromAMessageTests: TrialCase {
         try shoot("quoted")
         app.buttons["send"].tap()
         XCTAssert(bubble("> disque\n\npourquoi ?").waitForExistence(timeout: 10))
+    }
+
+    /// A long press on an answer selects its text where it is, and opens no menu of the message.
+    func testSelectInPlace() async throws {
+        let conversation = try await conversation(["SAY Le disque est plein depuis [mardi](https://example.com).\\n\\n- Vide la corbeille\\n- Recommence\\n\\n```\\nrestic prune\\n```"])
+        try open(conversation)
+        func select(_ words: String) {
+            let answer = bubble(words)
+            XCTAssert(answer.waitForExistence(timeout: 10))
+            answer.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(forDuration: 1)
+        }
+        let quote = app.menuItems["Citer"].firstMatch
+        for (words, word) in [("Le disque est plein depuis mardi.", "disque"), ("Vide la corbeille", "la"), ("restic prune", "restic")] {
+            select(words)
+            XCTAssert(quote.waitForExistence(timeout: 5), words)
+            XCTAssert(app.menuItems["Copier"].firstMatch.exists)
+            XCTAssertFalse(app.buttons["Sélectionner le texte"].exists)
+            try shoot("in-place-\(word)")
+            quote.tap()
+            await fulfillment(of: [expectation(for: NSPredicate(format: "value ENDSWITH %@", "> \(word)\n\n"), evaluatedWith: field)], timeout: 5)
+            // The keyboard is there: this press only closes it, and the field goes down with it.
+            XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            let height = field.frame.maxY
+            select("Vide la corbeille")
+            XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+            try await eventually("the field stays where the keyboard was") { field.frame.maxY > height + 100 }
+            try await Task.sleep(for: .seconds(1))
+        }
+        app.links["mardi"].firstMatch.tap()
+        XCTAssert(app.webViews.firstMatch.waitForExistence(timeout: 10), "a link still opens")
+    }
+
+    /// An answer that failed has its menu too. That of the user stays under the finger.
+    func testMoreUnderAFailure() async throws {
+        let conversation = try await conversation(["SAY avant-\(number)"])
+        try server.set(mode: "quota")
+        _ = try await other.sendIncognito(OutgoingMessage(text: "Continue \(number)"), to: conversation)
+        try await eventually("it did not fail") { try await other.messages(conversation, around: 10).last?.status == .failed }
+        try server.set(mode: "ok")
+        try open(conversation)
+        let question = bubble("Continue \(number)"), outcome = app.descendants(matching: .any)["outcome"].firstMatch
+        XCTAssert(question.waitForExistence(timeout: 10))
+        question.press(forDuration: 1)
+        XCTAssert(app.buttons["Revenir à ce message"].waitForExistence(timeout: 5))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
+        XCTAssert(app.buttons["Revenir à ce message"].waitForNonExistence(timeout: 5))
+        choose("Continuer dans une nouvelle discussion", under: outcome)
+        XCTAssert(outcome.waitForNonExistence(timeout: 10) || bubble("avant-\(number)").exists)
     }
 
     /// Its first message is not among the last forty, which are all that the iPhone has.
@@ -83,7 +131,7 @@ final class FromAMessageTests: TrialCase {
         app.buttons[coach.name].tap()
         write("SAY après \(number)")
         waitFor("après \(number)")
-        XCTAssert(app.staticTexts["\(coach.name) · claude-test"].exists, "who answers")
+        XCTAssert(app.staticTexts["\(coach.name) · Claude Test"].exists, "who answers")
         try shoot("handed-over")
         let found = try await other.search("titre \(number) bis")
         XCTAssertEqual(found.first?.conversation, conversation, "the server has the title")
@@ -123,7 +171,7 @@ final class FromAMessageTests: TrialCase {
     func testTooLateToGoBack() async throws {
         let conversation = try await conversation(["alpha", "bravo"].map { "SAY \($0)-\(number)" })
         try open(conversation)
-        press(bubble("alpha-\(number)"), "Revenir à ce message")
+        choose("Revenir à ce message", under: bubble("alpha-\(number)"))
         let erase = app.alerts.buttons["Supprimer"]
         XCTAssert(erase.waitForExistence(timeout: 5))
         XCTAssert(app.alerts.staticTexts.containing(NSPredicate(format: "label BEGINSWITH '2 messages'")).firstMatch.exists)
@@ -196,7 +244,7 @@ final class FromAMessageTests: TrialCase {
         field.tap()
         field.typeText("ailleurs")  // to tell it from the new one
         list.swipeDown(velocity: .slow)
-        press(bubble("Il me manque un nom."), "Continuer dans une nouvelle discussion")
+        choose("Continuer dans une nouvelle discussion", under: bubble("Il me manque un nom."))
         await fulfillment(of: [expectation(for: NSPredicate(format: "value != 'ailleurs'"), evaluatedWith: field)], timeout: 10)
         let name = app.textFields["Nom, obligatoire"].firstMatch
         XCTAssert(name.waitForExistence(timeout: 10) && name.isHittable, "it opens at its end")
@@ -241,6 +289,20 @@ final class FromAMessageTests: TrialCase {
         element.press(forDuration: 1)
         XCTAssert(app.buttons[action].waitForExistence(timeout: 5), action)
         try? shoot("menu")
+        app.buttons[action].tap()
+    }
+
+    /// In the menu of the « … » that comes first under this part of an answer.
+    private func choose(_ action: String, under element: XCUIElement) {
+        XCTAssert(element.waitForExistence(timeout: 10))
+        let all = app.buttons.matching(NSPredicate(format: "identifier == 'more' AND label == 'Plus'"))
+        func more() -> XCUIElement? { all.allElementsBoundByIndex.first { $0.frame.midY > element.frame.maxY } }
+        for _ in 0..<4 where more()?.isHittable != true { app.scrollViews["messages"].swipeUp(velocity: .slow) }
+        guard let button = more() else { return XCTFail("no « … » under \(element)") }
+        XCTAssertGreaterThanOrEqual(min(button.frame.width, button.frame.height), 44)
+        button.tap()
+        XCTAssert(app.buttons[action].waitForExistence(timeout: 5), action)
+        try? shoot("more")
         app.buttons[action].tap()
     }
 

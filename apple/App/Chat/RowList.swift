@@ -212,6 +212,25 @@ final class RowList: UIScrollView {
         contentOffset.y += new - old
     }
 
+    // MARK: Selection
+
+    /// The view of SwiftUI where a passage is selected. Not a field of a card, where the user writes.
+    var passageHolder: (any UIView & UITextInput)? {
+        func holder(_ view: UIView) -> UIView? { view.isFirstResponder ? view : view.subviews.lazy.compactMap(holder).first }
+        guard let found = cells.values.lazy.compactMap(holder).first as? any UIView & UITextInput, found.isEditable == false else { return nil }
+        return found
+    }
+
+    /// The handles of a passage go over the rows around its own, which would take the finger. SwiftUI puts them beside the passage.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let holder = passageHolder, let row = holder.superview, !row.bounds.contains(convert(point, to: row)) {
+            for view in row.subviews.reversed() where view !== holder {
+                if let handle = view.hitTest(convert(point, to: view), with: event) { return handle }
+            }
+        }
+        return super.hitTest(point, with: event)
+    }
+
     // MARK: Accessibility
 
     /// The rows on screen, from top to bottom.

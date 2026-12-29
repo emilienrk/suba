@@ -9,6 +9,19 @@ extension EnvironmentValues {
     var bubble: (fill: Color, words: Color) { isIncognito ? (Palette.text, Palette.incognito) : (Palette.accent, .white) }
     /// How far a wide table or a long line of code may run over the margins.
     @Entry var bleed: CGFloat = 0
+    /// What the agent wrote is over. A text that can be selected takes longer to draw.
+    @Entry var isSelectable = false
+}
+
+extension View {
+    /// Around a `Text` only: what is inside is drawn anew when the answer ends. The list of the Mac has its own way.
+    @ViewBuilder func selectable(_ isOn: Bool) -> some View {
+        #if os(iOS)
+        if isOn { textSelection(.enabled) } else { self }
+        #else
+        self
+        #endif
+    }
 }
 
 /// What the user wrote.
@@ -57,6 +70,7 @@ public struct AnswerBlockView: View {
                 .padding(.top, index == 0 ? 0 : content.spaceAbove)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .environment(\.bleed, margin)
+                .environment(\.isSelectable, !answer.isWriting)
         } else if answer.isWriting {
             ThinkingView()
         }
@@ -80,6 +94,7 @@ public struct SaidView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .environment(\.bleed, margin)
+        .environment(\.isSelectable, true)
     }
 }
 

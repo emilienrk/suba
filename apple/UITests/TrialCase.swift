@@ -8,6 +8,8 @@ import XCTest
 class TrialCase: XCTestCase {
     let app = XCUIApplication()
     private(set) var server: TrialServer!
+    /// What the user would have chosen in « Réglages », as arguments.
+    var choices: [String] = []
 
     override func setUp() async throws {
         continueAfterFailure = false
@@ -27,14 +29,14 @@ class TrialCase: XCTestCase {
     static let onTheList = ["-lastPlace", "discussions"]
 
     func launch(link: URL) throws {
-        app.launchArguments = theme + Self.onTheList + ["-unpair", "YES", "-open", link.absoluteString]
+        app.launchArguments = theme + choices + Self.onTheList + ["-unpair", "YES", "-open", link.absoluteString]
         app.launch()
     }
 
     /// Opens it again, as it was left. `page` is a `suba://` address.
     func relaunch(page: String? = nil) {
         app.terminate()
-        app.launchArguments = theme + Self.onTheList + (page.map { ["-open", $0] } ?? [])
+        app.launchArguments = theme + choices + Self.onTheList + (page.map { ["-open", $0] } ?? [])
         app.launch()
     }
 

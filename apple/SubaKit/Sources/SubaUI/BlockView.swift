@@ -116,6 +116,7 @@ struct InlineView: View {
     var tail = AnswerText.Tail()
     var font = Font.body
     var factor: CGFloat = 1.45
+    @Environment(\.isSelectable) private var isSelectable
 
     var body: some View {
         if hasCode {
@@ -133,6 +134,7 @@ struct InlineView: View {
             .lineHeight(.multiple(factor: factor))
             .tint(Palette.link)
             .fixedSize(horizontal: false, vertical: true)
+            .selectable(isSelectable)
     }
 
     fileprivate nonisolated static let boxPadding: CGFloat = 2.5

@@ -739,6 +739,9 @@ final class SettingsTests: TrialCase {
         let yes = app.buttons.matching(NSPredicate(format: "label == 'Mettre à jour'")).allElementsBoundByIndex.last { $0.isHittable }
         try XCTUnwrap(yes).tap()
         XCTAssert(app.staticTexts["Quelques minutes. Tu peux quitter cette page."].waitForExistence(timeout: 10))
+        try shoot("server-updating")
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Le serveur revient dans un instant'")).firstMatch.waitForExistence(timeout: 30))
+        try shoot("server-restarting")
         let done = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '1a2b3c4d → 5e6f7a8b'")).firstMatch
         XCTAssert(app.staticTexts["Quelques minutes. Tu peux quitter cette page."].waitForNonExistence(timeout: 60))
         reach(done, file: #filePath, line: #line)
@@ -765,6 +768,9 @@ final class SettingsTests: TrialCase {
         tap(app.buttons["Cacher Opus 5.5"])
         tap(app.buttons["Épingler Opus 5"])
         XCTAssert(app.staticTexts["Cachés"].waitForExistence(timeout: 5) && app.staticTexts["Épinglés"].exists)
+        tap(app.buttons["Effort de Opus 5"])
+        tap(app.buttons["Maximum"])
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label == 'Effort de Opus 5' AND value == 'Maximum'")).firstMatch.waitForExistence(timeout: 5))
         try shoot("models")
         relaunch()
         startConversation()

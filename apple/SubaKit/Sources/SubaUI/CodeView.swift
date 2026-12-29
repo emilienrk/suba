@@ -6,6 +6,7 @@ struct CodeView: View {
     let text: String
     let isWriting: Bool
     @Environment(\.contentWidth) private var width
+    @Environment(\.isSelectable) private var isSelectable
     /// The width of a character, a little over.
     @ScaledMetric(relativeTo: .footnote) private var advance: CGFloat = 8
     @State private var colored: [AttributedString]?
@@ -52,7 +53,7 @@ struct CodeView: View {
 
     private var code: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(chunks.indices, id: \.self) { Text(chunks[$0]) }
+            ForEach(chunks.indices, id: \.self) { Text(chunks[$0]).selectable(isSelectable) }
         }
         .font(.system(.footnote, design: .monospaced))
         .lineHeight(.multiple(factor: 1.5))

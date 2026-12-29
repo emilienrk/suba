@@ -81,6 +81,8 @@ private struct FileBrowser: View {
     @State private var selection: Set<String> = []
     /// What goes in the folder whose name is asked for.
     @State private var naming: [File]?
+    /// Those that the user is asked about.
+    @State private var deleting: [File]?
     @State private var name = ""
     @State private var errand = Errand()
     @FocusState private var isSearching: Bool
@@ -147,6 +149,7 @@ private struct FileBrowser: View {
             }
             .disabled(FilePage.Folder.name(name) == nil)
         }
+        .deletes($deleting) { files in errand.delete(files, from: list) { leave() } }
         .alert(errand)
         // Again when the user comes back to the app, and when the server does.
         .task(id: Moment(query: query, isConnected: client.isConnected, isActive: isActive, refreshes: window.refreshes)) {
@@ -228,16 +231,22 @@ private struct FileBrowser: View {
                 run { try await Export.save(files.map(\.name)) { try await whole(files) } }
             }
             Button("Partager…", systemImage: "square.and.arrow.up") { run { Export.share(try await whole(files)) } }
+            Divider()
+            Button("Supprimer", systemImage: "trash", role: .destructive) { deleting = files }.disabled(client.isOffline || errand.isRunning)
         }
     }
 
     private func put(_ files: [File], in folder: String?) {
         errand.run {
             try await list?.put(files.map(\.id), in: folder)
-            selection = []
-            // There is no empty folder.
-            if self.folder != nil, list?.files.isEmpty == true, !query.isNarrowed { go(nil) }
+            leave()
         }
+    }
+
+    private func leave() {
+        selection = []
+        // There is no empty folder.
+        if folder != nil, list?.files.isEmpty == true, !query.isNarrowed { go(nil) }
     }
 
     private func whole(_ files: [File]) async throws -> [URL] {

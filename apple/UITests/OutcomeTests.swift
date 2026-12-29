@@ -39,7 +39,7 @@ final class OutcomeTests: TrialCase {
         let answers = try await other.messages(conversation, around: 1).filter { $0.role == .agent }
         XCTAssertEqual(answers.map(\.backend), ["claude", "codex", "claude"])
         XCTAssertNil(value(of: "--model", try self.arguments(ofTurn: "SAY troisième \(number)")))
-        XCTAssertEqual(engine.value as? String, "claude-test", "the answer said which model it was")
+        XCTAssertEqual(engine.value as? String, "Claude Test", "the answer said which model it was")
     }
 
     /// Three at once: to stop one leaves the others at work, and it goes on where it was.

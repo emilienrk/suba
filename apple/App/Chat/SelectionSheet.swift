@@ -2,7 +2,7 @@ import SubaCore
 import SubaUI
 import SwiftUI
 
-/// The words of a message, to choose a passage of: in the list, a long press opens the menu.
+/// The words of a message, to choose a passage of: in the list, a long press stays in one paragraph.
 struct SelectionSheet: View {
     let text: String
     let quote: (String) -> Void
@@ -26,14 +26,20 @@ struct SelectionSheet: View {
     }
 
     private func take(_ passage: String) {
-        let lines = passage.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .newlines)
-        // The empty line keeps what is written next out of the quote.
-        quote(lines.map { $0.isEmpty ? ">" : "> \($0)" }.joined(separator: "\n") + "\n\n")
+        quote(passage.asQuote)
         dismiss()
     }
 }
 
-/// `Text` only lets the whole be copied.
+extension String {
+    /// The empty line keeps what is written next out of the quote.
+    var asQuote: String {
+        let lines = trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .newlines)
+        return lines.map { $0.isEmpty ? ">" : "> \($0)" }.joined(separator: "\n") + "\n\n"
+    }
+}
+
+/// `Text` does not tell what is selected.
 private struct SelectableText: UIViewRepresentable {
     let text: String
     @Binding var passage: String

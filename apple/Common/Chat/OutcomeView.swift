@@ -117,7 +117,7 @@ struct OutcomeView: View {
     }
 }
 
-/// Under a finished answer. A3 adds « Continuer dans une nouvelle discussion ».
+/// Under a finished answer. On the iPhone, the rest of its menu is there too.
 struct AnswerActions: View {
     let row: MessageRow
     let model: ChatModel
@@ -125,15 +125,20 @@ struct AnswerActions: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Button {
-                Clipboard.copy(row.message.text)
-                isCopied = true
-            } label: {
-                icon(isCopied ? "checkmark" : "square.on.square").contentTransition(.symbolEffect(.replace))
+            if !row.message.text.isEmpty {
+                Button {
+                    Clipboard.copy(row.message.text)
+                    isCopied = true
+                } label: {
+                    icon(isCopied ? "checkmark" : "square.on.square").contentTransition(.symbolEffect(.replace))
+                }
+                .accessibilityLabel(isCopied ? "Copié" : "Copier")
+                if row.message.status == .done { listen }
+                ShareLink(item: row.message.text) { icon("square.and.arrow.up") }.accessibilityLabel("Partager")
             }
-            .accessibilityLabel(isCopied ? "Copié" : "Copier")
-            listen
-            ShareLink(item: row.message.text) { icon("square.and.arrow.up") }.accessibilityLabel("Partager")
+            #if os(iOS)
+            if !row.message.text.isEmpty || model.canBranch(from: row) { MoreButton(row: row, model: model) }  // or its menu is empty
+            #endif
             // At the end: the others stay under the finger.
             if let playback {
                 Button { model.changeSpeed() } label: {

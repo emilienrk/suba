@@ -117,7 +117,7 @@ Ask an agent for sub-agents, and give it a big job: "review this project with tw
 
 ### Go back, or continue elsewhere
 
-Press a message for a while:
+Press one of your messages for a while, or touch **…** under an answer, whose text a long press selects:
 
 - **Revenir à ce message** erases what follows, on the server and on all your devices, files included. From one of your questions, the
   question goes too, and its text comes back in the field. Nothing brings the rest back. What the agent did, such as a changed file,
@@ -135,16 +135,17 @@ What the agents do at a given time, and how the last run went. See [Scheduled ta
 
 ### Fichiers
 
-What you sent and what the agents made: photos, documents and web pages, in folders if you like. A web page opens in the app. It
-reaches neither the iPhone nor your server. It can suggest an answer, which only you can send.
+What you sent and what the agents made: photos, documents and web pages, in folders if you like. Deleted, a file
+leaves your server and all your devices, and its message stays. A web page opens in the app. It reaches neither the iPhone nor
+your server. It can suggest an answer, which only you can send.
 
 ### Réglages
 
 | | |
 |---|---|
 | **Agents** | [Each agent](#agents), and what it may do. The first one answers when you choose none. |
-| **Application** | Theme, vibrations, language of the dictation, speed of the reading, photos in full size. |
-| **Modèles** | For each CLI, the models to pin or to hide. |
+| **Application** | Theme, vibrations, the last message in the list, language of the dictation, speed of the reading, photos in full size. |
+| **Modèles** | For each CLI, the models to pin or to hide, and the usual effort. |
 | **Notifications**, **Autorisations** | What this iPhone rings for, and what iOS lets the app do. |
 | **Quotas** | What is left of each subscription, and the button that signs a CLI in. |
 | **Secrets** | Their names, and the agents that have each one. |
@@ -155,7 +156,8 @@ reaches neither the iPhone nor your server. It can suggest an answer, which only
 | **Serveur** | The address, the update, the checks of `suba doctor`, and the end of the pairing. |
 
 Pinned models come first wherever you choose one. Hidden ones are only in **Modèles**, except the one in use. A new model shows until
-you hide it. These choices stay on the iPhone.
+you hide it. An effort is that of the conversation, else of its agent, of the model (touch its name), of the CLI. The server keeps these choices
+for all your devices.
 
 ### On a Mac
 
@@ -163,7 +165,7 @@ The same pages, in a window: the conversations on the left, with **À venir**, *
 their own, with ⌘,. Return sends, Shift and Return goes to the next line. A right click opens the menus of a long press. Paste or drop files and pictures
 on a conversation. The app stays connected while its window is closed.
 
-- It has no notifications: those of the iPhone go on. An answer that you read at once on one device does not ring on the other.
+- It has no notifications: those of the iPhone go on. While a conversation is on the screen of one device, nothing rings about it on the other.
 - The reminders, the calendar and the position are those of the iPhone, and only it answers for them.
 - A locked conversation opens with Touch ID, or with your password. It locks again when you leave it, and with the Mac.
 

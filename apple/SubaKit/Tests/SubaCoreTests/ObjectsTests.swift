@@ -20,7 +20,7 @@ import Testing
 
     @Test func modelNames() {
         #expect(Backend.modelName("claude-sonnet-5-6") == "Sonnet 5.6" && Backend.modelName("claude-opus-5-20260101") == "Opus 5")
-        #expect(Backend.modelName("claude-haiku-5-5-20260101") == "Haiku 5.5" && Backend.modelName("gpt-6") == "gpt-6")
+        #expect(Backend.modelName("claude-haiku-5-5-20260101") == "Haiku 5.5" && Backend.modelName("gpt-6") == "GPT-6")
     }
 
     @Test func context() throws {

@@ -73,7 +73,11 @@ struct Sidebar: View {
     private func choose(_ places: Set<Place>) {
         several = places.count > 1 ? places : []
         if places.count == 1, let place = places.first {
-            if case .chat = place { window.isBrowsing = NSApp.currentEvent?.type == .keyDown }
+            if case .chat = place {
+                window.isBrowsing = NSApp.currentEvent?.type == .keyDown
+                // Its field takes the keyboard, but a frame later: until then the line would flash in the color of what has it.
+                if !window.isBrowsing, !here.contains(place) { NSApp.windows.first { $0.identifier?.rawValue == SubaMacApp.window }?.makeFirstResponder(nil) }
+            }
             router.go(to: place)
         }
     }

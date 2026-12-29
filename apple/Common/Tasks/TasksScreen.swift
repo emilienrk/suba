@@ -36,7 +36,6 @@ struct TasksScreen: View {
                             case .upcoming: upcoming
                             case .recurring: cards(client.tasks.recurring)
                             }
-                            Text(kind == .upcoming ? Self.adviceOnce : Self.advice).font(.subheadline).foregroundStyle(Palette.muted).padding(.horizontal, 4).padding(.top, 8)
                         }
                         .padding(16)
                         .frame(maxWidth: 760)

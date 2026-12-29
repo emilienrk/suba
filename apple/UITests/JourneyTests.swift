@@ -20,6 +20,7 @@ final class JourneyTests: TrialCase {
 
     /// What the agent says before an action is among the steps, then in the conversation when the user prefers, at work and afterwards.
     func testWhatIsSaidBetweenTheActions() throws {
+        choices = ["-lastMessages", "YES"]  // the conversation is found by its last answer
         func turn(_ isOn: Bool) {
             relaunch(page: "suba://settings/application")
             let toggle = app.switches["Messages intermédiaires"].firstMatch
@@ -147,6 +148,7 @@ final class JourneyTests: TrialCase {
 
     func testALockedConversation() async throws {
         FaceID.enroll()
+        choices = ["-lastMessages", "YES"]  // what a lock has to hide
         try launchPaired()
         startConversation()
         let secret = "secret \(Int.random(in: 0..<1_000_000))"
@@ -223,5 +225,27 @@ final class JourneyTests: TrialCase {
         relaunch(page: "suba://settings/server")
         let connection = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Connecté'")).firstMatch
         XCTAssert(connection.waitForExistence(timeout: 10))
+    }
+
+    /// Left on the list, the app opens on a new conversation with the default agent. Left in a conversation, it opens there.
+    func testWhereItOpens() async throws {
+        try launchPaired()
+        startConversation()
+        let word = "retour \(unique)"
+        write("SAY \(word)")
+        waitFor(word)
+        func reopen() {
+            app.terminate()
+            app.launchArguments = []
+            app.launch()
+        }
+        reopen()
+        waitFor(word)
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssert(app.tabBars.buttons["Discussions"].waitForExistence(timeout: 5))
+        try shoot("compact")
+        reopen()
+        XCTAssert(app.navigationBars["Nouvelle discussion"].waitForExistence(timeout: 10))
+        XCTAssert(field.exists && !text(word).exists)
     }
 }

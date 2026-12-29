@@ -67,11 +67,18 @@ struct MessageField: NSViewRepresentable {
             field.scrollRangeToVisible(field.selectedRange())
         }
         guard isAsking else { return }
+        // At once if it can: a frame later, the line that was clicked in the sidebar would flash in the color of what has the keyboard.
+        let isThere = field.window != nil
+        if isThere { Self.focus(field) }
         Task {
             isAsking = false
-            field.window?.makeFirstResponder(field)
-            field.setSelectedRange(NSRange(location: (field.string as NSString).length, length: 0))
+            if !isThere { Self.focus(field) }
         }
+    }
+
+    private static func focus(_ field: FieldView) {
+        field.window?.makeFirstResponder(field)
+        field.setSelectedRange(NSRange(location: (field.string as NSString).length, length: 0))
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: NSScrollView, context: Context) -> CGSize? {
