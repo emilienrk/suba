@@ -90,7 +90,7 @@ enum ChatTrial {
             #"{"type": "checklist", "title": "Avant de partir", "items": ["Fermer le gaz", "Arroser les plantes du salon et celles du balcon", "Couper l’eau"]}"#,
             #"{"type": "buttons", "options": ["Oui, lance-le", "Pas maintenant", "Demain matin"]}"#,
             #"{"type": "form", "title": "Réserver", "submit": "Réserver", "fields": [{"id": "name", "label": "Nom", "required": true}, {"id": "seats", "label": "Places", "type": "number"}, {"id": "day", "label": "Jour", "type": "date"}, {"id": "room", "label": "Salle", "type": "choice", "options": ["Bleue", "Verte"]}, {"id": "extras", "label": "Options", "type": "choices", "options": ["Café", "Écran"]}, {"id": "note", "label": "Remarque", "type": "long_text"}, {"id": "ok", "label": "Prévenir l’équipe", "type": "toggle"}]}"#,
-            #"{"type": "secret", "name": "MAIL_PASSWORD", "why": "Pour lire tes messages"}"#,
+            #"{"type": "secret", "name": "MAIL_PASSWORD_\#(Int.random(in: 1_000...9_999))", "why": "Pour lire tes messages"}"#,
             #"{"type": "chart", "kind": "bar", "title": "Place par dossier", "x": ["Photos", "Bases", "Films"], "series": [{"name": "Avant", "values": [412, 318, 120]}, {"name": "Après", "values": [412, 46, 90]}]}"#,
         ]
         let first = try open(client), id = first.controller.model.id

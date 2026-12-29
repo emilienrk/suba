@@ -121,8 +121,13 @@ public struct Command: Codable, Identifiable, Equatable, Sendable {
     public var id: String { name }
 }
 
+public enum SecretKind: String, Codable, CaseIterable, Sendable {
+    case variable, text, file
+}
+
 /// The name of a secret, and the agents that get it. The values never come back.
 public struct SecretName: Codable, Identifiable, Equatable, Sendable {
+    public var kind: SecretKind?
     public var name: String
     public var agents: [String]
 

@@ -96,7 +96,7 @@ struct SettingsScreen: View {
         case .permissions: PermissionsPage()
         case .usage: UsagePage()
         case .secrets: SecretsPage()
-        case .secret(let name): SecretPage(name: name)
+        case .secret(let name, let kind): SecretPage(name: name, kind: kind)
         case .models: ModelsPage()
         case .modelsOf(let engine): EngineModelsPage(name: engine)
         case .tools: ToolsPage()

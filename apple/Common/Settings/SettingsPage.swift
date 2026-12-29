@@ -6,7 +6,7 @@ import SwiftUI
 enum SettingsPage: Hashable {
     case agent(String), newAgent
     case application, models, modelsOf(String), notifications, permissions, usage, secrets, memory, memoryHistory, tidying, devices, server
-    case secret(String)
+    case secret(String, SecretKind = .variable)
     case tools, tool(Tool)
 
     /// `suba://settings/<name>`.

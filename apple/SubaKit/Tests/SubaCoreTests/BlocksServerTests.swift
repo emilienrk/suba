@@ -54,6 +54,23 @@ import Testing
         }
     }
 
+    @Test func fileAndMultilineSecrets() async throws {
+        let launched = try await launch()
+        let talk = Talk(api: API(try await pair(launched.server), shelf: .none))
+        try await talk.api.setSecret("PEM", value: "private line\nsecond line\n", kind: .text)
+        let (_, block) = try await talk.shows("show", ["type": "secret", "name": "CONFIG", "kind": "file"])
+        guard case .secret(let request) = block.content else { return #expect(Bool(false)) }
+        #expect(request.kind == .file)
+        let data = Data([0, 1, 255]).base64EncodedString()
+        let saved = try await talk.answer(block, .secret(data))
+        #expect(saved.state == ["saved": true] && !saved.open)
+        let names = try await talk.api.secrets()
+        #expect(names.first { $0.name == "CONFIG" }?.kind == .file)
+        #expect(names.first { $0.name == "PEM" }?.kind == .text)
+        try await talk.api.deleteSecret("CONFIG")
+        try await talk.api.deleteSecret("PEM")
+    }
+
     @Test func everyBlockAndItsAnswer() async throws {
         let launched = try await launch()
         let talk = Talk(api: API(try await pair(launched.server), shelf: .none))

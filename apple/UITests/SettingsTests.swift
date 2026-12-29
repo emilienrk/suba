@@ -424,7 +424,10 @@ final class SettingsTests: TrialCase {
         try shoot("secret-new")
         app.buttons["Enregistrer"].tap()
         XCTAssert(button(name).waitForExistence(timeout: 10))
-        XCTAssert(try environment().contains("\(name)=\(first)"))
+        XCTAssertFalse(try environment().contains(first))
+        let vault = server.folder.appending(path: "suba/vault.enc")
+        let encrypted = try Data(contentsOf: vault)
+        XCTAssertNil(encrypted.range(of: Data(first.utf8)))
         try await eventually("no agent has it") { try await other.agent("assistant").secrets.contains(name) }
         try shoot("secrets")
 
@@ -435,7 +438,10 @@ final class SettingsTests: TrialCase {
         type(second, in: element("value"))
         app.buttons["Remplacer la valeur"].tap()
         waitFor("Remplacée")
-        XCTAssert(try environment().contains("\(name)=\(second)"))
+        XCTAssertFalse(try environment().contains(second))
+        let replaced = try Data(contentsOf: vault)
+        XCTAssertNotEqual(encrypted, replaced)
+        XCTAssertNil(replaced.range(of: Data(second.utf8)))
         try shoot("secret")
         XCUIDevice.shared.press(.home)
         try await Task.sleep(for: .seconds(2))
@@ -447,7 +453,8 @@ final class SettingsTests: TrialCase {
         tap(button("Supprimer ce secret"))
         tap(app.buttons["Supprimer"])
         XCTAssert(button("Ajouter un secret").waitForExistence(timeout: 10))
-        XCTAssertFalse(try environment().contains(name))
+        let secrets = try await other.secrets()
+        XCTAssertFalse(secrets.contains { $0.name == name })
     }
 
     private func environment() throws -> String { try String(contentsOf: server.folder.appending(path: "suba/.env"), encoding: .utf8) }

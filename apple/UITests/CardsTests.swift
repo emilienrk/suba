@@ -16,7 +16,8 @@ final class CardsTests: TrialCase {
 
     /// The server tells the agent in English, in a message of the conversation.
     func testASecretInOurWords() async throws {
-        try await show(#"{"type": "secret", "name": "MAIL_PASSWORD", "why": "Pour lire tes messages"}"#)
+        let name = "MAIL_PASSWORD_\(unique)"
+        try await show(#"{"type": "secret", "name": "\#(name)", "why": "Pour lire tes messages"}"#)
         try launchPaired()
         relaunch(page: "suba://conversation/\(conversation)")
         let secret = app.secureTextFields.firstMatch
@@ -24,14 +25,14 @@ final class CardsTests: TrialCase {
         secret.tap()
         secret.typeText("ouistiti")
         app.buttons["Enregistrer"].firstMatch.tap()
-        waitFor("Secret MAIL_PASSWORD enregistré")
+        waitFor("Secret \(name) enregistré")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '(The user gave'")).firstMatch.exists)
         try shoot("secret-given")
     }
 
     func testAnswerCards() async throws {
         try await show(#"{"type": "checklist", "title": "Avant de partir", "items": ["Fermer le gaz", "Arroser", "Couper l’eau"]}"#)
-        try await show(#"{"type": "secret", "name": "MAIL_PASSWORD", "why": "Pour lire tes messages"}"#)
+        try await show(#"{"type": "secret", "name": "MAIL_PASSWORD_\#(unique)", "why": "Pour lire tes messages"}"#)
         try await show(#"{"type": "form", "title": "Réserver", "submit": "Réserver", "fields": [{"id": "name", "label": "Nom", "required": true}, {"id": "seats", "label": "Places", "type": "number"}]}"#)
         try launchPaired()
         relaunch(page: "suba://conversation/\(conversation)")

@@ -14,8 +14,9 @@ struct SecretView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            let kind = secret.kind ?? .variable
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "key.horizontal").accessibilityHidden(true)
+                Image(systemName: kind.icon).accessibilityHidden(true)
                 Text(verbatim: secret.name)
             }
                 .font(.callout.weight(.semibold))
@@ -25,39 +26,34 @@ struct SecretView: View {
                     (secret.why.isEmpty ? Text("L'agent a besoin de ce secret.", bundle: .module) : Text(secret.why))
                         .fixedSize(horizontal: false, vertical: true)
                     SteadyText(texts: [
-                        Text("Sa valeur va droit dans le .env du serveur, jamais dans la discussion.", bundle: .module),
+                        Text("Ce secret sera partagé avec cet agent, hors de la discussion. Un terminal peut en lire le contenu.", bundle: .module),
                         Text("Il faut une connexion : sa valeur n'est jamais gardée sur \(ThisDevice.the).", bundle: .module),
-                        Text("Pas enregistrée. Colle-la encore une fois.", bundle: .module).foregroundStyle(Palette.danger),
+                        Text("Échec de l’enregistrement. Vérifie le secret et réessaie.", bundle: .module).foregroundStyle(Palette.danger),
                     ], shown: !isConnected ? 1 : hasFailed ? 2 : 0)
                 }
                 .font(.subheadline)
                 .foregroundStyle(Palette.muted)
-                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+                let layout = typeSize.isAccessibilitySize || kind != .variable ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
                 layout {
-                    SecureField(text: $value, prompt: Text("Coller la valeur", bundle: .module).foregroundStyle(Palette.muted)) {
-                        Text("Valeur du secret", bundle: .module)
-                    }
-                    .font(.callout)
-                    .autocorrectionDisabled()
-                    .submitLabel(.done)
-                    .onSubmit(give)
-                    .privacySensitive()
-                    .modifier(TypingBox())
+                    SecretInput(kind: kind, value: $value, submit: give)
+                        .font(.callout)
+                        .modifier(TypingBox())
                     Button(action: give) { WorkingLabel(texts: [Text("Enregistrer", bundle: .module)], isWorking: isSaving) }
                         .buttonStyle(.main)
                         .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
-                        .disabled(!isConnected || value.isEmpty && !isSaving)
+                        .disabled(!isConnected || value.isEmpty || isSaving)
                 }
                 .padding(.top, 4)
             } else {
                 let isSaved = block.answer != nil
-                (isSaved ? Text("Enregistré. L'agent peut l'utiliser sans le lire.", bundle: .module) : Text("Sans réponse", bundle: .module))
+                (isSaved ? Text("Secret enregistré pour cet agent.", bundle: .module) : Text("Sans réponse", bundle: .module))
                     .font(.subheadline)
                     .foregroundStyle(isSaved ? Palette.live : Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .card()
+        .onDisappear { value = "" }
         .onChange(of: value) { if !$1.isEmpty { hasFailed = false } }
         .sensoryFeedback(.error, trigger: hasFailed) { $1 }
     }

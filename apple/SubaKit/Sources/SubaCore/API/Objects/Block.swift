@@ -78,6 +78,7 @@ public struct Block: Codable, Identifiable, Equatable, Sendable {
     }
 
     public struct Secret: Codable, Equatable, Sendable {
+        public var kind: SecretKind?
         public var name: String
         public var why: String
     }

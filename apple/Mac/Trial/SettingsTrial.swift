@@ -442,8 +442,8 @@ enum SettingsTrial {
 
     private static func secret(_ app: AppModel) async throws {
         let client = try await Trial.pair(app), screen = try await settings(app), number = Int.random(in: 1_000...9_999)
-        let name = "TOKEN_\(number)", first = "pamplemousse\(number)", second = "clementine\(number)", environment = folder.appending(path: "suba/.env")
-        func has(_ words: String) -> Bool { (try? String(contentsOf: environment, encoding: .utf8))?.contains(words) == true }
+        let name = "TOKEN_\(number)", first = "pamplemousse\(number)", second = "clementine\(number)", vault = folder.appending(path: "suba/vault.enc")
+        func encrypted() throws -> Data { try Data(contentsOf: vault) }
         app.router.open(.secrets)
         try await screen.press("Ajouter un secret")
         try await screen.key("\u{1b}", 53)
@@ -454,21 +454,22 @@ enum SettingsTrial {
         try await screen.shoot("sheet-secret")
         try await screen.key("\r", 36)
         try await Trial.eventually("the return key does not save") { screen.window.attachedSheet == nil && screen.has(name) }
-        try Trial.check("not on the server", has("\(name)=\(first)"))
+        let original = try encrypted()
+        try Trial.check("unencrypted value", original.range(of: Data(first.utf8)) == nil)
         app.router.settings = [.secrets, .secret(name)]
         try await Trial.eventually("no page") { screen.has("Agents qui le reçoivent") }
         screen.elements.first { $0.role == "AXCheckBox" }?.press()
         try await Trial.eventually("not given") { try await client.api.agent(client.agents[0].id).secrets.contains(name) }
         try await screen.type(second, in: "value")
         try await screen.press("Remplacer la valeur")
-        try await Trial.eventually("not replaced") { screen.has("Remplacée") && has("\(name)=\(second)") }
+        try await Trial.eventually("not replaced") { try screen.has("Remplacée") && encrypted() != original }
         try await screen.shoot("secret")
         try await Task.sleep(for: .seconds(2))
         for value in [first, second] { try Trial.check("its value is in \(try files(with: value))", try files(with: value).isEmpty) }
         try Trial.check("its name is in no file", try !files(with: name).isEmpty)
         try await screen.press("Supprimer ce secret")
         try await screen.press("Supprimer")
-        try await Trial.eventually("still there") { !has(name) && app.router.settings == [.secrets] }
+        try await Trial.eventually("still there") { try await !client.api.secrets().contains { $0.name == name } && app.router.settings == [.secrets] }
         try Trial.check("the window is closed", screen.window.isVisible)
     }
 

@@ -264,12 +264,13 @@ extension API {
     }
 
     /// A new value, or the agents that get it, or both.
-    public func setSecret(_ name: String, value: String? = nil, agents: [String]? = nil) async throws {
+    public func setSecret(_ name: String, value: String? = nil, kind: SecretKind? = nil, agents: [String]? = nil) async throws {
         struct Body: Encodable {
             var value: String?
+            var kind: SecretKind?
             var agents: [String]?
         }
-        _ = try await call(.put, "/secrets/\(name.escaped)", body: Body(value: value, agents: agents))
+        _ = try await call(.put, "/secrets/\(name.escaped)", body: Body(value: value, kind: kind == .variable ? nil : kind, agents: agents))
     }
 
     public func deleteSecret(_ name: String) async throws {
