@@ -167,8 +167,18 @@ class Engine:
     def installed(self) -> list[str]:
         return [name for name, backend in self.backends.items() if backend.find_binary()]
 
-    def environment(self, agent: Agent) -> dict[str, str]:
-        return {**agent_environment(), **self.agents.environment(agent)}
+    @contextmanager
+    def environment(self, agent: Agent) -> Iterator[dict[str, str]]:
+        with self.vault.environment(self.agents.secret_names(agent)) as secrets:
+            yield {**agent_environment(), **secrets}
+
+    async def execute(self, turn: Turn, agent: Agent) -> None:
+        with self.environment(agent) as env:
+            turn.env = env
+            try:
+                await turn.execute()
+            finally:
+                turn.env = {}
 
     def start(self) -> None:
         """Answer what was waiting when the server stopped."""
@@ -305,7 +315,7 @@ class Engine:
             turn = Turn(new_id(), self.backends[name], lambda: prompt, self.agents.folder(agent), agent_environment(),
                         self.timeout_s, model, access=Access(terminal=False, web=False))
             try:
-                await self._run_beside(turn, agent)
+                await self._run_beside(turn, agent, secrets=False)
             finally:
                 if turn.session:
                     self.store.expire(name, turn.session, agent.id)
@@ -335,7 +345,7 @@ class Engine:
                         sessions.add((name, cli_id))
 
                 return Turn(answer.id, self.backends[name], lambda: prompt, self.agents.folder(agent),
-                            self.environment(agent), self.timeout_s, model,
+                            {}, self.timeout_s, model,
                             agent.effort or self.usual_effort(name, model), observer=recorder,
                             access=self.agents.access(agent, []), on_session=on_session)
 
@@ -414,11 +424,14 @@ class Engine:
         if measured := await backend.context(session.cli_id):
             self.store.measured(session, asdict(measured))
 
-    async def _run_beside(self, turn: Turn, agent: Agent) -> dict[str, str]:
+    async def _run_beside(self, turn: Turn, agent: Agent, *, secrets: bool = True) -> dict[str, str]:
         """Returns the files that the agent had at the start."""
         async with self._gates[turn.backend.name].shared():
             files = await self.agents.prepare(agent)
-            await turn.execute()
+            if secrets:
+                await self.execute(turn, agent)
+            else:
+                await turn.execute()
         self.note_quota(turn)
         return files
 

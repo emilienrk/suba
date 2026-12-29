@@ -66,6 +66,7 @@ class Chart:
 @dataclass
 class Secret:
     name: str
+    kind: Literal["variable", "text", "file"] = "variable"
     why: str = ""
 
 

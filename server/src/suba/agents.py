@@ -15,7 +15,7 @@ from typing import Any
 
 from . import prompts
 from .attachments import disk_name
-from .config import Config, McpServer, load_env
+from .config import Config, McpServer
 from .files import read_text, write_if_changed
 from .paths import Paths
 from .run import NO_OWN_AGENTS, Access
@@ -69,7 +69,7 @@ def opencode_rules(access: Access) -> list[dict[str, str]]:
     denied += [] if access.web else ["webfetch", "websearch"]
     denied += ["subagent"] if access.full and not access.own_agents else []
     rules = [{"action": action, "resource": "*", "effect": "deny"} for action in denied]
-    return rules + ([{"action": "read", "resource": access.private, "effect": "deny"}] if access.private else [])
+    return rules + [{"action": "read", "resource": path, "effect": "deny"} for path in access.private]
 
 
 class Agents:
@@ -124,11 +124,12 @@ class Agents:
         found = [(str(self._paths.files / file.id / disk_name(file.name)), file.kind)
                  for file in files if file.missing is None and not file.deleted]
         return Access(bool(agent.terminal), bool(agent.web), readable=tuple(path for path, _ in found),
-                      images=tuple(path for path, kind in found if kind == "image"), private=str(self._paths.env),
+                      images=tuple(path for path, kind in found if kind == "image"),
+                      private=tuple(map(str, self._paths.private)),
                       own_agents=own_command or not agent.delegate)
 
-    def environment(self, agent: Agent) -> dict[str, str]:
-        return self._vault.environment(agent.secrets)
+    def secret_names(self, agent: Agent) -> list[str]:
+        return sorted(set(agent.secrets).intersection(self._vault.names))
 
     async def prepare(self, agent: Agent) -> dict[str, str]:
         """Write everything that the agent's CLI reads, before each turn, so that any hand edit is picked up.
@@ -186,7 +187,9 @@ class Agents:
     def _rules(self, agent: Agent) -> str:
         where = (prompts.RULE_FOLDER.format(folder=Path(agent.folder).expanduser()) if agent.folder else
                  prompts.RULE_PROJECTS.format(projects=self._config.projects))
-        secrets, skills = sorted(self.environment(agent)), self._skills_folder(agent)
+        secrets = [f"{name} (temporary file path)" if self._vault.kind(name) == "file" else name
+                   for name in self.secret_names(agent)]
+        skills = self._skills_folder(agent)
         rules = (
             prompts.RULE_ACT if agent.autonomous else prompts.RULE_ASK,
             prompts.RULE_TERMINAL.format(out=self.folder(agent) / "out", folder=where, skills=skills)
@@ -236,7 +239,7 @@ class Agents:
                 _link(own / name, usable[name].parent if name in usable else None)
         for directory in (folder / ".agents", folder / ".claude"):
             _link(directory / "skills", self._skills_folder(agent) if agent.terminal else None)
-        secrets = load_env(self._paths.env)  # read again for each turn: a new secret needs no restart
+        secrets = self._vault.variables  # read again for each turn: a new secret needs no restart
         _write_claude(folder, self._servers(agent, "claude", secrets))
         _write_agy(folder, self._servers(agent, "agy", secrets), self.tools(agent))
         _write_opencode(folder, self._servers(agent, "opencode", secrets), opencode_rules(self.access(agent, [])))
@@ -256,7 +259,7 @@ class Agents:
                 try:
                     servers[name] = server.expanded(secrets)
                 except KeyError as error:
-                    logger.warning("mcp_servers.%s is left out: %s is not set in .env", name, error)
+                    logger.warning("mcp_servers.%s is left out: there is no secret %s", name, error)
         return servers
 
 

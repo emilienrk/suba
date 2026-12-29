@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import fcntl
 import logging
+import shutil
 import signal
 import socket
 from collections.abc import AsyncIterator, Iterator
@@ -72,6 +73,9 @@ async def serve(paths: Paths, config: Config) -> AsyncIterator[Suba]:
     """The whole server, for as long as the block lasts. Raises AlreadyRunning, DatabaseError or OSError."""
     paths.home.mkdir(mode=0o700, parents=True, exist_ok=True)
     with Lock(paths.lock):
+        for directory in paths.secret_files.glob("run-*"):
+            if directory.is_dir() and not directory.is_symlink():
+                shutil.rmtree(directory)  # left by an interrupted daemon
         events = Events()
         with contextlib.closing(Store(paths.database, events.publish)) as store:
             vault, attachments, asking = Vault(paths), Attachments(paths), Asking(store)

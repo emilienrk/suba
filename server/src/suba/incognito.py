@@ -79,10 +79,10 @@ class _Agents(Agents):
         return self._room
 
     def access(self, agent: Agent, files: list[File], own_command: bool = False) -> Access:
-        return Access(read_only=True, web=bool(agent.web), private=str(self._paths.env))
+        return Access(read_only=True, web=bool(agent.web), private=tuple(map(str, self._paths.private)))
 
-    def environment(self, agent: Agent) -> dict[str, str]:
-        return {}
+    def secret_names(self, agent: Agent) -> list[str]:
+        return []
 
     def tools(self, agent: Agent) -> list[str]:
         return ["show", "ask_user"]

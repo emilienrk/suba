@@ -390,7 +390,7 @@ class Service:
         if block.type == "approval":
             return self._decide(block, message, blocks.answer(block.type, block.data, raw))
         if block.type == "secret":
-            self._keep_secret(message, block.data["name"], raw.get("value"))
+            self._keep_secret(message, block.data["name"], raw.get("value"), block.data.get("kind", "variable"))
             answer = blocks.Answer({"saved": True}, prompts.SECRET_GIVEN.format(name=block.data["name"]))
             if any(other.open and other.type in blocks.WAKING for other in self._store.blocks(message.id)):
                 answer = blocks.Answer(answer.state)  # the answer to that other block will wake the agent
@@ -415,10 +415,12 @@ class Service:
             raise Refused("conflict", "nobody waits for this answer any more")
         return self._view(message.id)
 
-    def _keep_secret(self, message: Message, name: str, value: object) -> None:
+    def _keep_secret(self, message: Message, name: str, value: object, kind: str) -> None:
         if not isinstance(value, str):
             raise Refused("invalid", "value: expected a text")
-        self.set_secret(name, value=value)
+        if name in self._engine.vault.names:
+            raise Refused("conflict", "replace existing secrets in Settings")
+        self.set_secret(name, value=value, kind=kind)
         conversation = self._store.conversation(message.conversation_id)
         agent = self._store.agent(conversation.agent_id) if conversation else None
         if agent is not None and name not in agent.secrets:
@@ -531,20 +533,22 @@ class Service:
     def secrets(self) -> list[dict[str, Any]]:
         """Their names and who has them, never their values."""
         agents = self._store.agents()
-        return [{"name": name, "agents": [agent.id for agent in agents if name in agent.secrets]}
+        return [{"name": name, "kind": self._engine.vault.kind(name),
+                 "agents": [agent.id for agent in agents if name in agent.secrets]}
                 for name in self._engine.vault.names]
 
-    def set_secret(self, name: str, *, value: str | None = None, agents: list[str] | None = None) -> None:
+    def set_secret(self, name: str, *, value: str | None = None, agents: list[str] | None = None,
+                   kind: str = "variable") -> None:
         """A new value, or the agents that have it, or both."""
+        chosen = {self._agent(identifier) for identifier in agents} if agents is not None else None
         try:
             if value is not None:
-                self._engine.vault.set(name, value)
+                self._engine.vault.set(name, value, kind)
         except ValueError as error:
             raise Refused("invalid", str(error)) from error
         if name not in self._engine.vault.names:
             raise Refused("not_found", "there is no such secret")
-        if agents is not None:
-            chosen = {self._agent(identifier) for identifier in agents}
+        if chosen is not None:
             for agent in self._store.agents():
                 if (name in agent.secrets) != (agent.id in chosen):
                     others = [one for one in agent.secrets if one != name]

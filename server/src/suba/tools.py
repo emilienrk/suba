@@ -63,6 +63,8 @@ class Tools:
             raise ValueError("this conversation is private: it has no secrets")
         if kind == "secret" and not self._engine.vault.accepts(data["name"]):
             raise ValueError(f"{data['name']!r} cannot be the name of a secret: use capital letters, digits and _")
+        if kind == "secret" and data["name"] in self._engine.vault.names:
+            raise ValueError("this secret already exists: ask the user to manage its access in Settings")
         if kind == "album" and not agent.terminal:
             raise ValueError("without a terminal, you cannot send files")
         if kind == "album":

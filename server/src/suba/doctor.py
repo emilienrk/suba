@@ -65,8 +65,10 @@ async def _server(paths: Paths) -> Check:
 
 
 def _secrets(paths: Paths) -> Check:
-    if paths.env.exists() and paths.env.stat().st_mode & 0o077:
-        return Check("problem", f"{paths.env} can be read by other users: chmod 600 it")
+    for path in paths.private:
+        if path.exists() and path.stat().st_mode & 0o077:
+            mode = "700" if path.is_dir() else "600"
+            return Check("problem", f"{path} can be read by other users: chmod {mode} it")
     if paths.home.stat().st_mode & 0o077:
         return Check("problem", f"{paths.home} can be read by other users: chmod 700 it")
     return Check("ok", "the secrets and the conversations are private")

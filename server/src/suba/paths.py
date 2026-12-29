@@ -29,6 +29,22 @@ class Paths:
         return self.home / ".env"
 
     @property
+    def vault(self) -> Path:
+        return self.home / "vault.enc"
+
+    @property
+    def vault_key(self) -> Path:
+        return self.home / "vault.key"
+
+    @property
+    def secret_files(self) -> Path:
+        return self.home / ".secret-files"
+
+    @property
+    def private(self) -> tuple[Path, ...]:
+        return self.env, self.vault, self.vault_key, self.secret_files
+
+    @property
     def database(self) -> Path:
         return self.home / "data.db"
 
@@ -44,7 +60,7 @@ class Paths:
     def data(self) -> tuple[Path, ...]:
         """Everything that suba writes in its home, its code excepted."""
         journal = (self.database.with_name("data.db-wal"), self.database.with_name("data.db-shm"))
-        return (self.config, self.mcp, self.env, self.database, *journal, copy_of(self.database), self.socket,
+        return (self.config, self.mcp, *self.private, self.database, *journal, copy_of(self.database), self.socket,
                 self.lock, self.workspace, self.agents, self.files, self.incognito)
 
     @property

@@ -27,8 +27,9 @@ TOOLS: list[dict[str, Any]] = [
                        "checks them at any time. buttons: options, 8 at most; the choice comes as their next message. "
                        "form: title, submit (the button), fields. album: files (absolute paths of images), caption. "
                        "chart: title, kind, unit, x (labels or ISO dates), series. secret: name (capital letters, such "
-                       "as MAIL_PASSWORD), why; the user types it in a hidden field, and you get it as an environment "
-                       "variable without ever seeing it: never ask for a secret in words.",
+                       "as MAIL_PASSWORD), why, kind (variable for one line, text for multiline, file for an upload). "
+                       "Use the environment variable directly (for file it holds a temporary path). Never read or "
+                       "print the contents, or ask for secrets in words.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -36,7 +37,7 @@ TOOLS: list[dict[str, Any]] = [
                 "title": {"type": "string"}, "items": _TEXTS, "options": _TEXTS, "files": _TEXTS,
                 "caption": {"type": "string"}, "submit": {"type": "string"}, "name": {"type": "string"},
                 "why": {"type": "string"}, "unit": {"type": "string"}, "x": _TEXTS,
-                "kind": {"type": "string", "enum": ["bar", "line", "area", "point", "pie"]},
+                "kind": {"type": "string", "enum": ["bar", "line", "area", "point", "pie", "variable", "text", "file"]},
                 "series": {"type": "array", "items": {"type": "object", "properties": {
                     "name": {"type": "string"}, "values": {"type": "array", "items": {"type": ["number", "null"]}}},
                     "required": ["name", "values"]}},

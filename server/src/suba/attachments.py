@@ -62,7 +62,7 @@ class Attachments:
         """`private` is where the secrets and the database are, when it is somewhere else."""
         self._folder = paths.files
         private = private or paths
-        self._private = (private.env, private.database, copy_of(private.database))
+        self._private = (*private.private, private.database, copy_of(private.database))
 
     def path(self, identifier: str, name: str) -> Path:
         return self._folder / identifier / disk_name(name)
@@ -112,7 +112,8 @@ class Attachments:
         try:
             if not source.is_absolute() or not source.is_file():
                 raise FileProblem("invalid", f"{source} is not a file, or its path is not absolute")
-            if source.resolve() in [path.resolve() for path in self._private]:
+            resolved = source.resolve()
+            if any(resolved.is_relative_to(path.resolve()) for path in self._private):
                 raise FileProblem("invalid", f"{source} cannot be sent")
             size = source.stat().st_size
             name = clean_name(source.name)

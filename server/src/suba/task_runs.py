@@ -119,8 +119,12 @@ class TaskRuns:
         agent = self._agent(task.agent_id)
         folder = self._engine.agents.folder(agent)
         folder.mkdir(parents=True, exist_ok=True)
-        script = asyncio.create_task(capture_both(["bash", "-c", task.command], self._engine.environment(agent), folder,
-                                                  _COMMAND_TIMEOUT_S))
+
+        async def run() -> tuple[int, str, str]:
+            with self._engine.environment(agent) as env:
+                return await capture_both(["bash", "-c", task.command], env, folder, _COMMAND_TIMEOUT_S)
+
+        script = asyncio.create_task(run())
         self._engine.scripts[task.id] = script
         try:
             code, output, errors = await script

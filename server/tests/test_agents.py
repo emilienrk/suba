@@ -114,7 +114,7 @@ async def test_without_its_terminal(suba: Harness, agent: str) -> None:
         settings = json.loads(call["args"][call["args"].index("--settings") + 1])["permissions"]
         assert "--dangerously-skip-permissions" not in arguments
         assert settings["allow"] == [f"read_file({files}/photo/a.png)", f"read_file({files}/note/b.txt)", "read_url(*)", "mcp(*)"]
-        assert settings["deny"] == ["command(*)", "write_file(*)", f"read_file({env})"]
+        assert settings["deny"] == ["command(*)", "write_file(*)", *[f"read_file({path})" for path in suba.paths.private]]
     text = (folder / "AGENTS.md").read_text()
     assert "You have no terminal" in text and "You cannot change them" in text and "MEDIA:" not in text
     assert not (folder / ".claude/skills").exists() and not (folder / ".agents/skills").exists()
@@ -247,10 +247,12 @@ async def test_a_secret_is_given_to_one_agent_and_seen_by_nobody(suba: Harness, 
     value = "correct-horse-battery"
     await client.call("PUT", "/secrets/MAIL_PASSWORD", {"value": value, "agents": ["assistant"]})
     assert (await client.call("GET", "/secrets"))["secrets"] == [
-        {"name": "MAIL_PASSWORD", "agents": ["assistant"]}, {"name": "OTHER", "agents": []}]
+        {"name": "MAIL_PASSWORD", "kind": "variable", "agents": ["assistant"]},
+        {"name": "OTHER", "kind": "variable", "agents": []}]
     text = suba.paths.env.read_text()
-    assert text == f"# kept\nWEBHOOK_SECRET=0123456789abcdef\nOTHER='x y'\nMAIL_PASSWORD={value}\n"
-    assert suba.paths.env.stat().st_mode & 0o777 == 0o600
+    assert text == "# kept\nWEBHOOK_SECRET=0123456789abcdef\nOTHER='x y'\n"
+    assert value not in suba.paths.vault.read_text()
+    assert suba.paths.vault.stat().st_mode & 0o777 == 0o600
     answer = await suba.exchange(f"SAY the password is {value}!")
     call = suba.calls()[-1]
     assert call["env"]["MAIL_PASSWORD"] == value and "OTHER" not in call["env"] and "WEBHOOK_SECRET" not in call["env"]

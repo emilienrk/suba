@@ -55,7 +55,7 @@ class Access:
     read_only: bool = False  # for an incognito conversation: any file, but no command and no change
     readable: tuple[str, ...] = ()  # the files that it may read without the terminal
     images: tuple[str, ...] = ()  # those of them that are images
-    private: str = ""  # the file of the secrets, that no reading tool may open
+    private: tuple[str, ...] = ()
     own_agents: bool = True  # the sub-agents of the CLI itself, which the user can neither open nor write to
 
     @property

@@ -102,6 +102,9 @@ async def test_a_new_secret_needs_no_restart(suba: Harness, agent: str) -> None:
     suba.paths.env.write_text("MAIL=0123456789\n")
     await suba.exchange("again")
     assert "Bearer 0123456789" in file.read_text() and file.stat().st_mode & 0o777 == 0o600
+    await (await suba.client()).call("PUT", "/secrets/MAIL", {"value": "from-the-app"})  # it leaves .env for the vault
+    await suba.exchange("once more")
+    assert "MAIL" not in suba.paths.env.read_text() and "Bearer from-the-app" in file.read_text()
     others = [path for path in folder.glob(".*/*") if path.is_file() and path != file]
     assert others and not any("npx" in path.read_text() for path in others)
 

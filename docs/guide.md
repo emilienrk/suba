@@ -48,7 +48,7 @@ or set a custom path, check its entry in `config.yaml` before installing it.
 
 For the other settings, write only what you change in `~/.suba/config.yaml`, then restart with `suba service`.
 [`config.example.yaml`](../server/config.example.yaml) lists every setting with its default value. An unknown setting is an error.
-Secrets go in `~/.suba/.env`, and need no restart.
+Secrets go in **Réglages › Secrets**, or by hand in `~/.suba/.env`, and need no restart.
 
 ## Proxy and Cloudflare Access
 
@@ -161,7 +161,7 @@ your server. It can suggest an answer, which only you can send.
 | **Modèles** | For each CLI, the models to pin or to hide, and the usual effort. |
 | **Notifications**, **Autorisations** | What this iPhone rings for, and what iOS lets the app do. |
 | **Quotas** | What is left of each subscription, and the button that signs a CLI in. |
-| **Secrets** | Their names, and the agents that have each one. |
+| **Secrets** | Their names, and the agents that have each one: a variable, a text of several lines, or a file. |
 | **Outils** | The skills and the MCP servers, and who uses them. First of them, [Suba itself](#an-agent-that-runs-suba). |
 | **Mémoire** | [Each fact](#memory), and the history of the changes. |
 | **Rangement** | Archives, room used on the server, and the export. |
@@ -334,7 +334,7 @@ Declare an MCP server once, and every CLI gets it. The app then chooses which ag
 mcp_servers:
   mail:
     url: https://mail.example/mcp
-    headers: {Authorization: "Bearer ${MAIL_TOKEN}"}   # MAIL_TOKEN is in .env
+    headers: {Authorization: "Bearer ${MAIL_TOKEN}"}   # MAIL_TOKEN is a secret of the kind variable
 ```
 
 Or ask [an agent that runs Suba](#an-agent-that-runs-suba) to add it. You approve its address, or its whole command, and no restart is
@@ -377,8 +377,13 @@ the repository, and build it again.
   visible from outside, but it decides. It runs as your user account. [The approvals of Suba](#an-agent-that-runs-suba) hold what goes
   through its tools: with a terminal, a hostile agent could go around them, straight to the files of `~/.suba`.
 - **Devices.** The key of a device stays on it. Only the server can make a pairing code: nobody can add a device from a stolen iPhone.
-- **Secrets** stay in `~/.suba/.env`. The app writes them, and nobody reads them back. They are masked in what the agents write, but an
-  agent with a terminal could read that file.
+- **Secrets** from the app are encrypted in `~/.suba/vault.enc`, and nobody reads them back. Its key is next to it, in `vault.key`: this
+  protects a copy of the vault alone, not one of the whole folder. Without the key, the vault is lost: back up both. Those that you
+  wrote in `.env` stay there in clear, until you replace them from the app.
+- **A secret file** is written for the time of a turn, readable by your account only, and the agent's variable holds its path. It is
+  deleted at the end of the turn, or when the server starts again after a crash.
+- **An agent with a terminal** can read the secrets that you give it, and could open the vault as well. They are masked in what the
+  agents write, except files that are binary or over 32 KiB.
 - **Without its terminal**, an agent can only read the files that you attach. It still has its MCP servers: choose those too.
 - **Turning the web off** does not stop an agent that has a terminal, and Antigravity keeps its web search.
 - **The general memory closed to an agent** is not copied to it. With a terminal it could still open the file: it is only told not to.

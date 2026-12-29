@@ -6,7 +6,7 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from starlette.applications import Starlette
 from starlette.background import BackgroundTask
@@ -88,6 +88,7 @@ class ActivityToken:
 
 @dataclass
 class SecretChanges:
+    kind: Literal["variable", "text", "file"] = "variable"
     value: str | None = None
     agents: list[str] | None = None
 
@@ -508,7 +509,8 @@ class Api:
 
     async def set_secret(self, request: Request) -> Response:
         body = await _body(request, SecretChanges)
-        self._service.set_secret(request.path_params["name"], value=body.value, agents=body.agents)
+        self._service.set_secret(request.path_params["name"], value=body.value, agents=body.agents,
+                                 kind=body.kind)
         return _reply(request, {})
 
     async def delete_secret(self, request: Request) -> Response:

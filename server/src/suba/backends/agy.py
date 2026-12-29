@@ -191,7 +191,7 @@ def _rights(run: Run) -> dict[str, Any]:
     """Denied comes before allowed, in every mode. Unattended, what is in neither list is refused."""
     access = run.access
     deny = [] if access.web else ["read_url(*)", "execute_url(*)"]
-    deny += [f"read_file({access.private})"] if access.private else []
+    deny += [f"read_file({path})" for path in access.private]
     if access.full:
         return {"permissions": {"deny": deny}} if deny else {}
     reading = ["read_file(*)"] if access.read_only else [f"read_file({file})" for file in access.readable]

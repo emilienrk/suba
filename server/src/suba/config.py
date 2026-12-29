@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
-from . import cron
+from . import cron, sealed
 from .files import read_text
 from .paths import Paths
 from .shapes import ShapeError, build
@@ -145,6 +145,8 @@ def load(paths: Paths) -> Config:
     for name in BACKENDS:
         config.backends.setdefault(name, BackendConfig())
     secrets = load_env(paths.env)
+    if config.api.headers:
+        secrets.update({name: entry.value for name, entry in sealed.read(paths).items() if entry.kind == "variable"})
     try:
         config.api.headers = {key: VARIABLE.sub(lambda match: secrets[match[1]], value)
                               for key, value in config.api.headers.items()}

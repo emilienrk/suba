@@ -258,7 +258,7 @@ class ChatTurn:
             self._store.drop_forks(session)
         self._turn = Turn(
             taken.answer.id, choice.backend, self._prompt, engine.agents.folder(self._agent),
-            engine.environment(self._agent), engine.timeout_s, choice.model, choice.effort,
+            {}, engine.timeout_s, choice.model, choice.effort,
             session.cli_id if session else None, fork=session is not None and session.fork, observer=self._recorder,
             access=engine.agents.access(self._agent, self._store.files_of(self._conversation_id),
                                          self._own_command),
@@ -269,7 +269,7 @@ class ChatTurn:
         with self._engine.running(self._turn, self._recorder, self._agent.id, self._conversation_id) as running:
             try:
                 self._files = await self._engine.agents.prepare(self._agent)
-                await self._turn.execute()
+                await self._engine.execute(self._turn, self._agent)
                 async with self._joining:  # a message that was being sent has arrived, or is back in the queue
                     pass
                 self._engine.note_quota(self._turn)

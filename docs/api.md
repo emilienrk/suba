@@ -122,7 +122,7 @@ running answer moves after the messages that join it.
 | `form` | `title`, `submit`, `fields: [{id, label, type, options, required, value}]` | `{"values": {…}}` |
 | `album` | `files` (ids of the message's files), `caption` | |
 | `chart` | `title`, `kind`, `unit`, `x`, `series: [{name, values}]` | |
-| `secret` | `name`, `why` | `{"value": "…"}` |
+| `secret` | `name`, `why`, `kind` | `{"value": "…"}`, in base64 for the kind `file` |
 | `question` | `question`, `options` | `{"option": 1}` or `{"text": "…"}` |
 | `phone` | `action`, `title`, `notes`, `list`, `start`, `end`, `place`, `repeat`, `id`, `new_title` | `{"result": {…}}`, `{"refused": true}`, `{"error": "…"}` |
 | `reminder` | `title`, `text`, `at` (when it was due), `task` (its id) | |
@@ -259,7 +259,7 @@ that opened it.
 | `POST /backends/{name}/login/code` | `{"code"}`, when it `takes_code`. |
 | `GET /mcp-servers` | `{"servers": [{name, backends}]}`, those of `config.yaml` and those that an agent added: the names that an agent's `mcp_servers` accepts, and the CLIs that each one is given to, installed or not. |
 | `GET /skills` | `{"skills": [{name, description}]}`: the names that an agent's `skills` accepts. |
-| `GET /secrets`, `PUT`, `DELETE /secrets/{name}` | `{"value", "agents"}`. Values never come back. |
+| `GET /secrets`, `PUT`, `DELETE /secrets/{name}` | `{"value", "kind", "agents"}`. `kind`: `variable` (a single line, the default), `text` (32 KiB at most) or `file` (base64, 512 KiB at most). It cannot change afterwards. Values never come back. |
 | `PATCH`, `DELETE /tasks/{id}`, `POST /tasks/{id}/run` | `paused`, `ring`, `runs`, `own`, `name`, `schedule`, `prompt`, `command`, `text`, `agent`. |
 | `POST`, `DELETE /tasks/{id}/done` | The user is done with a task that is `over`, or takes that back. Its conversation gets an `event` of the user, which its agent hears of with the next message. `{"wake": true}`: at once, to bring up to date what it keeps, and `conflict` for a `command`. Nothing is left of an event that no agent has heard. |
 | `GET /memory` | `{"files", "changes", "agents": [{"id", "files", "changes"}]}`: the general one, then that of each agent that writes in its own. `changes` holds all that the server did, the latest first: `before` has one line for each fact that was replaced, `after` is empty when they were removed. |
