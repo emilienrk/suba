@@ -1,11 +1,9 @@
 """opencode v2 (`opencode run`)."""
 
 import asyncio
-import contextlib
 import json
 import os
 import re
-import sqlite3
 from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar
@@ -16,7 +14,7 @@ from ..config import Config
 from ..paths import Paths
 from ..run import Access, Failure, Run
 from ..usage import Context, Window, count
-from .base import Backend, describe, text_of
+from .base import Backend, describe, rewrite_database, text_of
 
 _NO_VARIANT = re.compile(r"Variant unavailable for (\S+): (\S+)")
 
@@ -128,7 +126,7 @@ class OpenCode(Backend):
             return False
         # Its database keeps the text of what it deletes until its pages are written again.
         root = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-        return await asyncio.to_thread(_rewrite, root / "opencode" / "opencode.db")
+        return await asyncio.to_thread(rewrite_database, root / "opencode" / "opencode.db")
 
     async def usage(self, reported: Any) -> list[Window]:
         go = (await self.api("usage/limits")).get("go") or {}
@@ -150,15 +148,3 @@ class OpenCode(Backend):
         code, output = await self.query("models", "--standalone")
         lines = [line.strip() for line in output.splitlines()] if code == 0 else []
         return {line: line for line in lines if re.fullmatch(r"\S+/\S+", line)}
-
-
-def _rewrite(path: Path) -> bool:
-    if not path.exists():
-        return True
-    try:
-        with contextlib.closing(sqlite3.connect(path, timeout=5, isolation_level=None)) as database:
-            database.execute("VACUUM")
-            database.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
-        return True
-    except sqlite3.Error:  # opencode uses it at this moment
-        return False

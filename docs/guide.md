@@ -384,8 +384,9 @@ the repository, and build it again.
 - **The general memory closed to an agent** is not copied to it. With a terminal it could still open the file: it is only told not to.
   The same goes for the memory that another agent has of its own, and for the skills that you did not give it.
 - **An answer that you have read aloud** goes to Google or to Microsoft. Nothing of an incognito conversation does.
-- **The CLIs keep their own copy** of each conversation. Deleting one here erases it there too. If a CLI cannot do it at once, suba
-  tries again every hour.
+- **The CLIs keep their own copy** of each conversation. Suba asks the CLI to delete it and retries every hour if needed.
+  Codex can keep the original session while a branch still depends on it. After deletion, Suba compacts the local Codex history
+  and state databases to remove text left in unused pages. This can take time on a large history.
 
 ## When something is wrong
 
@@ -427,6 +428,7 @@ uv run pytest && uv run mypy && uv run ruff check .
 uv run python -m tests.trial                   # a server with fake agents, and a pairing code
 uv run python -m tests.client 'suba://pair#…'  # a client in the terminal
 uv run python -m tests.real claude             # the rights and the erasing, with a real CLI: uses its quota
+uv run python -m tests.real codex              # also checks resume and fork with the terminal disabled
 ```
 
 ### The app

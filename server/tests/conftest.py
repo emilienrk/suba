@@ -257,7 +257,7 @@ async def suba(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Harness]:
         monkeypatch.setenv("FAKE_DIR", str(harness.fakes))
         # The CLIs keep their sessions in the home directory, and ours erases them there.
         monkeypatch.setenv("HOME", str(harness.home))
-        for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_DATA_HOME"):
+        for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "CODEX_SQLITE_HOME", "XDG_DATA_HOME"):
             monkeypatch.delenv(name, raising=False)
         yield harness
         await harness.stop()

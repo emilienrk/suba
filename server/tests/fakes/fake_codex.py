@@ -48,13 +48,16 @@ def main() -> None:
         rollout(arguments[1]).unlink()
         return
     prompt = sys.stdin.read()
-    resumed = arguments[2] if arguments[1] in ("resume", "fork") else None
-    log("codex", prompt, resumed, fork=arguments[1] == "fork")
+    offset = 3 if arguments[1:3] == ["--sandbox", "read-only"] else 1
+    assert "--sandbox" not in arguments[offset:]
+    command = arguments[offset]
+    resumed = arguments[offset + 1] if command in ("resume", "fork") else None
+    log("codex", prompt, resumed, fork=command == "fork")
     current = mode("codex")
     if current == "lost" and resumed:
         print(f"Error: thread/resume: thread/resume failed: no rollout found for thread id {resumed} (code -32600)")
         sys.exit(1)
-    session = resumed if resumed and arguments[1] == "resume" else str(uuid.uuid4())
+    session = resumed if resumed and command == "resume" else str(uuid.uuid4())
     remember(rollout(session), session, prompt=prompt)
     emit({"type": "thread.started", "thread_id": session})
     emit({"type": "item.completed", "item": {"id": "item_0", "type": "error", "message": "only a warning"}})

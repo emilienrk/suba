@@ -100,7 +100,7 @@ async def test_without_its_terminal(suba: Harness, agent: str) -> None:
         assert f"Read(/{env})" in call["args"][call["args"].index("--disallowedTools") + 1]
         assert "bypassPermissions" not in arguments
     elif agent == "codex":
-        assert "--sandbox read-only -c features.shell_tool=false" in arguments and 'web_search="live"' in arguments
+        assert "--sandbox read-only" in arguments and '-c features.shell_tool=false -c web_search="live"' in arguments
         assert f"--image {files}/photo/a.png" in arguments and "b.txt" not in arguments
         assert "--dangerously" not in arguments
         assert (folder / ".codex/config.toml").read_text().count('default_tools_approval_mode = "approve"') == 2

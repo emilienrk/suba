@@ -4,8 +4,10 @@ import asyncio
 import os
 import re
 import shutil
+import sqlite3
 import time
 from abc import ABC, abstractmethod
+from contextlib import closing
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -196,3 +198,17 @@ def describe(tool: object, parameters: object, kind: str = "") -> Action:
     if kind == "tool" or not line:
         line = f"{name} {line}".rstrip()
     return Action(kind, line, "" if argument == line else argument)
+
+
+def rewrite_database(path: Path) -> bool:
+    """Remove deleted text from free pages and the WAL. A busy database needs another try."""
+    if not path.exists():
+        return True
+    try:
+        uri = f"{path.absolute().as_uri()}?mode=rw"
+        with closing(sqlite3.connect(uri, uri=True, isolation_level=None)) as database:
+            database.execute("VACUUM")
+            busy, _, _ = database.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+            return not busy
+    except sqlite3.Error:
+        return False

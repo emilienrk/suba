@@ -2,14 +2,15 @@
 
 import asyncio
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any, ClassVar
 
-from ..process import agent_environment, stop_group
+from ..process import stop_group
 from ..run import Action, Failure, Run
 from ..usage import Context, Window, count
-from .base import Backend, describe, text_of
+from .base import Backend, describe, rewrite_database, text_of
 
 _MAX_INSTRUCTIONS = 128 * 1024  # bytes of AGENTS.md: codex stops at 32 KiB otherwise
 _TOOLS = ("command_execution", "file_change", "mcp_tool_call", "web_search")
@@ -33,7 +34,9 @@ class Codex(Backend):
         # config.toml stays out: suba is the only place where agents are configured.
         trust = f'projects={{{json.dumps(str(run.folder))}={{trust_level="trusted"}}}}'
         known = [("fork" if run.fork else "resume"), run.session] if run.session else []
-        arguments = ["exec", *known, "--json", "--skip-git-repo-check",
+        # Only exec accepts --sandbox. Keep --image after resume/fork, where it belongs to the new turn.
+        sandbox = [] if run.access.full else ["--sandbox", "read-only"]
+        arguments = ["exec", *sandbox, *known, "--json", "--skip-git-repo-check",
                      "--ignore-user-config", "-c", trust,
                      "-c", f"project_doc_max_bytes={_MAX_INSTRUCTIONS}", *_rights(run)]
         if run.model:
@@ -66,7 +69,14 @@ class Codex(Backend):
 
     async def forget(self, session: str, folder: Path) -> bool:
         code, output = await self.query("delete", session, "--force")
-        return code == 0 or bool(re.search(r"not found|no (?:saved )?session|no rollout", output, re.I))
+        if code and "failed to delete session" in output:
+            # With --force, a missing session and a parent with a live fork give the same error.
+            # Without it, stdin is closed and the CLI can report a missing session explicitly.
+            _, output = await self.query("delete", session)
+        if code and not re.search(r"session .*not found|no (?:active or archived |saved )?session|no rollout",
+                                  output, re.I):
+            return False
+        return await asyncio.to_thread(_clean_history)
 
     async def usage(self, reported: Any) -> list[Window]:
         process = await self.start("app-server")
@@ -85,8 +95,7 @@ class Codex(Backend):
         return windows
 
     async def context(self, session: str) -> Context | None:
-        home = Path(agent_environment().get("CODEX_HOME") or Path.home() / ".codex")
-        return await asyncio.to_thread(_session_context, home / "sessions", session)
+        return await asyncio.to_thread(_session_context, _home() / "sessions", session)
 
     async def list_models(self) -> dict[str, str]:
         _, output = await self.query("debug", "models")
@@ -96,6 +105,15 @@ class Codex(Backend):
             return {model["slug"]: model["display_name"] for model in models if model["visibility"] == "list"}
         except (ValueError, KeyError, TypeError):
             return {}
+
+
+def _home() -> Path:
+    return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+
+
+def _clean_history() -> bool:
+    root = Path(os.environ.get("CODEX_SQLITE_HOME") or _home())
+    return all(rewrite_database(root / name) for name in ("state_5.sqlite", "thread_history_1.sqlite"))
 
 
 def _rights(run: Run) -> list[str]:
@@ -108,7 +126,7 @@ def _rights(run: Run) -> list[str]:
     shell = [] if access.read_only else ["-c", "features.shell_tool=false"]
     images = [part for image in access.images for part in ("--image", image)] if not access.read_only else []
     web = f'web_search="{"live" if access.web else "disabled"}"'
-    return ["--sandbox", "read-only", *agents, *shell, "-c", web, *images]
+    return [*agents, *shell, "-c", web, *images]
 
 
 def _session_context(root: Path, session: str) -> Context | None:

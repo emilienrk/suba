@@ -1322,7 +1322,9 @@ class Store:
 
     def expired(self) -> list[tuple[str, str, str]]:
         """(backend, session, the folder it was started in)."""
-        return [tuple(row) for row in self._db.execute("SELECT backend, cli_id, folder FROM expired_sessions")]
+        # Codex refuses to delete a parent while its fork exists. Its UUIDs sort by creation time.
+        rows = self._db.execute("SELECT backend, cli_id, folder FROM expired_sessions ORDER BY backend, cli_id DESC")
+        return [tuple(row) for row in rows]
 
     def erased(self, backend: str, cli_id: str) -> None:
         self._db.execute("DELETE FROM expired_sessions WHERE backend = ? AND cli_id = ?", (backend, cli_id))
