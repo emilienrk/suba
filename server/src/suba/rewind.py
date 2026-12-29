@@ -1,5 +1,6 @@
 """Going back to a message: what follows is erased, or stays where it is while a copy goes on from there."""
 
+from .conversation import new_id
 from .engine import Engine
 from .erasing import Eraser
 from .store import Conversation, Message, Session, Store, announced
@@ -106,7 +107,8 @@ class Rewind:
         try:
             for file in self._store.files_of(origin.id):
                 if file.message_id in among:
-                    files[file.id] = self._engine.attachments.again(file.id, announced(file)).id
+                    files[file.id] = (new_id() if file.deleted else
+                                      self._engine.attachments.again(file.id, announced(file)).id)
             return self._store.clone(origin, messages, conversation_id, seed, files)
         except BaseException:
             self._engine.attachments.remove(list(files.values()))

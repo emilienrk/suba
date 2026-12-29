@@ -652,7 +652,8 @@ class Pilot:
     # ── the server ──
 
     async def _status(self, call: _Call) -> str:
-        return _json({**self._admin.status(), "settings": self._service.settings()})
+        settings = {"archive_after_days": self._service.settings()["archive_after_days"]}  # the only one it can change
+        return _json({**self._admin.status(), "settings": settings})
 
     async def _check(self, call: _Call) -> str:
         return "\n".join(f"{one['level']}: {one['text']}" for one in await self._admin.checks())

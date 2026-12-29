@@ -34,6 +34,7 @@ _PHONE_CHARS = 200
 _QUESTION_CHARS = 400
 _KEEP_S = 86400
 READ_S = 3.0  # what is read at once on another device rings nowhere
+_SHOWN_S = 1.0  # how often it looks whether the user has left the conversation
 # What a device can turn off, and what Apple is told of each kind.
 _CHOICE = {"done": "answers", "failed": "failures", "question": "questions", "phone": "questions",
            "approval": "questions", "task": "tasks"}
@@ -149,12 +150,26 @@ class Notifier:
 
     async def _announce(self, kind: str, message: Message, block: Block | None, device: Device, silent: bool,
                         wait: float) -> None:
-        if wait:
-            await asyncio.sleep(wait)
-            conversation = self._store.conversation(message.conversation_id)
-            if conversation is None or conversation.read_through >= message.position:
-                return
+        # Only this device can do what is asked of an iPhone: another one that shows the conversation is no help.
+        viewer = device.id if kind == "phone" else None
+        waited = bool(wait)
+        await asyncio.sleep(wait)
+        # Nothing rings about what the user has before their eyes. It does if they leave without having seen to it.
+        while self._events.is_shown(message.conversation_id, viewer):
+            waited = True
+            await asyncio.sleep(_SHOWN_S)
+        if waited and not self._still_news(message, block, device):
+            return
         await self._send(device, self._payload(kind, message, block, device, silent), message.id, urgent=not silent)
+
+    def _still_news(self, message: Message, block: Block | None, device: Device) -> bool:
+        conversation = self._store.conversation(message.conversation_id)
+        if conversation is None or self._devices.device(device.id) is None:
+            return False
+        if block is not None:
+            now = self._store.block(block.id)
+            return now is not None and bool(now.open)
+        return conversation.read_through < message.position
 
     def _hidden(self, conversation_id: str, device: Device) -> bool:
         conversation = self._store.conversation(conversation_id)

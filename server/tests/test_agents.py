@@ -8,6 +8,7 @@ import pytest
 from suba.agents import LIMITS
 from suba.backends.codex import _MAX_INSTRUCTIONS
 from suba.config import BACKENDS
+from suba.service import ModelChoices
 
 from .conftest import Harness
 from .test_api import refused
@@ -324,6 +325,39 @@ async def test_a_conversation_chooses_its_cli_its_model_and_its_effort(suba: Har
         await refused(client.call("PATCH", "/conversations", {"ids": ["main"], **wrong}), "invalid", 400)
         await refused(client.say("x", "new", **wrong), "invalid", 400)
     assert suba.store.conversation("new") is None
+
+
+async def test_the_usual_effort_comes_last(suba: Harness) -> None:
+    await suba.start()
+    client = await suba.client()
+    suba.service.change_settings({"model_choices": {
+        "claude": ModelChoices(effort="medium", efforts={"opus": "max"}), "agy": ModelChoices(effort="low")}})
+
+    async def used(conversation: str = "main", **choice: object) -> str:
+        await client.call("PATCH", "/conversations", {"ids": [conversation], **choice})
+        await client.say("hello", conversation)
+        await suba.ends(conversation=conversation)
+        return _arguments(suba)
+
+    await client.say("first", "main")
+    await suba.ends()
+    assert "--effort medium" in _arguments(suba)  # that of the CLI
+    assert "--model opus --effort max" in await used(model="opus")
+    assert "--model claude-opus-5 --effort medium" in await used(model="claude-opus-5")
+    suba.service.change_agent("assistant", {"effort": "high"})
+    assert "--model opus --effort high" in await used(model="opus")
+    assert "--model opus --effort low" in await used(effort="low")
+    suba.service.change_agent("assistant", {"effort": None})
+    assert "--effort" not in await used(backend="codex", effort=None) and "reasoning_effort" not in _arguments(suba)
+    # The name of the model already says one.
+    assert suba.engine.usual_effort("agy", "gemini-3.8-flash-high") is None
+    assert suba.engine.usual_effort("agy", "gemini-3.8-flash") == "low" == suba.engine.usual_effort("agy", None)
+
+    await client.call("POST", "/incognito", {"id": "ghost"})
+    await client.call("PATCH", "/conversations", {"ids": ["ghost"], "model": "opus"})
+    await client.say("hello", "ghost")
+    await suba.works(7)
+    assert "--model opus --effort max" in _arguments(suba)
 
 
 async def test_an_incognito_conversation_chooses_its_model_too(suba: Harness) -> None:

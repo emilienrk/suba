@@ -6,7 +6,7 @@ import re
 import secrets
 import unicodedata
 from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +20,7 @@ from .engine import Engine
 from .erasing import Eraser
 from .events import Event, Events, Subscription
 from .rewind import Rewind, TurnAfter
-from .store import ARCHIVE_AFTER_DAYS, PAGE, TITLE_CHARS, Agent, Block, File, Found, Message, Store, announced
+from .store import PAGE, TITLE_CHARS, Agent, Block, File, Found, Message, Store, announced
 
 FOLDER_CHARS = 60
 MAX_CATCH_UP = 500  # messages: beyond that, the app starts again from bootstrap
@@ -60,6 +60,15 @@ class AgentChanges:
     skills: list[str] | None = None
     instructions: str = ""
     position: int = 0
+
+
+@dataclass
+class ModelChoices:
+    """What the user chose for the models of a CLI."""
+    pinned: list[str] = field(default_factory=list)
+    hidden: list[str] = field(default_factory=list)
+    effort: str | None = None
+    efforts: dict[str, str] = field(default_factory=dict)  # by model, over `effort`
 
 
 class Service:
@@ -111,6 +120,10 @@ class Service:
         for state in [*self._engine.live(), *self.more_states()]:
             subscription.put(state)
         return subscription
+
+    def show(self, device: str, conversation: str | None) -> None:
+        """What this device has on its screen: nothing rings about it."""
+        self._events.show(device, conversation)
 
     def page(self, conversation_id: str, *, before: int | None = None,
              around: int | None = None) -> list[dict[str, Any]]:
@@ -263,7 +276,7 @@ class Service:
 
     def _file(self, identifier: str) -> File:
         file = self._store.file(identifier)
-        if file is None or file.missing is not None:
+        if file is None or file.missing is not None or file.deleted:
             raise Refused("not_found", "there is no such file")
         return file
 
@@ -286,6 +299,16 @@ class Service:
             if not 0 < len(folder) <= FOLDER_CHARS:
                 raise Refused("invalid", f"folder: from 1 to {FOLDER_CHARS} characters, or null")
         self._store.put_in_folder(files, folder)
+
+    def delete_files(self, identifiers: list[str]) -> None:
+        """Erase their content. Their messages stay, and say so. Nothing to do for one that is already gone."""
+        files = [file for file in map(self._store.file, identifiers) if file and not file.deleted]
+        if any(file.missing is not None for file in files):
+            raise Refused("conflict", "a file that is still coming goes with its message")
+        if files:
+            self._store.mark_deleted(files)
+            # Another message with the same content has a link of its own to it.
+            self._attachments.remove([file.id for file in files])
 
     def missing_parts(self, identifier: str) -> dict[str, Any]:
         file = self._store.file(identifier)
@@ -341,7 +364,8 @@ class Service:
             self._engine.wake(message.conversation_id)
 
     def set_preview(self, identifier: str, content: bytes) -> None:
-        if self._store.file(identifier) is None:
+        file = self._store.file(identifier)
+        if file is None or file.deleted:
             raise Refused("not_found", "there is no such file")
         if len(content) > MAX_PREVIEW or not content.startswith((b"\xff\xd8", b"\x89PNG")):
             raise Refused("invalid", "a preview is a JPEG or a PNG of 1 MB at most")
@@ -616,17 +640,24 @@ class Service:
         return next(device for device in self.devices() if device["id"] == identifier)
 
     def settings(self) -> dict[str, Any]:
-        return {"archive_after_days": self._store.setting("archive_after_days", ARCHIVE_AFTER_DAYS)}
+        return self._store.settings()
 
     def check_settings(self, values: dict[str, Any]) -> None:
         days = values.get("archive_after_days")
         if days is not None and days < 1:
             raise Refused("invalid", "archive_after_days: at least 1, or null for never")
+        for name, choices in values.get("model_choices", {}).items():
+            if name not in self._engine.backends:
+                raise Refused("invalid", f"model_choices: unknown backend {name!r}")
+            for effort in (choices.effort, *choices.efforts.values()):
+                self.check_choice({"effort": effort})
 
     def change_settings(self, values: dict[str, Any]) -> dict[str, Any]:
         self.check_settings(values)
-        for key, value in values.items():
-            self._store.set_setting(key, value)
+        if "model_choices" in values:
+            values = {**values, "model_choices": {name: asdict(one) for name, one in values["model_choices"].items()}}
+        if values:
+            self._store.change_settings(values)
         return self.settings()
 
     def set_activity(self, message_id: str, device_id: str, token: str) -> None:

@@ -397,6 +397,28 @@ async def test_settings_and_wrong_requests(suba: Harness) -> None:
     assert (await client.http.get("/bootstrap", headers={"accept-encoding": "identity"})).json()["epoch"]
 
 
+async def test_the_choices_of_models_reach_the_other_devices(suba: Harness) -> None:
+    await suba.start()
+    client = await suba.client()
+    before = await client.call("GET", "/bootstrap")
+    assert before["settings"]["model_choices"] == {}  # never chosen
+    claude = {"pinned": ["opus"], "hidden": ["claude-opus-5"], "effort": "high", "efforts": {"opus": "max"}}
+    subscription = suba.engine.events.subscribe()
+    settings = await client.call("PATCH", "/settings", {"model_choices": {"claude": claude, "codex": {"pinned": ["gpt-x"]}}})
+    (told,) = await subscription.next()
+    assert settings["model_choices"]["claude"] == claude and settings["archive_after_days"] == 30
+    assert settings["model_choices"]["codex"] == {"pinned": ["gpt-x"], "hidden": [], "effort": None, "efforts": {}}
+    assert told.data == {"settings": settings}
+    late = suba.store.changes(before["rev"])
+    assert late is not None and late.data["settings"] == settings  # for one that was away
+    assert suba.store.changes(suba.store.revision) is None
+    assert await client.call("PATCH", "/settings", {}) == settings
+    for wrong in ({"gpt": {}}, {"claude": {"effort": "huge"}}, {"claude": {"efforts": {"opus": "huge"}}},
+                  {"claude": {"colour": 1}}, {"claude": {"pinned": "opus"}}, None):
+        await refused(client.call("PATCH", "/settings", {"model_choices": wrong}), "invalid", 400)
+    assert suba.service.settings() == settings
+
+
 async def test_an_unexpected_error_says_nothing_of_its_content(suba: Harness, monkeypatch: pytest.MonkeyPatch,
                                                               caplog: pytest.LogCaptureFixture) -> None:
     await suba.start()

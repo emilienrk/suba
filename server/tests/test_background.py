@@ -5,6 +5,7 @@ import asyncio
 import pytest
 
 from suba.engine import Brief
+from suba.service import ModelChoices
 from suba.store import Message
 
 from .conftest import Harness
@@ -73,6 +74,18 @@ async def test_only_the_configured_fallback_takes_over(suba: Harness, mode: str)
     assert done is (mode == "quota-after-action")
     suba.app.say("chat")
     assert (await suba.ends("failed"))["failure"] == "quota"  # the chat never changes by itself
+
+
+async def test_the_usual_effort_of_each_cli(suba: Harness) -> None:
+    suba.configure(fallback={"backend": "opencode", "model": "test/two"})
+    await suba.start("codex")
+    suba.service.change_settings({"model_choices": {
+        "codex": ModelChoices(effort="high"), "opencode": ModelChoices(efforts={"test/two": "low"})}})
+    await suba.exchange("hello")
+    suba.mode("codex", "quota")
+    await background(suba, "SAY the news")
+    assert any('model_reasoning_effort="high"' in call["args"] for call in suba.calls("codex")[1:])
+    assert "test/two#low" in suba.calls()[-1]["args"]
 
 
 async def test_no_chain_of_fallbacks(suba: Harness) -> None:

@@ -19,7 +19,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from ..admin import Admin
 from ..attachments import MAX_PREVIEW, NewFile
 from ..incognito import Incognito
-from ..service import ID, AgentChanges, Refused, Service
+from ..service import ID, AgentChanges, ModelChoices, Refused, Service
 from ..shapes import ShapeError, build, changes
 from ..wire import dumps, loads
 from .auth import Auth, WrongClock
@@ -74,6 +74,11 @@ class SentMessage:
 @dataclass
 class Branch:
     conversation: str
+
+
+@dataclass
+class Shown:
+    conversation: str | None = None
 
 
 @dataclass
@@ -164,6 +169,7 @@ class LoginCode:
 @dataclass
 class SettingChanges:
     archive_after_days: int | None = None
+    model_choices: dict[str, ModelChoices] = field(default_factory=dict)
 
 
 async def _content(request: Request, limit: int = MAX_BODY) -> bytes:
@@ -237,6 +243,7 @@ class Api:
             route("GET", "/devices", self.devices),
             route("PATCH", "/devices/{id}", self.change_device),
             route("DELETE", "/devices/{id}", self.remove_device),
+            route("PUT", "/shown", self.show),
             route("GET", "/bootstrap", self.bootstrap),
             route("GET", "/stream", self.stream),
             route("PATCH", "/conversations", self.change_conversations),
@@ -256,6 +263,7 @@ class Api:
             route("POST", "/blocks/{id}", self.answer_block),
             route("GET", "/files", self.files),
             route("PATCH", "/files", self.change_files),
+            route("POST", "/files/delete", self.delete_files),
             route("GET", "/files/{id}", self.file),
             route("GET", "/files/{id}/preview", self.preview),
             route("PUT", "/files/{id}/preview", self.set_preview),
@@ -318,6 +326,10 @@ class Api:
 
     async def remove_device(self, request: Request) -> Response:
         self._auth.remove(request.path_params["id"])
+        return _reply(request, {})
+
+    async def show(self, request: Request) -> Response:
+        self._service.show(request.state.device, (await _body(request, Shown)).conversation)
         return _reply(request, {})
 
     # ── conversations ──
@@ -434,6 +446,10 @@ class Api:
 
     async def change_files(self, request: Request) -> Response:
         self._service.change_files(*await _changes(request, FileChanges))
+        return _reply(request, {})
+
+    async def delete_files(self, request: Request) -> Response:
+        self._service.delete_files((await _body(request, Ids)).ids)
         return _reply(request, {})
 
     async def file(self, request: Request) -> Response:

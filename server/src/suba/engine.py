@@ -207,8 +207,17 @@ class Engine:
         assert conversation is not None and agent is not None  # nothing waits in a deleted conversation
         name = conversation.backend or agent.backend
         backend = self.backends[name]
-        return Choice(agent, backend, conversation.model or agent.models.get(name), conversation.effort or agent.effort,
+        model = conversation.model or agent.models.get(name)
+        return Choice(agent, backend, model, conversation.effort or agent.effort or self.usual_effort(name, model),
                       Commands(backend, self.agents.skills(agent)), conversation.chief is not None)
+
+    def usual_effort(self, backend: str, model: str | None) -> str | None:
+        """What the user chose for this model, or for its CLI, when neither the conversation nor the agent says."""
+        known = self.store.setting("model_choices", {}).get(backend, {})
+        if model and (effort := known.get("efforts", {}).get(model)):
+            return str(effort)
+        carries_its_own = model is not None and self.backends[backend].model_name(model) != model
+        return None if carries_its_own else known.get("effort")
 
     @asynccontextmanager
     async def place(self, backend: str, sub_agent: bool = False) -> AsyncIterator[None]:
@@ -326,7 +335,8 @@ class Engine:
                         sessions.add((name, cli_id))
 
                 return Turn(answer.id, self.backends[name], lambda: prompt, self.agents.folder(agent),
-                            self.environment(agent), self.timeout_s, model, agent.effort, observer=recorder,
+                            self.environment(agent), self.timeout_s, model,
+                            agent.effort or self.usual_effort(name, model), observer=recorder,
                             access=self.agents.access(agent, []), on_session=on_session)
 
             turn = attempt(agent.backend, model, prompt)

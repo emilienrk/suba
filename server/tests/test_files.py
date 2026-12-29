@@ -173,6 +173,72 @@ async def test_folders(suba: Harness) -> None:
     assert await folders() == {}
 
 
+async def test_deleting_files(suba: Harness) -> None:
+    await suba.start()
+    client = await suba.client()
+    for number, info in enumerate(({}, {}, {"transcript": "buy milk"})):
+        kind = "voice" if info else "image"
+        upload = (await client.say("", "main", files=[
+            {"id": f"f{number}", "name": f"{number}.png", "size": 1, "kind": kind, "info": info}]))["uploads"][0]
+        assert await put(client, upload, b"x") == 200
+        await suba.ends()
+    await client.http.put("/files/f0/preview", content=b"\xff\xd8jpeg")
+    await client.call("PATCH", "/files", {"ids": ["f0"], "folder": "Trips"})
+    await client.say("again", "other", attach=["f0"])
+    await suba.ends(conversation="other")
+    given = suba.app.messages("other")[0]["files"][0]["id"]
+    before = suba.app.messages()[-1]["id"]
+    await client.call("POST", f"/messages/{before}/branch", {"conversation": "early"})
+    early = suba.app.messages("early")[0]["files"][0]["id"]
+
+    async def listed() -> set[str]:
+        return {file["id"] for file in (await client.call("GET", "/files"))["files"]}
+
+    revision = suba.store.revision
+    await client.call("POST", "/files/delete", {"ids": ["f0", "f2", "nope"]})
+    await client.call("POST", "/files/delete", {"ids": ["f0"]})  # nothing more
+    assert suba.store.revision == revision + 1
+    await suba.until(lambda: suba.app.messages()[0]["files"][0]["deleted"])
+    file = suba.app.messages()[0]["files"][0]
+    assert (file["id"], file["name"], file["complete"], file["folder"]) == ("f0", "0.png", True, None)
+    assert not (suba.paths.files / "f0").exists() and not (suba.paths.files / "f2").exists()
+    for method, path, body in (("GET", "/files/f0", None), ("GET", "/files/f0/preview", None),
+                               ("PATCH", "/files", {"ids": ["f0"], "folder": "x"})):
+        await refused(client.call(method, path, body), "not_found", 404)
+    assert (await client.http.put("/files/f0/preview", content=b"\xff\xd8late")).status_code == 404
+    await refused(client.say("x", "main", attach=["f0"]), "not_found", 404)
+    # The other messages that have the same content keep it, and that of the branch is listed in its place.
+    for one in (given, early):
+        assert (await client.http.get(f"/files/{one}")).content == b"x"
+        assert (await client.http.get(f"/files/{one}/preview")).content == b"\xff\xd8jpeg"
+    assert {"f1", given, early} <= await listed() and not {"f0", "f2"} & await listed()
+
+    # The conversation goes on, with what is left, and so does a copy of it.
+    suba.store.lose_session(suba.store.sessions("main")[0])
+    await suba.exchange("and now?")
+    prompt = suba.calls()[-1]["prompt"]
+    assert "0.png (deleted by the user since)" in prompt and "buy milk" in prompt and str(suba.paths.files / "f1") in prompt
+    assert f"\n- {suba.paths.files / 'f0'}" not in prompt  # the answer that the fake agent gave then still has it
+    await client.call("POST", f"/messages/{suba.app.answers()[-1]['id']}/branch", {"conversation": "late"})
+    copies = [message["files"][0] for message in suba.app.messages("late") if message["files"]]
+    assert [copy["deleted"] for copy in copies] == [True, False, True] and copies[0]["id"] != "f0"
+    assert await suba.exchange("go on", conversation="late")
+    await client.call("POST", "/conversations/delete", {"ids": ["main", "late"]})
+
+
+async def test_a_file_deleted_before_its_agent_has_it(suba: Harness) -> None:
+    await suba.start()
+    client = await suba.client()
+    uploads = (await client.say("", "main", files=[{"id": name, "name": f"{name}.pdf", "size": 1} for name in "ab"]))["uploads"]
+    assert await put(client, uploads[0], b"x") == 200
+    await refused(client.call("POST", "/files/delete", {"ids": ["b"]}), "conflict", 409)
+    await client.call("POST", "/files/delete", {"ids": ["a"]})
+    assert await put(client, uploads[1], b"x") == 200
+    await suba.ends()
+    prompt = suba.calls()[0]["prompt"]
+    assert "a.pdf (deleted by the user since)" in prompt and str(suba.paths.files / "b" / "b.pdf") in prompt
+
+
 async def test_files_of_an_agent(suba: Harness) -> None:
     await suba.start()
     client = await suba.client()

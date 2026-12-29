@@ -336,6 +336,10 @@ async def test_the_update_of_suba(suba: Harness, monkeypatch: pytest.MonkeyPatch
     status = (await client.call("GET", "/status"))["update"]
     assert status["results"][0]["problem"] == ("failed" if broken else "")
     assert any("reset --keep old" in line for line in commands) is broken
+    restarts = touched and not broken
+    assert status["steps"][-1] == "suba" and status["step"] == ("restarting" if restarts else "")
+    again = updates.Updates(suba.engine).view()  # after a restart, what was done is still known
+    assert again["results"] == status["results"] and again["at"] and again["step"] == ""
     assert any("restart" in line for line in commands) is (touched and not broken)
 
 

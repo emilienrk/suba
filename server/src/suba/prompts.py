@@ -169,6 +169,7 @@ LOOK_AT_SHARED = "Here is something for you."
 
 BLOCKS_CHANGED = "(What the user did since with what you showed them:)\n\n{blocks}"
 FILES = "{text}\n\nFiles attached by the user:\n{files}"
+FILE_DELETED = "{name} (deleted by the user since)"
 LOOK_AT_FILES = "Look at the attached file(s)."
 VOICE = "(voice message, written down automatically) {text}"
 VOICE_AS_AUDIO = "(voice message: listen to the attached audio file and answer it)"

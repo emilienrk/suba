@@ -4,6 +4,8 @@ import asyncio
 import os
 import shutil
 import sys
+import time
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +18,7 @@ SERVICE = "suba.service"
 _UPDATE_TIMEOUT_S = 900
 _CLI_TIMEOUT_S = 300  # a CLI may wait for an answer that nobody can give
 _IDLE_CHECK_S = 5.0
+_LAST = "last_update"
 _SERVER = Path(__file__).resolve().parents[2]
 _REPOSITORY = _SERVER.parent  # the app is in there too
 # The new version loads, and accepts the configuration.
@@ -25,38 +28,64 @@ _CHECK = "from suba import cli, config, paths; config.load(paths.Paths.default()
 class Updates:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
-        self._results: list[dict[str, Any]] = []
+        # The last ones are kept: suba may start again right after them.
+        last = engine.store.setting(_LAST, {})
+        self._results: list[dict[str, Any]] = last.get("results", [])
+        self._at: float | None = last.get("at")
+        self._steps: list[str] = []
+        self._step = ""
         self.running = False
 
     def view(self) -> dict[str, Any]:
-        """`problem`: outdated, failed, silent (it does not answer) or broken (its answer is wrong)."""
-        return {"running": self.running, "results": self._results}
+        """`problem`: outdated, failed, silent (it does not answer) or broken (its answer is wrong).
+
+        `step` is one of `steps`, the names of what is updated, then `waiting` for the agents and `restarting`. Empty
+        when there is nothing under way."""
+        return {"running": self.running, "results": self._results, "steps": self._steps, "step": self._step,
+                "at": self._at}
+
+    def _keep(self) -> None:
+        self._at = time.time()
+        self._engine.store.set_setting(_LAST, {"results": self._results, "at": self._at})
 
     async def nightly(self) -> str:
         """The CLIs only. What failed, in words, or ""."""
-        await self._update_clis()
+        self._steps = list(self._engine.installed)
+        try:
+            await self._update_clis()
+        finally:
+            self._step = ""
+        self._keep()
         failed = [one for one in self._results if one["problem"] not in ("", "outdated")]
         return "\n".join(f"{one['name']} {one['before']} → {one['after']}: {one['problem']}. {one['detail']}"
                          for one in failed)
 
     async def everything(self) -> None:
         """The CLIs, then suba, which starts again when its own code changed."""
-        if self.running:
+        if self.running or self._step in ("waiting", "restarting"):
             return
         self.running = True
+        self._steps = [*self._engine.installed, "suba"]
         try:
             await self._update_clis()
+            self._step = "suba"
             changed = await self._update_suba()
+            self._keep()
         finally:
-            self.running = False
+            self.running, self._step = False, ""
         if changed and "INVOCATION_ID" in os.environ:  # set by systemd
+            self._step = "waiting"
             while not self._engine.idle:
                 await asyncio.sleep(_IDLE_CHECK_S)
-            await capture(["systemctl", "--user", "--no-block", "restart", SERVICE])
+            self._step = "restarting"
+            code, _ = await capture(["systemctl", "--user", "--no-block", "restart", SERVICE])
+            if code != 0:
+                self._step = ""
 
     async def _update_clis(self) -> None:
         self._results = []
         for name in self._engine.installed:
+            self._step = name
             self._results.append(await self._update(self._engine.backends[name]))
 
     async def _update(self, backend: Backend) -> dict[str, Any]:
@@ -93,6 +122,7 @@ class Updates:
         # --inexact keeps the optional extras.
         sync = [shutil.which("uv") or "uv", "sync", "--managed-python", "--inexact", "--no-dev", "--project",
                 str(_SERVER)]
+        version = _version()
         _, before = await capture([*git, "rev-parse", "HEAD"])
         code, output = await capture([*git, "pull", "--ff-only"], timeout=_UPDATE_TIMEOUT_S)
         _, after = await capture([*git, "rev-parse", "HEAD"])
@@ -101,6 +131,8 @@ class Updates:
         if code != 0:
             result |= {"problem": "failed", "detail": output[-300:]}
             return False
+        if version != (new := _version()):  # says more than a commit
+            result |= {"before": version, "after": new}
         same, _ = await capture([*git, "diff", "--quiet", before, after, "--", str(_SERVER)])
         if before == after or same == 0:
             return False
@@ -109,6 +141,11 @@ class Updates:
             if code != 0:
                 await capture([*git, "reset", "--keep", before])
                 await capture(sync, timeout=_UPDATE_TIMEOUT_S)
-                result |= {"after": before[:8], "problem": "failed", "detail": output[-300:]}
+                result |= {"after": result["before"], "problem": "failed", "detail": output[-300:]}
                 return False
         return True
+
+
+def _version() -> str:
+    """That of the code on the disk, which may be newer than the one that runs."""
+    return str(tomllib.loads((_SERVER / "pyproject.toml").read_text())["project"]["version"])

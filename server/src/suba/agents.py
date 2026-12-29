@@ -122,7 +122,7 @@ class Agents:
         With `delegate`, a model still takes the sub-agents of its CLI if it can. But some of the CLI's own commands,
         such as /swarm, are made of them."""
         found = [(str(self._paths.files / file.id / disk_name(file.name)), file.kind)
-                 for file in files if file.missing is None]
+                 for file in files if file.missing is None and not file.deleted]
         return Access(bool(agent.terminal), bool(agent.web), readable=tuple(path for path, _ in found),
                       images=tuple(path for path, kind in found if kind == "image"), private=str(self._paths.env),
                       own_agents=own_command or not agent.delegate)

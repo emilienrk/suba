@@ -258,11 +258,12 @@ class File:
     upload_key: str | None
     created_at: float
     folder: str | None
+    deleted: int  # its content is gone, and its message keeps its name
 
     def view(self) -> dict[str, Any]:
         return {"id": self.id, "kind": self.kind, "name": self.name, "mime": self.mime, "size": self.size,
                 "info": self.info, "complete": self.missing is None, "created_at": self.created_at,
-                "folder": self.folder}
+                "folder": self.folder, "deleted": bool(self.deleted)}
 
 
 @dataclass(frozen=True)
@@ -328,7 +329,7 @@ _VIEWS = {"agents": Agent, "conversations": Conversation, "messages": Message, "
 # Of a file and its copies, the oldest that can be listed. `:agent`: only in its conversations, "" for all.
 _ONLY_FILE = ("NOT EXISTS (SELECT 1 FROM files o JOIN messages om ON om.id = o.message_id "
               "JOIN conversations oc ON oc.id = om.conversation_id "
-              "WHERE (o.id = f.source OR o.source = f.source) AND om.n < m.n AND NOT oc.locked "
+              "WHERE (o.id = f.source OR o.source = f.source) AND om.n < m.n AND NOT o.deleted AND NOT oc.locked "
               "AND (:agent = '' OR oc.agent_id = :agent))")
 _Row = TypeVar("_Row", Agent, Conversation, Message, Device, Task, Step, Session, Block, File,
                MemoryChange)
@@ -385,7 +386,7 @@ class Store:
             self._db.executemany("INSERT INTO deletions (rev, kind, id) VALUES (?, ?, ?)",
                                  [(revision, kind, id) for kind, id in self._deleted])
             data = self._describe({table: self._by_id(table, ids) for table, ids in self._changed.items()},
-                                  self._deleted)
+                                  self._deleted, revision - 1)
             self._db.execute("COMMIT")
         except BaseException:
             if self._db.in_transaction:  # SQLite has already gone back after some errors, such as a full disk
@@ -401,10 +402,12 @@ class Store:
     def _by_id(self, table: str, ids: Iterable[str]) -> list[Any]:
         return [row for id in ids for row in self._all(_VIEWS[table], f"SELECT * FROM {table} WHERE id = ?", id)]
 
-    def _describe(self, rows: dict[str, list[Any]], deleted: list[tuple[str, str]]) -> dict[str, Any]:
+    def _describe(self, rows: dict[str, list[Any]], deleted: list[tuple[str, str]], after: int) -> dict[str, Any]:
         data: dict[str, Any] = {table: [self.view(row) for row in found] for table, found in rows.items() if found}
         if deleted:
             data["deleted"] = [{"kind": kind, "id": id} for kind, id in deleted]
+        if self.setting("settings_rev", 0) > after:
+            data["settings"] = self.settings()
         return data
 
     def view(self, row: Agent | Conversation | Message | Device | Task) -> dict[str, Any]:
@@ -454,7 +457,7 @@ class Store:
                      "ORDER BY rev", after, -after)
         deleted = [(row["kind"], row["id"]) for row in
                    self._db.execute("SELECT kind, id FROM deletions WHERE rev > ? ORDER BY n", (after,))]
-        data = self._describe(rows, deleted)
+        data = self._describe(rows, deleted, after)
         return Event("change", data, self.revision) if data else None
 
     def _all(self, kind: type[_Row], query: str, *values: object) -> list[_Row]:
@@ -473,6 +476,16 @@ class Store:
     def set_setting(self, key: str, value: Any) -> None:
         self._db.execute("INSERT INTO settings VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
                          (key, json.dumps(value)))
+
+    def settings(self) -> dict[str, Any]:
+        """Those that the app shows."""
+        return {"archive_after_days": self.setting("archive_after_days", ARCHIVE_AFTER_DAYS),
+                "model_choices": self.setting("model_choices", {})}
+
+    def change_settings(self, values: dict[str, Any]) -> None:
+        with self.write() as revision:
+            for key, value in {**values, "settings_rev": revision}.items():
+                self.set_setting(key, value)
 
     # ── agents ──
 
@@ -800,12 +813,20 @@ class Store:
                     self._db.execute("UPDATE files SET folder = ? WHERE id = ?", (folder, row["id"]))
                     self._touch("messages", row["message_id"])
 
+    def mark_deleted(self, files: list[File]) -> None:
+        """Not their copies in the conversations that continue elsewhere: the oldest one is then listed instead, as when
+        a conversation is deleted."""
+        with self.write():
+            for file in files:
+                self._db.execute("UPDATE files SET deleted = 1, folder = NULL WHERE id = ?", (file.id,))
+                self._touch("messages", file.message_id)
+
     def folders(self, agent: str = "") -> list[dict[str, Any]]:
         """Their names and how many files each has, as find_files gives them."""
         return [dict(row) for row in self._db.execute(
             "SELECT f.folder AS name, count(*) AS files FROM files f JOIN messages m ON m.id = f.message_id "
             "JOIN conversations c ON c.id = m.conversation_id WHERE f.folder IS NOT NULL AND f.missing IS NULL "
-            f"AND NOT c.locked AND (:agent = '' OR c.agent_id = :agent) AND {_ONLY_FILE} "
+            f"AND NOT f.deleted AND NOT c.locked AND (:agent = '' OR c.agent_id = :agent) AND {_ONLY_FILE} "
             "GROUP BY f.folder ORDER BY f.folder COLLATE NOCASE", {"agent": agent})]
 
     def find_files(self, text: str, kind: str, before: float | None, limit: int, folder: str = "",
@@ -815,9 +836,9 @@ class Store:
         rows = self._db.execute(
             "SELECT f.id, m.id AS message, m.conversation_id AS conversation, m.role FROM files f "
             "JOIN messages m ON m.id = f.message_id JOIN conversations c ON c.id = m.conversation_id "
-            f"WHERE f.missing IS NULL AND NOT c.locked AND {_ONLY_FILE} AND f.name LIKE :name ESCAPE '\\' "
-            "AND (:agent = '' OR c.agent_id = :agent) AND (:kind = '' OR f.kind = :kind) "
-            "AND (:folder = '' OR f.folder = :folder) AND f.created_at < :before "
+            f"WHERE f.missing IS NULL AND NOT f.deleted AND NOT c.locked AND {_ONLY_FILE} "
+            "AND f.name LIKE :name ESCAPE '\\' AND (:agent = '' OR c.agent_id = :agent) "
+            "AND (:kind = '' OR f.kind = :kind) AND (:folder = '' OR f.folder = :folder) AND f.created_at < :before "
             "ORDER BY f.created_at DESC LIMIT :limit",
             {"name": name, "agent": agent, "kind": kind, "folder": folder, "before": before or 2**62,
              "limit": limit}).fetchall()

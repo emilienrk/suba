@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from suba import asking, comeback, db, engine, reports
-from suba.service import Refused
+from suba.service import ModelChoices, Refused
 from suba.store import Store
 from suba.usage import Window
 
@@ -135,6 +135,16 @@ async def test_the_engine_is_that_of_the_chief_or_the_one_that_is_asked_for(suba
     suba.configure(backends={"codex": {"enabled": False}})
     await suba.restart()
     assert "not installed" in await suba.exchange(ask("start", title="A", text="b", backend="codex"))
+
+
+async def test_the_usual_effort_of_the_chief_stays_with_its_model(suba: Harness) -> None:
+    await begin(suba)
+    suba.service.change_settings({"model_choices": {
+        "claude": ModelChoices(effort="max"), "codex": ModelChoices(efforts={"gpt-x": "low"})}})
+    await suba.exchange(ask("start", title="Other", text="SAY two", backend="codex", model="gpt-x"))
+    await quiet(suba)
+    assert suba.store.sub_agents("main")[0].effort is None
+    assert 'model_reasoning_effort="low"' in " ".join(next(one for one in suba.calls() if one["agent"] == "codex")["args"])
 
 
 async def test_the_right_is_off_until_the_user_gives_it(suba: Harness) -> None:

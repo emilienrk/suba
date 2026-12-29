@@ -408,7 +408,7 @@ async def test_the_settings_and_the_secrets(suba: Harness, monkeypatch: pytest.M
     suba.configure("MAIL=very-secret-value\n")
     client = await started(suba, secrets='["MAIL"]')
     text, _ = await approved(suba, client, "server", action="change_settings", archive_after_days=None)
-    assert text == "Change the settings of the server\narchive_after_days:\n- 30" and suba.service.settings() == {"archive_after_days": None}
+    assert text == "Change the settings of the server\narchive_after_days:\n- 30" and suba.service.settings()["archive_after_days"] is None
     assert "it is already so" in await ask(suba, "server", action="change_settings", archive_after_days=None)
     assert "at least 1" in await ask(suba, "server", action="change_settings", archive_after_days=0)
     text, _ = await approved(suba, client, "server", action="delete_secret", name="MAIL")

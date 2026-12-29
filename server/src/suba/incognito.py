@@ -149,6 +149,7 @@ class Incognito:
         store.update_agent(agent.id, {
             "models": agent.models, "effort": agent.effort, "web": agent.web, "terminal": 0,
             "memory": 0, "memory_write": 0})
+        store.set_setting("model_choices", self._store.setting("model_choices", {}))
         store.add_conversation(conversation_id, agent.id, "")
         agents = _Agents(self._paths, self._config, self._vault, folder, conversation_id,
                          self._engine.agents.instructions(agent))

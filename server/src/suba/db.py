@@ -358,6 +358,9 @@ ALTER TABLE messages ADD COLUMN sender TEXT;
 -- It goes on with a mission, without coming from the chief: an answer that resumes one, or what the user answered to a
 -- block of one.
 ALTER TABLE messages ADD COLUMN mission INTEGER NOT NULL DEFAULT 0;
+""", """\
+-- 1: the user erased its content. The row stays, so that its message still says what it came with.
+ALTER TABLE files ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0;
 """)
 
 

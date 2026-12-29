@@ -55,6 +55,7 @@ class Subscription:
 class Events:
     def __init__(self) -> None:
         self._subscriptions: set[Subscription] = set()
+        self._shown: dict[str, str] = {}  # device -> the conversation on its screen
 
     def subscribe(self, device: str = "") -> Subscription:
         subscription = Subscription(self, device)
@@ -68,6 +69,18 @@ class Events:
     def has_another(self, device: str) -> bool:
         """The app of another device is connected."""
         return any(subscription.device not in ("", device) for subscription in self._subscriptions)
+
+    def show(self, device: str, conversation: str | None) -> None:
+        """What is on the screen of this device now. Null: no conversation."""
+        if conversation is None:
+            self._shown.pop(device, None)
+        else:
+            self._shown[device] = conversation
+
+    def is_shown(self, conversation: str, device: str | None = None) -> bool:
+        """The user has this conversation before their eyes, on this device or on any of them."""
+        return any(shown == conversation and device in (None, one) and self.is_reading(one)
+                   for one, shown in self._shown.items())
 
     def remove(self, subscription: Subscription) -> None:
         self._subscriptions.discard(subscription)

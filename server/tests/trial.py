@@ -32,6 +32,10 @@ def pretend_to_update(fakes: Path) -> None:
         updates._results.append({"name": "suba", "before": "1a2b3c4d", "after": "1a2b3c4d" if failed else "5e6f7a8b",
                                  "problem": "failed" if failed else "",
                                  "detail": "fatal: Not possible to fast-forward, aborting." if failed else ""})
+        updates._step = "waiting"
+        await asyncio.sleep(UPDATE_S / 2)
+        updates._step = "restarting"
+        await asyncio.sleep(UPDATE_S / 2)
         return False  # nothing to start again
 
     Updates._update_suba = update  # type: ignore[method-assign]

@@ -271,3 +271,38 @@ async def test_what_is_read_on_another_device_does_not_ring(
     suba.app.say('TOOL iphone {"action": "location"}')
     assert (await suba.until(apple.alerts))[0]["aps"]["category"] == "PHONE"
     reader.cancel()
+
+
+async def test_what_is_on_a_screen_does_not_ring(
+        suba: Harness, apple: FakeApple, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(push, "READ_S", 0.05)
+    monkeypatch.setattr(push, "_SHOWN_S", 0.05)
+    await suba.start()
+    await paired(suba)
+    mac, app = await suba.client(), App()
+    app.epoch = suba.app.epoch
+    reader = asyncio.create_task(follow(mac, app))
+    await suba.until(lambda: suba.service._events.is_reading(mac.device))
+    await mac.call("PUT", "/shown", {"conversation": "main"})
+    # A question that is answered there never rings, and one that is left behind does.
+    suba.app.say(tool("ask_user", question="Which colour?", options=["Red", "Blue"]))
+    shown = await block(suba)
+    await asyncio.sleep(0.3)
+    assert not apple.alerts()
+    suba.service.answer_block(shown["id"], {"option": 0})
+    await suba.ends()
+    suba.store.mark_read("main", suba.app.answers()[-1]["position"])
+    await asyncio.sleep(0.3)
+    assert not apple.alerts()
+    await suba.exchange("SAY left behind")
+    await asyncio.sleep(0.3)
+    assert not apple.alerts()
+    await mac.call("PUT", "/shown", {"conversation": None})
+    assert (await suba.until(apple.alerts))[0]["aps"]["alert"]["body"] == "left behind"
+    apple.sent.clear()
+    # A screen that is not connected any more shows nothing.
+    await mac.call("PUT", "/shown", {"conversation": "main"})
+    reader.cancel()
+    await suba.until(lambda: not suba.service._events.is_reading(mac.device))
+    await suba.exchange("SAY nobody there")
+    assert (await suba.until(apple.alerts))[0]["aps"]["alert"]["body"] == "nobody there"

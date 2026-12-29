@@ -35,6 +35,9 @@ Everything else needs `Authorization: Bearer <token>`, but the parts of files an
 - `GET /devices` → `{"devices", "current"}`. `DELETE /devices/{id}` ends its streams at once.
 - `PATCH /devices/{id}`: `name`, `push: {"token", "environment": "production" | "development"}`, and `notify`:
   `answers`, `questions`, `failures`, `tasks`, `hide`. A `token` belongs to one device: another that had it loses its `push`.
+- `PUT /shown` `{"conversation"}`: what is on the screen of this device, null for nothing. While its stream is open, nothing
+  rings about that conversation on any device, but what only another iPhone can do. It rings once the user has left, if it
+  is still unread or unanswered.
 
 ## Following
 
@@ -43,7 +46,7 @@ Everything else needs `Authorization: Bearer <token>`, but the parts of files an
 
 | Event | Data |
 |---|---|
-| `change` | What a transaction changed, whole, by table: `agents`, `conversations`, `messages`, `tasks`, `devices`, and `deleted: [{"kind", "id"}]`. Its `id` is the revision. |
+| `change` | What a transaction changed, whole, by table: `agents`, `conversations`, `messages`, `tasks`, `devices`, `settings`, and `deleted: [{"kind", "id"}]`. Its `id` is the revision. |
 | `live` | An answer being written. No `id`, never sent again. |
 | `incognito` | Like `change`, for an incognito conversation. No `id`. |
 | `reset` | Start again from `bootstrap`. The stream ends. |
@@ -235,6 +238,11 @@ files}]`, where `files` is a count. To rename a folder, put its files in another
 message, in a `change`. A copy from `attach` begins without a folder. A file and its copies from branches share theirs, and
 `GET /files` lists only one of them, as `GET /search` does for messages, with their `source`.
 
+`POST /files/delete` `{"ids"}` erases the content of files, and their previews. Their messages stay, and come in a `change`:
+such a file is still in them, with its name and `deleted: true`, but `GET /files` does not list it, and the other routes answer
+`not_found`. A copy of it, from `attach` or from a branch, keeps the content until it is deleted too: that of a branch is then
+listed in its place. Nothing happens for an id that is unknown or already deleted. `conflict`: a file is still coming.
+
 ## Incognito
 
 `POST /incognito` `{"id", "agent"}`, then the routes above with that id. `POST /incognito/{id}/keep` makes it a
@@ -259,8 +267,8 @@ that opened it.
 | `POST /memory/changes/{id}/undo` | For both kinds. `conflict`: the fact has changed since. `too_large`: no room for what it would give back. |
 | `GET /usage` | The last statement of each quota. `refreshing`: a new one is on its way, ask again every few seconds until this is false. |
 | `GET /voices` | `{"voices": [{id, name, language}]}`, of Google and of Microsoft, as the server has them. An agent without a `voice` has the server's. |
-| `GET /status` | Version, room used, last update. `?checks=1` adds the checks of `suba doctor`. |
-| `PATCH /settings` | `archive_after_days`, or null. |
+| `GET /status` | Version, room used, `update`: `running`, `results`, and `steps` with the present `step` (`waiting` for the agents and `restarting` come last; empty when nothing is under way). `at` is the date of the last one. `?checks=1` adds the checks of `suba doctor`. |
+| `PATCH /settings` | `archive_after_days`, or null, and `model_choices`, whole: by CLI, `{"pinned": [model], "hidden": [model], "effort", "efforts": {model: effort}}`. An effort that neither the conversation nor its agent says is that of the model, then that of the CLI. `{}`: nothing was ever chosen. Returns all the settings, even for no change. |
 | `POST /update`, `GET /export` | |
 | `/relay/{name}/{path}` | Any method, to a service of `api.relay`. |
 | `POST /webhook/{name}` | With `X-Webhook-Secret`, and no token. The body goes to an agent. |

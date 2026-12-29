@@ -73,7 +73,8 @@ class Delegation:
             raise ValueError("text: the mission is empty")
         used = turn.turn  # what answers now, which may be the fallback of a task
         name = given.backend or used.backend.name
-        choice = {"backend": name, "effort": given.effort or used.effort,
+        # Not `used.effort`: the usual one of its model may not be that of another.
+        choice = {"backend": name, "effort": given.effort or chief.effort or agent.effort,
                   "model": given.model or (used.model if name == used.backend.name else agent.models.get(name))}
         self._service.check_choice(choice)
         self._check_rights(agent, name)

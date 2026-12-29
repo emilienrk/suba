@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 from . import blocks, prompts
 from .files import write_atomic
-from .store import Block, Message, Step, Store
+from .store import Block, File, Message, Step, Store
 
 CONTEXT_CHARS = 48_000
 # Some 3,000 tokens: a week of daily results. Less than above, because every run of a task pays for it.
@@ -41,7 +41,8 @@ def _words(store: Store, message: Message, words: Callable[[str], str] = str, he
         if file.kind == "voice":
             transcript = str(file.info.get("transcript") or "")
             typed = "" if typed == transcript else typed  # it is there to be read and searched, see Service
-            spoken.append(prompts.VOICE_AS_AUDIO if hears else prompts.VOICE.format(text=transcript) if transcript
+            spoken.append(prompts.VOICE_AS_AUDIO if hears and not file.deleted
+                          else prompts.VOICE.format(text=transcript) if transcript
                           else prompts.VOICE_NOT_TRANSCRIBED)
     text = "\n".join(part for part in (words(typed), *spoken) if part)
     if message.shared:
@@ -49,7 +50,11 @@ def _words(store: Store, message: Message, words: Callable[[str], str] = str, he
     if not files:
         return text
     return prompts.FILES.format(text=text or prompts.LOOK_AT_FILES,
-                                files="\n".join(f"- {store.path_of(file)}" for file in files))
+                                files="\n".join(f"- {_place(store, file)}" for file in files))
+
+
+def _place(store: Store, file: File) -> str:
+    return prompts.FILE_DELETED.format(name=file.name) if file.deleted else str(store.path_of(file))
 
 
 def shown(changed: list[Block]) -> str:
@@ -117,7 +122,7 @@ def _exchange(store: Store, message: Message) -> str:
     extras = [blocks.text(block.type, block.data, block.state) for block in store.blocks(message.id)]
     extras += [prompts.REMINDED.format(task=block.data["task"]) for block in store.blocks(message.id)
                if block.type == "reminder" and (task := store.task(str(block.data.get("task")))) and task.waits]
-    extras += [f"(file sent: {store.path_of(file)})" for file in store.files(message.id)]
+    extras += [f"(file sent: {_place(store, file)})" for file in store.files(message.id)]
     if message.status == "done":
         return "\n".join([f"{author}: {message.text}", *extras])
     # An answer that was cut: what the agent said and did on the way tells where it was.
