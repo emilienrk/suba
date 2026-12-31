@@ -69,9 +69,17 @@ class OpenCode(Backend):
             # The files of this conversation. What is denied is in the generated file, so that nothing opens up if
             # opencode stops reading this variable, which its documentation does not mention.
             rules = [*opencode_rules(access),
-                     *({"action": "read", "resource": file, "effect": "allow"} for file in access.readable)]
+                     *({"action": "read", "resource": self._resource(file), "effect": "allow"}
+                       for file in access.readable)]
             env["OPENCODE_CONFIG_CONTENT"] = json.dumps({"permissions": rules})
         return env
+
+    def _resource(self, file: str) -> str:
+        """What its rules call a file: from the folder of the agent, where it works, when the file is in there."""
+        path = Path(file)
+        if not path.is_relative_to(self.paths.agents):
+            return file
+        return str(Path(*path.relative_to(self.paths.agents).parts[1:]))
 
     def on_event(self, run: Run, event: dict[str, Any]) -> None:
         kind, part = event.get("type"), event.get("part") or {}

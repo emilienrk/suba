@@ -78,7 +78,7 @@ class _Agents(Agents):
     def folder(self, agent: Agent) -> Path:
         return self._room
 
-    def access(self, agent: Agent, files: list[File], own_command: bool = False) -> Access:
+    def access(self, agent: Agent, files: list[File], own_command: bool = False, conversation_id: str = "") -> Access:
         return Access(read_only=True, web=bool(agent.web), private=tuple(map(str, self._paths.private)))
 
     def secret_names(self, agent: Agent) -> list[str]:

@@ -116,14 +116,15 @@ class Agents:
             taken.append(place.name)
         return taken
 
-    def access(self, agent: Agent, files: list[File], own_command: bool = False) -> Access:
-        """What it may use in a conversation that has these files.
+    def access(self, agent: Agent, files: list[File], own_command: bool = False, conversation_id: str = "") -> Access:
+        """What it may use in a conversation that has these files. It may read its transcript too, once there is one.
 
         With `delegate`, a model still takes the sub-agents of its CLI if it can. But some of the CLI's own commands,
         such as /swarm, are made of them."""
         found = [(str(self._paths.files / file.id / disk_name(file.name)), file.kind)
                  for file in files if file.missing is None and not file.deleted]
-        return Access(bool(agent.terminal), bool(agent.web), readable=tuple(path for path, _ in found),
+        past = [str(self.transcript(agent, conversation_id))] if conversation_id else []
+        return Access(bool(agent.terminal), bool(agent.web), readable=(*past, *(path for path, _ in found)),
                       images=tuple(path for path, kind in found if kind == "image"),
                       private=tuple(map(str, self._paths.private)),
                       own_agents=own_command or not agent.delegate)

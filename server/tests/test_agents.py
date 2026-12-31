@@ -113,12 +113,30 @@ async def test_without_its_terminal(suba: Harness, agent: str) -> None:
     else:
         settings = json.loads(call["args"][call["args"].index("--settings") + 1])["permissions"]
         assert "--dangerously-skip-permissions" not in arguments
-        assert settings["allow"] == [f"read_file({files}/photo/a.png)", f"read_file({files}/note/b.txt)", "read_url(*)", "mcp(*)"]
+        assert settings["allow"] == [f"read_file({folder}/conversations/main.txt)", f"read_file({files}/photo/a.png)", f"read_file({files}/note/b.txt)", "read_url(*)", "mcp(*)"]
         assert settings["deny"] == ["command(*)", "write_file(*)", *[f"read_file({path})" for path in suba.paths.private]]
     text = (folder / "AGENTS.md").read_text()
     assert "You have no terminal" in text and "You cannot change them" in text and "MEDIA:" not in text
     assert not (folder / ".claude/skills").exists() and not (folder / ".agents/skills").exists()
     assert await suba.exchange('TOOL send {"text": "x"}') == "unknown tool 'send'"
+
+
+@pytest.mark.parametrize("agent", ["claude", "agy", "opencode"])  # Codex then has nothing to read a file with
+async def test_without_its_terminal_it_reads_the_whole_conversation(suba: Harness, agent: str) -> None:
+    """What was said is in a file when it is too long for a message. That of another conversation stays closed."""
+    await suba.start(agent, terminal=0)
+    await suba.exchange("look")
+    call, file = suba.calls()[-1], suba.paths.agent("assistant") / "conversations" / "main.txt"
+    if agent == "claude":
+        allowed = call["args"][call["args"].index("--allowedTools") + 1].split(",")
+        assert [rule for rule in allowed if rule.startswith("Read(")] == [f"Read(/{file})"]
+    elif agent == "agy":
+        allowed = json.loads(call["args"][call["args"].index("--settings") + 1])["permissions"]["allow"]
+        assert [rule for rule in allowed if rule.startswith("read_file(")] == [f"read_file({file})"]
+    else:
+        rules = json.loads(call["env"]["OPENCODE_CONFIG_CONTENT"])["permissions"]
+        assert [rule for rule in rules if rule["effect"] == "allow"] == [
+            {"action": "read", "resource": "conversations/main.txt", "effect": "allow"}]
 
 
 async def test_no_way_around_a_missing_terminal(suba: Harness) -> None:
@@ -141,7 +159,8 @@ async def test_the_name_of_a_file_gives_no_right(suba: Harness) -> None:
     await suba.ends()
     arguments = suba.calls()[-1]["args"]
     allowed = arguments[arguments.index("--allowedTools") + 1].split(",")
-    assert allowed == [f"Read(/{suba.paths.files}/f/x__Bash____Read__.txt)", "WebSearch", "WebFetch", "mcp__suba"]
+    own = suba.paths.agent("assistant") / "conversations" / "main.txt"
+    assert allowed == [f"Read(/{own})", f"Read(/{suba.paths.files}/f/x__Bash____Read__.txt)", "WebSearch", "WebFetch", "mcp__suba"]
     assert suba.app.messages()[0]["files"][0]["name"] == "x),Bash(*),Read(*.txt"
     assert (await client.http.get("/files/f")).content == b"x"
 

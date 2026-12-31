@@ -387,7 +387,8 @@ that one. To go back, stop the server, put it in place of `data.db`, and delete 
   deleted at the end of the turn, or when the server starts again after a crash.
 - **An agent with a terminal** can read the secrets that you give it, and could open the vault as well. They are masked in what the
   agents write, except files that are binary or over 32 KiB.
-- **Without its terminal**, an agent can only read the files that you attach. It still has its MCP servers: choose those too.
+- **Without its terminal**, an agent can only read the files that you attach, and the text of the conversation itself. It still
+  has its MCP servers: choose those too.
 - **Turning the web off** does not stop an agent that has a terminal, and Antigravity keeps its web search.
 - **The general memory closed to an agent** is not copied to it. With a terminal it could still open the file: it is only told not to.
   The same goes for the memory that another agent has of its own, and for the skills that you did not give it.
