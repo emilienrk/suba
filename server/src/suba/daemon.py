@@ -30,6 +30,7 @@ from .delegation import Delegation
 from .engine import Engine
 from .erasing import Eraser
 from .events import Events
+from .files import remove_all
 from .google_voice import Budget, Google
 from .incognito import PREFIX, Incognito
 from .paths import Paths
@@ -69,13 +70,17 @@ class Suba:
 
 
 @asynccontextmanager
-async def serve(paths: Paths, config: Config) -> AsyncIterator[Suba]:
-    """The whole server, for as long as the block lasts. Raises AlreadyRunning, DatabaseError or OSError."""
+async def serve(paths: Paths, config: Config, *, rehearsal: bool = False) -> AsyncIterator[Suba]:
+    """The whole server, for as long as the block lasts. Raises AlreadyRunning, DatabaseError or OSError.
+
+    A rehearsal, on a copy of the data, only starts and answers. Whatever acts by itself stays off: it would do again,
+    for real, what waits there, such as a turn, a task, a notification or the erasing of a session."""
     paths.home.mkdir(mode=0o700, parents=True, exist_ok=True)
     with Lock(paths.lock):
         for directory in paths.secret_files.glob("run-*"):
             if directory.is_dir() and not directory.is_symlink():
                 shutil.rmtree(directory)  # left by an interrupted daemon
+        remove_all([paths.trial])  # and by an interrupted update
         events = Events()
         with contextlib.closing(Store(paths.database, events.publish)) as store:
             vault, attachments, asking = Vault(paths), Attachments(paths), Asking(store)
@@ -87,7 +92,7 @@ async def serve(paths: Paths, config: Config) -> AsyncIterator[Suba]:
             await engine.agents.prepare(_ensure_agent(store, engine))  # the memory and the CLIs need its files at once
             reports.recover(store)
             apple = Apple(config.push) if config.push else None
-            if apple is not None:
+            if apple is not None and not rehearsal:
                 notifier = Notifier(apple, store, events)
                 engine.notify = notifier.notify
                 engine.spawn(notifier.follow())
@@ -95,7 +100,7 @@ async def serve(paths: Paths, config: Config) -> AsyncIterator[Suba]:
             service.more_states = incognito.states
             comeback = Comeback(store, engine, service)
             engine.quota_ran_out = comeback.quota_ran_out
-            updates = Updates(engine)
+            updates = Updates(engine, paths)
             runs = TaskRuns(config, store, engine, updates.nightly)
             scheduler = Scheduler(store, config.tz, runs.run, runs.interrupted)
             scheduler.set_builtin(UPDATES, "Updates", config.updates.schedule, config.updates.enabled)
@@ -109,14 +114,15 @@ async def serve(paths: Paths, config: Config) -> AsyncIterator[Suba]:
             relays = Relays(config.api.relay, vault)
             listener = socket.create_server((config.api.host, config.api.port))
             local = await ipc.serve(paths.socket, requests.answer)
-            service.start()
-            engine.spawn(_keep_house(service))
-            engine.spawn(eraser.loop())
-            engine.spawn(incognito.loop())
-            engine.spawn(scheduler.loop())
-            engine.spawn(comeback.loop())
-            if config.memory_review:
-                engine.spawn(review.loop())
+            if not rehearsal:
+                service.start()
+                engine.spawn(_keep_house(service))
+                engine.spawn(eraser.loop())
+                engine.spawn(incognito.loop())
+                engine.spawn(scheduler.loop())
+                engine.spawn(comeback.loop())
+                if config.memory_review:
+                    engine.spawn(review.loop())
             try:
                 async with _listening(Api(service, admin, incognito, auth, relays), listener):
                     try:

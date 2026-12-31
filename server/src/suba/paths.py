@@ -41,8 +41,13 @@ class Paths:
         return self.home / ".secret-files"
 
     @property
+    def trial(self) -> Path:
+        """Where a new version is tried on a copy of the data. On the same disk, whose room is what matters."""
+        return self.home / ".trial"
+
+    @property
     def private(self) -> tuple[Path, ...]:
-        return self.env, self.vault, self.vault_key, self.secret_files
+        return self.env, self.vault, self.vault_key, self.secret_files, self.trial
 
     @property
     def database(self) -> Path:

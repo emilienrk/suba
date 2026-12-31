@@ -1,6 +1,7 @@
 """Updates of the CLIs, each checked with one real message, and of suba itself."""
 
 import asyncio
+import logging
 import os
 import shutil
 import sys
@@ -12,10 +13,15 @@ from typing import Any
 from . import prompts
 from .backends import Backend
 from .engine import Engine
+from .files import remove_all
+from .paths import Paths
 from .process import capture
+
+logger = logging.getLogger(__name__)
 
 SERVICE = "suba.service"
 _UPDATE_TIMEOUT_S = 900
+_REHEARSAL_TIMEOUT_S = 900  # it copies the database, and may write it all again
 _CLI_TIMEOUT_S = 300  # a CLI may wait for an answer that nobody can give
 _IDLE_CHECK_S = 5.0
 _LAST = "last_update"
@@ -26,8 +32,9 @@ _CHECK = "from suba import cli, config, paths; config.load(paths.Paths.default()
 
 
 class Updates:
-    def __init__(self, engine: Engine) -> None:
+    def __init__(self, engine: Engine, paths: Paths) -> None:
         self._engine = engine
+        self._paths = paths
         # The last ones are kept: suba may start again right after them.
         last = engine.store.setting(_LAST, {})
         self._results: list[dict[str, Any]] = last.get("results", [])
@@ -142,14 +149,44 @@ class Updates:
         same, _ = await capture([*git, "diff", "--quiet", before, after, "--", str(_SERVER)])
         if before == after or same == 0:
             return False
+        accepted = False
+        try:
+            problem = await self._problem_of_new(sync)
+            accepted = not problem
+        finally:  # when the server stops meanwhile, what was not tried must not be what starts next
+            if not accepted:
+                await capture([*git, "reset", "--keep", before])
+                await capture(sync, timeout=_UPDATE_TIMEOUT_S)
+        if problem:
+            result |= {"after": result["before"], "problem": "failed", "detail": problem}
+        return accepted
+
+    async def _problem_of_new(self, sync: list[str]) -> str:
+        """Why the version that is now on the disk cannot replace this one, or ""."""
         for step in (sync, [sys.executable, "-c", _CHECK]):
             code, output = await capture(step, timeout=_UPDATE_TIMEOUT_S)
             if code != 0:
-                await capture([*git, "reset", "--keep", before])
-                await capture(sync, timeout=_UPDATE_TIMEOUT_S)
-                result |= {"after": result["before"], "problem": "failed", "detail": output[-300:]}
-                return False
-        return True
+                return output[-300:]
+        return await self._rehearse()
+
+    async def _rehearse(self) -> str:
+        """Have the new version start on a copy of the data. Why it cannot, or ""."""
+        place = self._paths.trial
+        try:
+            remove_all([place])
+            place.mkdir(mode=0o700)
+            code, output = await capture(
+                [sys.executable, "-m", "suba.rehearsal", str(self._paths.home), str(place)],
+                timeout=_REHEARSAL_TIMEOUT_S)
+        except OSError as error:
+            code, output = 1, str(error)
+        finally:
+            remove_all([place])
+        if code == 0:
+            return ""
+        logger.error("the new version did not start on a copy of the data:\n%s", output)
+        reason = output.splitlines()[-1] if output else f"exit code {code}"
+        return f"It did not start on a copy of the data: {reason[:300]}"
 
 
 def _version() -> str:

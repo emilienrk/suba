@@ -366,10 +366,13 @@ turns this off.
 Run `suba update` on the server or choose **Réglages › Serveur › Mettre à jour** in the app.
 Both update the CLIs, then the server. Ctrl+C stops watching in the terminal and the update continues.
 Under systemd the server waits for agents to finish before restarting if needed. If you use `suba run`, restart it yourself.
-If the new version cannot load, the former one is put back. Before a version that changes the
-database, the server copies it to `~/.suba/data.db.before-update`: an older version can only open that one. To go back, stop the server,
-put it in place of `data.db`, and delete `data.db-wal` and `data.db-shm`. The copy goes after 7 days, for it holds what you delete. The app does not update itself: pull
-the repository, and build it again.
+The new version first starts on a copy of the database, in `~/.suba/.trial`, which is then erased. It does no work there, and runs no
+CLI. If it does not start, the former version is put back, and the result says why. This takes free room: twice the size of the
+database when the new version changes it.
+
+Before a version that changes the database, the server copies it to `~/.suba/data.db.before-update`: an older version can only open
+that one. To go back, stop the server, put it in place of `data.db`, and delete `data.db-wal` and `data.db-shm`. The copy goes after
+7 days, for it holds what you delete. The app does not update itself: pull the repository, and build it again.
 
 ## Security and the limits of the rights
 

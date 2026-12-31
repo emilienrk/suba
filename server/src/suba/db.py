@@ -368,8 +368,10 @@ class DatabaseError(Exception):
     """This database cannot be used here; the message says why."""
 
 
-def connect(path: Path | None) -> sqlite3.Connection:
-    """The connection that writes, on an up-to-date database. In memory without a path. Raises DatabaseError."""
+def connect(path: Path | None, *, keep_copy: bool = True) -> sqlite3.Connection:
+    """The connection that writes, on an up-to-date database. In memory without a path. Raises DatabaseError.
+
+    Before a migration, the database is copied: see copy_of."""
     if sqlite3.sqlite_version_info < _OLDEST_SQLITE:
         raise DatabaseError(f"SQLite {sqlite3.sqlite_version} is too old: suba needs version 3.42")
     if path is not None and not path.exists():
@@ -380,7 +382,7 @@ def connect(path: Path | None) -> sqlite3.Connection:
         database.row_factory = sqlite3.Row
         for setting in ("journal_mode = WAL", "synchronous = NORMAL", "foreign_keys = ON", "secure_delete = ON"):
             database.execute(f"PRAGMA {setting}").fetchall()
-        if path is not None:
+        if path is not None and keep_copy:
             _copy(database, path)
         _migrate(database)
     except BaseException:
