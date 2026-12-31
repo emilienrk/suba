@@ -199,6 +199,26 @@ final class Attachments {
         items.append(Self.item(.known(file)))
     }
 
+    /// Those of a message that is about to be taken back. They show with `add`.
+    func copies(of files: [File], in library: Files) async throws -> [AttachmentDrafts.Draft] {
+        var copies: [AttachmentDrafts.Draft] = []
+        do {
+            for file in files where !file.isDeleted {
+                copies.append(try drafts.copy(file, from: await library.whole(file), preview: try? await library.preview(file)))
+            }
+            return copies
+        } catch {
+            for copy in copies { drafts.remove(copy.id) }
+            throw error
+        }
+    }
+
+    func add(_ copies: [AttachmentDrafts.Draft]) { items += copies.map { Self.item($0) } }
+
+    func remove(_ copies: [AttachmentDrafts.Draft]) {
+        for item in items { if case .ready(let draft) = item.state, copies.contains(draft) { remove(item) } }
+    }
+
     /// `find` says where the user is, in words.
     func addPlace(_ find: @escaping () async throws -> String) {
         guard !isLocating else { return }

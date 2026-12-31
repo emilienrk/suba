@@ -132,6 +132,7 @@ class Message:
     source: str | None  # of a copy: its first original, which may be gone
     sender: str | None  # the conversation of the agent that wrote it, None for the user
     mission: int  # it goes on with one without a word of the chief: a resumed answer, or the user's to a block
+    held: int  # it waits for the end of the answer being written, instead of joining it
 
     @property
     def is_report(self) -> bool:
@@ -143,7 +144,8 @@ class Message:
                 "role": self.role, "kind": self.kind, "status": self.status, "text": self.text,
                 "fresh": bool(self.fresh), "source": self.source, "created_at": self.created_at}
         if self.role == "user":
-            return {**view, "shared": self.shared, "turn": self.turn_id, "sender": self.sender}
+            return {**view, "shared": self.shared, "turn": self.turn_id, "sender": self.sender,
+                    "held": bool(self.held)}
         return {**view, "backend": self.backend, "model": self.model, "started_at": self.started_at,
                 "ended_at": self.ended_at, "actions": self.actions, "failure": self.failure, "error": self.error,
                 "notice": self.notice, "retry_at": self.retry_at}
@@ -692,14 +694,14 @@ class Store:
 
     def receive(self, identifier: str, conversation_id: str, text: str, *, shared: str = "", kind: str = "chat",
                 files: list[NewFile] | None = None, complete: list[NewFile] | None = None, key: str = "",
-                sender: str | None = None, mission: bool = False) -> None:
+                sender: str | None = None, mission: bool = False, held: bool = False) -> None:
         """A message of the user, which waits for its files if some are still to come, then for a turn.
 
         `shared` comes from elsewhere: it is not the user's words. Nor is it with a `sender`, the conversation of the
-        agent that wrote it. `mission`: see Message."""
+        agent that wrote it. `mission` and `held`: see Message."""
         with self.write() as revision:
             self._insert(identifier, revision, conversation_id, "user", kind, "waiting", text, shared, sender)
-            self._update(identifier, mission=mission)
+            self._update(identifier, mission=mission, held=held)
             self.add_files(identifier, complete or [])
             self.add_files(identifier, files or [], key)
             self.release(conversation_id)
@@ -764,6 +766,7 @@ class Store:
             self._update(answer.id, position=self._next_position(answer.conversation_id), fresh=0)
             if answer.fresh:
                 self._move_start(answer.conversation_id, answer.position)
+            self._keep_last(answer.conversation_id)
         return identifier
 
     # ── files ──
@@ -962,7 +965,8 @@ class Store:
             earlier = [step for step in self.steps(answer_id) if step.kind != "text"]
             self._db.execute("DELETE FROM steps WHERE message_id = ?", (answer_id,))
             for message in messages:
-                self._update(message.id, status="done", finished=revision, turn_id=answer_id)
+                self._update(message.id, status="done", finished=revision, turn_id=answer_id, held=0)
+            self._keep_last(conversation_id)
         answer = self.message(answer_id)
         assert answer is not None
         resumes = again is not None and not any(message.turn_id == answer_id for message in messages)
@@ -976,7 +980,27 @@ class Store:
                 for message in messages:
                     self._update(message.id, status="done", finished=revision, turn_id=answer.id)
                 self._update(answer.id, position=self._next_position(answer.conversation_id))
+                self._keep_last(answer.conversation_id)
         return messages
+
+    def holds(self, conversation_id: str) -> bool:
+        """Something waits for the end of the answer: what comes next waits behind it."""
+        return bool(self._db.execute("SELECT 1 FROM messages WHERE conversation_id = ? AND held LIMIT 1",
+                                     (conversation_id,)).fetchone())
+
+    def let_join(self, conversation_id: str, through: int = 2**62) -> None:
+        """What was held up to this position is not any more."""
+        with self.write():
+            for message in self._all(Message, "SELECT * FROM messages WHERE conversation_id = ? AND held "
+                                              "AND position <= ? ORDER BY position", conversation_id, through):
+                self._update(message.id, held=0)
+
+    def _keep_last(self, conversation_id: str) -> None:
+        """The answer has just moved, or begun: what still waits stays under it. A fresh one cannot move."""
+        for message in self._all(Message, "SELECT * FROM messages WHERE conversation_id = ? AND turn_id IS NULL "
+                                          "AND role = 'user' AND status IN ('waiting', 'queued') AND NOT fresh "
+                                          "ORDER BY position", conversation_id):
+            self._update(message.id, position=self._next_position(conversation_id))
 
     def put_back(self, messages: list[Message]) -> None:
         """They could not join after all."""
@@ -991,7 +1015,7 @@ class Store:
         if messages:
             with self.write() as revision:
                 for message in messages:
-                    self._update(message.id, status="stopped", finished=revision)
+                    self._update(message.id, status="stopped", finished=revision, held=0)
         return messages
 
     def queue_again(self, answer: Message, backend: str | None) -> None:

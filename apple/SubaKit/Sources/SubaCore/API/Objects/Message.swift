@@ -29,6 +29,8 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var turn: String?
     /// The conversation whose agent wrote it. Null: the user did.
     public var sender: String?
+    /// It waits for the end of the answer being written. Null: the server is older than that.
+    public var held: Bool?
 
     // Of an agent
     public var backend: String?
@@ -54,6 +56,11 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
 
     /// What a sub-agent did, told to its chief. Never shown: the sub-agent is.
     public var isReport: Bool { sender != nil && kind == .event }
+
+    /// No agent has had it: the user can still take it back.
+    public var isUntouched: Bool {
+        role == .user && sender == nil && turn == nil && [.waiting, .queued, .stopped].contains(status)
+    }
 
     /// How long the work took.
     public var duration: TimeInterval? {

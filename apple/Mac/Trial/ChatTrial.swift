@@ -8,7 +8,7 @@ import SwiftUI
 @MainActor
 enum ChatTrial {
     static let scenarios: [String: Trial.Scenario] = [
-        "write": write, "approve": approve, "limit": limit, "place": place, "commands": commands, "cards": cards, "attach": files, "incognito": incognito, "rewind": goBack, "panel": panel, "dictate": dictate, "click": click, "between": between, "away": away, "undo": undo, "menu": menu, "early": sendTooEarly, "quit": quit,
+        "write": write, "approve": approve, "limit": limit, "place": place, "commands": commands, "cards": cards, "attach": files, "incognito": incognito, "rewind": goBack, "panel": panel, "dictate": dictate, "click": click, "between": between, "away": away, "undo": undo, "menu": menu, "early": sendTooEarly, "quit": quit, "queue": queue,
     ]
 
     private static func open(_ client: Client, _ chat: Router.Chat? = nil, width: CGFloat = 900, isDark: Bool = false) throws -> ChatStage {
@@ -51,6 +51,47 @@ enum ChatTrial {
         try await stage.wait("not stopped") { model.rows.first?.message.status == .stopped }
         try stage.checkRows("stopped")
         stage.shoot("write-stopped")
+        stage.close()
+    }
+
+    /// What is written while the agent works waits under its answer. It comes back to the field, or joins the work.
+    private static func queue(_ app: AppModel) async throws {
+        let stage = try open(try await Trial.pair(app)), model = stage.controller.model, name = "queue-\(newID().prefix(6))"
+        func waiting() -> [MessageRow] { model.rows.reversed().filter(\.canJoin) }
+        try Trial.check("not sent", model.send("HOLD \(name)"))
+        try await stage.wait("not at work") { model.working?.message.status == .running }
+        for text in ["SAY premier", "SAY second"] { try Trial.check("not sent", model.send(text)) }
+        try await stage.wait("they do not wait") { waiting().count == 2 }
+        stage.settle()
+        try stage.checkRows("waiting")
+        try await Task.sleep(for: .seconds(1))
+        stage.shoot("queue")
+        let file = URL.temporaryDirectory.appending(path: "Relevé.txt")
+        try Data("12 €".utf8).write(to: file)
+        model.attachments.add(chosen: [file])
+        try await stage.wait("no file") { model.attachments.isReady && !model.attachments.isEmpty }
+        try Trial.check("not sent", model.send("SAY troisième"))
+        try await stage.wait("the file did not leave") { waiting().count == 3 && waiting().last?.message.files.first?.complete == true }
+
+        model.draft.text = "déjà là"
+        model.edit(waiting()[2])
+        try await stage.wait("not taken back") { waiting().count == 2 && !model.errand.isRunning }
+        try Trial.check("the field has \(model.draft.text.debugDescription)", model.draft.text.contains("déjà là") && model.draft.text.contains("SAY troisième"))
+        try Trial.check("the file did not come back", model.attachments.items.map(\.name) == ["Relevé.txt"] && model.attachments.isReady)
+        try Trial.check("not sent again", model.send("SAY troisième, corrigé"))
+        model.draft.text = ""
+        try await stage.wait("not sent again") { waiting().count == 3 && waiting().last?.message.files.first?.complete == true }
+
+        model.join(waiting()[0])
+        try await stage.wait("the first one did not join") { waiting().count == 2 && model.rows.last { $0.message.role == .agent }.map { $0.message.position < waiting()[0].message.position } == true }
+        stage.settle()
+        try stage.checkRows("joined")
+        stage.shoot("queue-joined")
+        try Data().write(to: WindowTrial.server.appending(path: "fakes/\(name).released"))
+        try await stage.wait("no last answer") { ended(stage, 6) }
+        let shown = model.rows.reversed().map(\.message), last = shown.last?.id
+        try Trial.check("something still waits", waiting().isEmpty)
+        try Trial.check("not in one turn: \(shown.map(\.text))", shown.suffix(3).map(\.turn).prefix(2).allSatisfy { $0 == last })
         stage.close()
     }
 

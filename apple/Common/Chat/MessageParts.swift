@@ -155,6 +155,22 @@ private struct Wave: Shape {
     }
 }
 
+/// Under a message that waits for the end of the answer.
+struct JoinButton: View {
+    let row: MessageRow
+    let model: ChatModel
+
+    var body: some View {
+        Button { model.join(row) } label: {
+            Text("Envoyer maintenant").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.link).frame(minHeight: Touch.size).contentShape(.rect)
+        }
+        .buttonStyle(.borderless)
+        .disabled(model.errand.isRunning || model.client.isOffline)
+        .accessibilityIdentifier("join")
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
 /// Under a message that the server does not want.
 struct RefusalView: View {
     let row: MessageRow

@@ -117,7 +117,7 @@ struct ComposerView: View {
 
     private var prompt: LocalizedStringKey { model.voice.isWriting ? "Ton vocal part…" : "Message" }
 
-    /// While an agent works. What is written meanwhile can still be sent: it joins the turn.
+    /// While an agent works. What is written meanwhile can still be sent: it waits for the end.
     private var stop: some View {
         Button(action: model.stop) {
             Image(systemName: "stop.fill")

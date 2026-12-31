@@ -49,6 +49,35 @@ import Testing
         await client.close()
     }
 
+    /// What is written while an agent works, with or without a network, waits for the end, unless the user wants it now.
+    @Test func whatWaitsForTheEndOfAnAnswer() async throws {
+        let launched = try await launch(), server = launched.server, proxy = try await Proxy(to: server.port)
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), conversation = newID()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let client = try client(await pair(server, port: proxy.port), folder: folder)
+        func messages() throws -> [Message] { try client.store.messages(client.store.thread(conversation).messages.map(\.id)) }
+        client.resume()
+        try client.send(OutgoingMessage(text: "HOLD it"), to: conversation)
+        try await until("the agent works") { try messages().last?.status == .running }
+        proxy.close()
+        for name in ["un", "deux", "trois"] { try client.send(OutgoingMessage(id: name, text: "SAY \(name)"), to: conversation) }
+        try await proxy.open()
+        try await until("all three wait", seconds: 45) { try messages().filter { $0.held == true && $0.status == .queued && $0.isUntouched }.count == 3 }
+        #expect(try messages().map(\.id).suffix(3) == ["un", "deux", "trois"])
+        try await client.takeBack("deux")
+        try await client.api.join("un")
+        try await until("the first one joins, and the last one waits") {
+            let messages = try messages()
+            return messages.map(\.id).suffix(3) == ["un", messages.first { $0.role == .agent }?.id, "trois"] && messages.last?.held == true
+        }
+        try server.release("it")
+        try await until("the next turn") { try messages().last?.text == "trois" && messages().last?.status == .done }
+        #expect(try messages().count == 5 && !messages().contains { $0.held == true || $0.isUntouched })
+        try await client.api.join("trois")  // too late, and nothing goes wrong
+        await #expect(throws: APIError.self) { try await client.api.deleteMessage("trois") }
+        await client.close()
+    }
+
     @Test func theSubAgentsOfAConversation() async throws {
         let launched = try await launch(), server = launched.server
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), chief = newID()

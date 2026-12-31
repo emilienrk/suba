@@ -8,6 +8,8 @@ struct RowID: Hashable {
     enum Part: Hashable {
         // Of the user
         case shared, bubble, refusal
+        /// The button that ends its wait.
+        case join
         /// What the chief wrote to its sub-agent.
         case mission
         /// A line in small letters, for what is not a message.
@@ -81,6 +83,8 @@ final class MessageRow: Identifiable {
     var isUnfolded = false
     /// How many sub-agents it started.
     private(set) var agentCount = 0
+    /// It waits for the end of an answer that is being written.
+    private(set) var canJoin = false
     /// The cards that came under what the agent had just said: they stay there until it says something else.
     private var under: Set<String> = []
     /// In a sub-agent: what the agent says between its actions shows, whatever the user chose for the others.
@@ -175,6 +179,12 @@ final class MessageRow: Identifiable {
         return true
     }
 
+    func show(canJoin: Bool) -> Bool {
+        guard self.canJoin != canJoin else { return false }
+        self.canJoin = canJoin
+        return true
+    }
+
     /// What the agent said between its actions, when the user wants to see it.
     var hasAsides: Bool { (saysAll || Preferences.showsAsides) && parts.contains { if case .said = $0 { true } else { false } } }
 
@@ -205,6 +215,7 @@ final class MessageRow: Identifiable {
             parts += files
             if !message.text.isEmpty || (parts.isEmpty && message.files.isEmpty) { parts.append(.bubble) }
             if case .refused = delivery { parts.append(.refusal) }
+            if canJoin { parts.append(.join) }
         }
         if message.fresh == true { parts.insert(.wave, at: 0) }
         return parts.reversed().map { RowID(message: id, part: $0) }
@@ -339,6 +350,7 @@ struct MessageRowView: View {
         case .shared: SharedTextView(text: row.message.shared ?? "")
         case .event: EventLine(text: row.message.words)
         case .refusal: RefusalView(row: row, model: model)
+        case .join: JoinButton(row: row, model: model)
         case .work: WorkView(row: row, model: model)
         case .outcome: OutcomeView(row: row, model: model)
         case .agents: SubAgentsLine(row: row, model: model)

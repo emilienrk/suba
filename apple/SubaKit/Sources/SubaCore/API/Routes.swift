@@ -38,6 +38,10 @@ extension API {
         try await call(.get, "/bootstrap")
     }
 
+    /// Where a message of the user goes: it waits for the end of the answer being written. Not in the body: a server from before that
+    /// refuses the keys that it does not know, and lets the message join the answer.
+    static func sending(to conversation: String) -> String { "/conversations/\(conversation)/messages?hold=1" }
+
     /// The last 40 messages, or the 40 before a position, as JSON.
     func messages(_ conversation: String, before: Int? = nil) async throws -> Data {
         try await call(.get, "/conversations/\(conversation)/messages", query: ["before": before.map(String.init)])
@@ -80,6 +84,11 @@ extension API {
     /// The last turn, stopped or interrupted.
     public func resume(_ message: String) async throws {
         _ = try await call(.post, "/messages/\(message)/resume")
+    }
+
+    /// A message that is held: it joins the answer being written, after those that wait before it.
+    public func join(_ message: String) async throws {
+        _ = try await call(.post, "/messages/\(message)/join")
     }
 
     /// A message that no agent has had yet.
@@ -185,7 +194,7 @@ extension API {
     /// At once, without the outbox: nothing of it may be written on the iPhone.
     public func sendIncognito(_ message: OutgoingMessage, to conversation: String) async throws -> [Upload] {
         struct Answer: Decodable { var uploads: [Upload] }
-        let data = try await call(.post, "/conversations/\(conversation)/messages", body: message)
+        let data = try await call(.post, Self.sending(to: conversation), body: message)
         return try Wire.decode(Answer.self, from: data).uploads
     }
 }

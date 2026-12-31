@@ -52,7 +52,7 @@ public struct ShareSender: Sendable {
         } catch {
             throw FileProblem(error)
         }
-        let path = "/conversations/\(conversation)/messages", body = try Wire.encode(message)
+        let path = API.sending(to: conversation), body = try Wire.encode(message)
         let sender = PartSender(configuration: configuration(Self.session + message.id))
         struct Answer: Decodable { var uploads: [Upload] }
         let uploads: [Upload]

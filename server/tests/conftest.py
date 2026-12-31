@@ -101,9 +101,9 @@ class App:
 
     # ── what the user does and sees ──
 
-    def say(self, text: str, conversation: str = "main") -> str:
+    def say(self, text: str, conversation: str = "main", hold: bool = False) -> str:
         """Returns the message's id."""
-        return str(self.service.send(conversation, f"m{next(self._ids)}", text)["id"])
+        return str(self.service.send(conversation, f"m{next(self._ids)}", text, hold=hold)["id"])
 
     def messages(self, conversation: str = "main") -> list[dict[str, Any]]:
         found = [message for message in self.rows["messages"].values() if message["conversation"] == conversation]

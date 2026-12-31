@@ -184,6 +184,11 @@ final class ChatModel {
         return byID.values.filter { $0.show(agents: counts[$0.id] ?? 0) }.map { RowID(message: $0.id, part: .agents) }
     }
 
+    /// Those that wait can join an answer, as long as there is one.
+    private func letJoin() -> [RowID] {
+        rows.filter { $0.show(canJoin: working != nil && $0.message.held == true && $0.message.isUntouched) }.map { RowID(message: $0.id, part: .join) }
+    }
+
     /// This one works for another: it is in no list, and the user cannot give it away.
     var isSubAgent: Bool { conversation?.chief != nil }
     private var showsAsides: Bool { isSubAgent || Preferences.showsAsides }
@@ -314,8 +319,8 @@ final class ChatModel {
         let ids = Set(next.map(\.id))
         for id in byID.keys where !ids.contains(id) { (byID[id], contents[id]) = (nil, nil) }
         rows = next.reversed()
-        changed.formUnion(groupPictures() + countSubAgents())
         (isEmpty, working) = (rows.isEmpty, rows.first { $0.message.isUnderWay })
+        changed.formUnion(groupPictures() + countSubAgents() + letJoin())
         learnUsualModel()
         // Nothing from above a wave can be resumed.
         let last = rows.first { $0.message.isAnswer || $0.message.fresh == true }
@@ -549,9 +554,13 @@ final class ChatModel {
     /// Its whole message comes back: the server does not give an agent a part of it.
     func takeBack(_ file: File) {
         guard let row = rows.first(where: { row in row.message.files.contains { $0.id == file.id } }) else { return }
-        errand.run([.conflict: String(localized: "L’agent a déjà reçu ce message.")]) { [client, isIncognito] in
-            if isIncognito { try await client.api.deleteMessage(row.id) } else { try await client.takeBack(row.id) }
-        }
+        errand.run(Self.isTooLate) { [self] in try await takeBack(row.id) }
+    }
+
+    private static let isTooLate: [APIError.Code: String] = [.conflict: String(localized: "L’agent a déjà reçu ce message.")]
+
+    private func takeBack(_ message: String) async throws {
+        if isIncognito { try await client.api.deleteMessage(message) } else { try await client.takeBack(message) }
     }
 
     /// Words for the field, from a page. What the user was writing stays.
@@ -645,8 +654,38 @@ final class ChatModel {
 
     /// Takes back a message that no agent has had.
     func delete(_ row: MessageRow) {
-        errand.run([.conflict: String(localized: "L’agent a déjà reçu ce message.")]) { [client] in
-            try await client.api.deleteMessage(row.id)
+        errand.run(Self.isTooLate) { [client] in try await client.api.deleteMessage(row.id) }
+    }
+
+    /// A message that waits for the end of the answer: the agent gets it now.
+    func join(_ row: MessageRow) {
+        errand.run { [client] in try await client.api.join(row.id) }
+    }
+
+    /// The field takes no voice note, nor what came from another app.
+    func canEdit(_ row: MessageRow) -> Bool {
+        let message = row.message
+        return row.delivery == .received && message.isUntouched && message.shared?.isEmpty != false && !message.files.contains { $0.kind == .voice }
+    }
+
+    /// Takes a message back to the field, with its files: what it said cannot leave while the user changes it. Like `goBack`, the
+    /// field has it before the server lets go of it.
+    func edit(_ row: MessageRow) {
+        errand.run(Self.isTooLate) { [self] in
+            guard client.isConnected else { throw URLError(.notConnectedToInternet) }
+            let message = row.message, before = draft.text, copies = try await attachments.copies(of: message.files, in: files)
+            attachments.add(copies)
+            if !message.text.isEmpty { propose(message.text) }
+            draft.save()
+            let proposed = draft.text
+            do {
+                try await takeBack(message.id)
+            } catch let error as APIError where error.code == .conflict {
+                if draft.text == proposed { draft.text = before }
+                attachments.remove(copies)
+                throw error
+            }
+            isAsking = true
         }
     }
 

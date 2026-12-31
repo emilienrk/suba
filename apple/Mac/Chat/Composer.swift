@@ -158,7 +158,7 @@ struct Composer: View {
             .accessibilityIdentifier("send")
     }
 
-    /// While an agent works. What is written meanwhile can still be sent: it joins the turn.
+    /// While an agent works. What is written meanwhile can still be sent: it waits for the end.
     private var stop: some View {
         round("stop.fill", "Arrêter la réponse", isOn: !model.errand.isRunning && !model.client.isOffline, action: model.stop)
             .accessibilityIdentifier("stop")

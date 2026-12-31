@@ -22,19 +22,14 @@ struct MessageMenu: View {
         if model.canBranch(from: row) {
             Button("Continuer dans une nouvelle discussion", systemImage: "arrow.triangle.branch") { model.branch(from: row) }
         }
-        if !isUntouched, !row.message.isUnderWay, model.rewind(to: row) != nil {
+        if !row.message.isUntouched, !row.message.isUnderWay, model.rewind(to: row) != nil {
             // Counted now: the menu may have been open for a while.
             Button("Revenir à ce message", systemImage: "arrow.uturn.backward") { model.rewinding = model.rewind(to: row) }
         }
+        if model.canEdit(row) { Button("Modifier", systemImage: "pencil") { model.edit(row) } }
         // The rest is erased by going back.
-        if isUntouched, row.delivery == .received {
+        if row.message.isUntouched, row.delivery == .received {
             Button("Supprimer", systemImage: "trash", role: .destructive) { model.delete(row) }
         }
-    }
-
-    /// No agent has had it.
-    private var isUntouched: Bool {
-        let message = row.message
-        return message.role == .user && message.sender == nil && message.turn == nil && [.waiting, .queued, .stopped].contains(message.status)
     }
 }

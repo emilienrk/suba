@@ -41,6 +41,21 @@ public struct AttachmentDrafts: Sendable {
         try JSONEncoder().encode(note).write(to: self.note(place), options: .atomic)
     }
 
+    /// A copy of a file that was sent, to send it again: the first one goes with its message.
+    public func copy(_ file: File, from url: URL, preview: URL?) throws -> Draft {
+        let new = NewFile(name: file.name, size: url.fileSize ?? file.size, kind: file.kind, mime: file.mime, info: file.info)
+        let place = FilePlace(new.id, in: folder)
+        do {
+            try Attachment(file: new, url: url, preview: preview).copy(to: place)
+            let draft = Draft.ready(Attachment(file: new, url: place.content(file.name), preview: preview == nil ? nil : place.preview))
+            try keep(draft)
+            return draft
+        } catch {
+            place.remove()
+            throw FileProblem(error)
+        }
+    }
+
     /// In the order they came. What was still being prepared is lost.
     public func waiting() -> [Draft] {
         let places = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []

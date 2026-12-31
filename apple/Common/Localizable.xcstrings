@@ -920,6 +920,9 @@
     "Envoyer le vocal" : {
 
     },
+    "Envoyer maintenant" : {
+
+    },
     "Envoyer une photo" : {
 
     },
@@ -1480,6 +1483,9 @@
 
     },
     "modifie %@" : {
+
+    },
+    "Modifier" : {
 
     },
     "Modifier ma mémoire" : {

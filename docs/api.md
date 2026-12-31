@@ -86,8 +86,8 @@ message that it continues from), `chief` and `launched_by` (of a sub-agent; null
 - It comes with the `change` that ends each turn. Some CLIs give it later: a second `change` follows, within seconds.
 
 **Message**: `id`, `rev`, `conversation`, `position`, `role` (`user`, `agent`), `kind` (`chat`, `event`, `task`,
-`webhook`, `copy`), `status`, `text`, `fresh`, `source`, `created_at`, `files`, `blocks`. Positions only go up, and the
-running answer moves after the messages that join it.
+`webhook`, `copy`), `status`, `text`, `fresh`, `source`, `created_at`, `files`, `blocks`. Positions only go up: the
+running answer moves after the messages that join it, and what still waits moves after the answer.
 
 - `fresh` true: the memory of the agent starts at this message, and it knows nothing of what is above. The app shows a
   separator there. It is on the first message of a run of a task whose `runs` is `together`, from its start, unless it
@@ -98,7 +98,8 @@ running answer moves after the messages that join it.
   which cannot be run again nor resumed, and what a block asks of the iPhone there waits for the user, even what is only
   read.
 
-- Of the user: `shared`, `turn` (the answer), `sender`, and a status among `waiting` (for its files), `queued`, `done`, `stopped`.
+- Of the user: `shared`, `turn` (the answer), `sender`, `held`, and a status among `waiting` (for its files), `queued`, `done`, `stopped`.
+- `held`: it waits for the end of the answer being written, instead of joining it. What is written after it waits behind it.
 - `sender`: the conversation whose agent wrote this message, null when the user did. With the kind `chat`, it is a mission of the
   `chief`: show it under the name of the agent. With the kind `event`, it is what a sub-agent did, for its chief to read: do not
   show it.
@@ -205,7 +206,7 @@ conversation is like any other, and takes the same routes.
 
 | Route | |
 |---|---|
-| `POST /conversations/{id}/messages` | `{"id", "text", "shared", "files", "attach"}`. The first one creates the conversation, with `agent`, `backend`, `model` and `effort`. |
+| `POST /conversations/{id}/messages` | `{"id", "text", "shared", "files", "attach"}`. The first one creates the conversation, with `agent`, `backend`, `model` and `effort`. With `?hold=1`, the message is `held`, but for a command of the CLI, in a sub-agent, or when the agent waits for the user: it then joins the answer, with those that were held. |
 | `GET /conversations/{id}/messages` | The last 40, or those `before` a position, or `around` it. |
 | `POST /conversations/{id}/read` | `{"position"}` |
 | `POST /conversations/{id}/stop` | Returns once the turn is over, and those of its sub-agents. Also cancels every `retry_at`. |
@@ -215,6 +216,7 @@ conversation is like any other, and takes the same routes.
 | `GET /messages/{id}/steps` | |
 | `POST /messages/{id}/retry` | A failed turn. `{"backend"}` changes the CLI of the conversation. |
 | `POST /messages/{id}/resume` | The last turn, stopped or interrupted, if nothing `fresh` came since. Returns the new answer. |
+| `POST /messages/{id}/join` | A `held` message joins the answer being written, with those held before it. If that answer has just ended, they open the next turn. Returns the message. Does nothing for one that is not held any more. |
 | `DELETE /messages/{id}` | A message that no agent has had yet. |
 | `DELETE /messages/{id}?through={last}` | This message and what follows, up to the last one shown. `conflict`: more has come since. |
 | `POST /messages/{id}/branch` | `{"conversation"}`: a new conversation with copies of all the messages up to this answer, their blocks as they were at its end. Returns the last 40, which are also those of the `change`: the others come by pages. |

@@ -130,7 +130,7 @@ public actor Outbox {
 extension OutboxItem {
     var route: (API.Method, String) {
         switch kind {
-        case .message: (.post, "/conversations/\(conversation ?? "")/messages")
+        case .message: (.post, API.sending(to: conversation ?? ""))
         case .read: (.post, "/conversations/\(conversation ?? "")/read")
         case .block: (.post, "/blocks/\(id.dropFirst("block-".count))")
         case .conversation: (.patch, "/conversations")

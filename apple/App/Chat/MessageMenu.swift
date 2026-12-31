@@ -16,7 +16,7 @@ struct MessageMenu {
 
     private var actions: [UIAction?] { [copy, select, listen, share] }
     /// To take the conversation up again from this message.
-    private var fromHere: [UIAction?] { [branch, goBack, delete] }
+    private var fromHere: [UIAction?] { [branch, goBack, edit, delete] }
 
     private var copy: UIAction? {
         guard !row.message.text.isEmpty else { return nil }
@@ -57,22 +57,21 @@ struct MessageMenu {
     }
 
     private var goBack: UIAction? {
-        guard !isUntouched, !row.message.isUnderWay, model.rewind(to: row) != nil else { return nil }
+        guard !row.message.isUntouched, !row.message.isUnderWay, model.rewind(to: row) != nil else { return nil }
         return UIAction(title: String(localized: "Revenir à ce message"), image: UIImage(systemName: "arrow.uturn.backward")) { [row, model] _ in
             closeKeyboard()
             model.rewinding = model.rewind(to: row)  // counted now: the menu may have been open for a while
         }
     }
 
-    /// No agent has had it.
-    private var isUntouched: Bool {
-        let message = row.message
-        return message.role == .user && message.sender == nil && message.turn == nil && [.waiting, .queued, .stopped].contains(message.status)
+    private var edit: UIAction? {
+        guard model.canEdit(row) else { return nil }
+        return UIAction(title: String(localized: "Modifier"), image: UIImage(systemName: "pencil")) { [row, model] _ in model.edit(row) }
     }
 
     /// The rest is erased by going back.
     private var delete: UIAction? {
-        guard isUntouched, row.delivery == .received else { return nil }
+        guard row.message.isUntouched, row.delivery == .received else { return nil }
         return UIAction(title: String(localized: "Supprimer"), image: UIImage(systemName: "trash"), attributes: .destructive) { [row, model] _ in
             model.delete(row)
         }

@@ -107,6 +107,10 @@ The answer shows as it is written, with the work behind it. A message that you s
   the conversation over to another agent.
 - **The model** is also above the field. Another CLI gets the exchanges that it missed. When they are too long, it gets the latest
   ones and a file with the whole conversation.
+- **What you write while the agent works** waits for the end of its answer, then leaves, all at once if there are several messages.
+  **Envoyer maintenant**, under a message, gives it to the agent now, with those above it. Press the message for a while to change it
+  or to delete it. When the agent waits for your answer, and in a sub-agent, a message always leaves at once. **Arrêter** starts none of
+  them: the agent gets them with your next message.
 - **When a quota runs out**, continue with another CLI, or wait: if the CLI says when the quota returns, and that is within a day,
   the message runs again by itself.
 - **`/` at the beginning of the field** lists the commands: `/new`, `/stop`, `/btw` for a question aside, the skills, and those of

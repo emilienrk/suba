@@ -257,6 +257,7 @@ class Api:
             route("GET", "/messages/{id}/steps", self.steps),
             route("POST", "/messages/{id}/retry", self.retry),
             route("POST", "/messages/{id}/resume", self.resume),
+            route("POST", "/messages/{id}/join", self.join),
             route("POST", "/messages/{id}/branch", self.branch),
             route("DELETE", "/messages/{id}", self.delete_message),
             route("GET", "/commands", self.commands),
@@ -367,7 +368,7 @@ class Api:
         choice = {key: value for key in ("backend", "model", "effort") if (value := getattr(body, key)) is not None}
         return _reply(request, service.send(
             identifier, body.id, body.text, agent=body.agent, shared=body.shared, files=body.files,
-            attach=body.attach, choice=choice), 201)
+            attach=body.attach, choice=choice, hold=request.query_params.get("hold") == "1"), 201)
 
     async def read(self, request: Request) -> Response:
         service, identifier = self._of(request, "conversation")
@@ -401,6 +402,10 @@ class Api:
     async def resume(self, request: Request) -> Response:
         service, identifier = self._of(request, "message")
         return _reply(request, service.resume(identifier), 201)
+
+    async def join(self, request: Request) -> Response:
+        service, identifier = self._of(request, "message")
+        return _reply(request, service.join(identifier))
 
     async def branch(self, request: Request) -> Response:
         conversation = (await _body(request, Branch)).conversation

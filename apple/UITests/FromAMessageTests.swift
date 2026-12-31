@@ -35,6 +35,37 @@ final class FromAMessageTests: TrialCase {
         XCTAssert(bubble("> disque\n\npourquoi ?").waitForExistence(timeout: 10))
     }
 
+    /// What is written while the agent works: it waits, comes back to the field to be changed, and joins the work.
+    func testWhatWaits() async throws {
+        let conversation = try await conversation(["SAY bonjour"]), hold = "queue\(number)"
+        try open(conversation)
+        write("HOLD \(hold)")
+        XCTAssert(app.buttons["stop"].waitForExistence(timeout: 10))
+        write("SAY premier")
+        write("SAY second")
+        let join = app.buttons.matching(identifier: "join")
+        await fulfillment(of: [expectation(for: NSPredicate(format: "count == 2"), evaluatedWith: join)], timeout: 10)
+        XCTAssertGreaterThanOrEqual(join.firstMatch.frame.height, 44)
+        sleep(1)
+        try shoot("queue")
+        press(bubble("SAY second"), "Modifier")
+        XCTAssert(bubble("SAY second").waitForNonExistence(timeout: 10))
+        XCTAssertEqual(field.value as? String, "SAY second")
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        try shoot("queue-edited")
+        field.typeText(" corrigé")
+        app.buttons["send"].tap()
+        XCTAssert(bubble("SAY second corrigé").waitForExistence(timeout: 10))
+        join.firstMatch.tap()
+        await fulfillment(of: [expectation(for: NSPredicate(format: "count == 1"), evaluatedWith: join)], timeout: 10)
+        try shoot("queue-joined")
+        press(bubble("SAY second corrigé"), "Supprimer")
+        XCTAssert(join.firstMatch.waitForNonExistence(timeout: 10))
+        try server.release(hold)
+        XCTAssert(app.buttons["stop"].waitForNonExistence(timeout: 15))
+        XCTAssertFalse(bubble("SAY second corrigé").exists)
+    }
+
     /// A long press on an answer selects its text where it is, and opens no menu of the message.
     func testSelectInPlace() async throws {
         let conversation = try await conversation(["SAY Le disque est plein depuis [mardi](https://example.com).\\n\\n- Vide la corbeille\\n- Recommence\\n\\n```\\nrestic prune\\n```"])

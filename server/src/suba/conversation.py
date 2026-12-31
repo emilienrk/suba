@@ -423,11 +423,12 @@ class ChatTurn:
             self._turn.request_pause()
 
     def _joinable(self) -> list[Message]:
-        """What waits, up to a command: it needs a turn of its own, as the one that runs may be. Not what the sub-agents
-        did either: it is worth neither a pause nor a change of course."""
+        """What waits, up to what the user holds, or to a command: it needs a turn of its own, as the one that runs may
+        be. Not what the sub-agents did either: it is worth neither a pause nor a change of course."""
         waiting = [message for message in self._store.queued(self._conversation_id) if not message.is_report]
-        own = next((n for n, message in enumerate(waiting) if self._commands.is_own_message(message)), len(waiting))
-        return [] if self._own_command else waiting[:own]
+        end = next((n for n, message in enumerate(waiting) if message.held or self._commands.is_own_message(message)),
+                   len(waiting))
+        return [] if self._own_command else waiting[:end]
 
     def _join(self, messages: list[Message], changed: list[Block]) -> str:
         """Add messages to the turn, and return them as the agent reads them, with the blocks that the user changed."""

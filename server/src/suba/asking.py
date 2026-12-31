@@ -55,6 +55,11 @@ class Asking:
         waiting.answer.set_result(words)
         return True
 
+    def asks(self, conversation_id: str) -> bool:
+        """The agent does nothing until the user answers, or writes."""
+        return any(waiting.conversation_id == conversation_id and not waiting.answer.done()
+                   for waiting in self._waiting.values())
+
     def wrote_instead(self, conversation_id: str) -> None:
         """The user sent a message: the agent must not wait for the answer to get it."""
         for block_id, waiting in self._waiting.items():

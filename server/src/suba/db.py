@@ -361,6 +361,9 @@ ALTER TABLE messages ADD COLUMN mission INTEGER NOT NULL DEFAULT 0;
 """, """\
 -- 1: the user erased its content. The row stays, so that its message still says what it came with.
 ALTER TABLE files ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0;
+""", """\
+-- 1: it waits for the end of the answer being written, instead of joining it.
+ALTER TABLE messages ADD COLUMN held INTEGER NOT NULL DEFAULT 0;
 """)
 
 

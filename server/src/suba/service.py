@@ -147,8 +147,8 @@ class Service:
 
     def send(self, conversation_id: str, message_id: str, text: str, *, agent: str | None = None, shared: str = "",
              files: list[NewFile] | None = None, attach: list[str] | None = None,
-             choice: dict[str, Any] | None = None) -> dict[str, Any]:
-        """A message of the user. Sent twice, it is received once.
+             choice: dict[str, Any] | None = None, hold: bool = False) -> dict[str, Any]:
+        """A message of the user. Sent twice, it is received once. `hold`: it waits for the end of the answer.
 
         The first one creates the conversation, with this agent, and this `choice` of a backend, a model and an effort.
 
@@ -173,17 +173,36 @@ class Service:
             again = [self._attachments.again(known.id, announced(known)) for known in map(self._file, attach or [])]
         except FileProblem as problem:
             raise Refused(problem.code, str(problem)) from problem
+        asked = self._asking.asks(conversation_id)
         with self._store.write():
             if self._store.conversation(conversation_id) is None:
                 title = text.strip() or shared.strip() or (files or again)[0].name
                 self._store.add_conversation(conversation_id, self._agent(agent), title=title)
                 if choice:
                     self._store.update_conversations([conversation_id], choice)
+            if asked:
+                self._store.let_join(conversation_id)
+            held = not asked and (hold or self._store.holds(conversation_id)) and self._can_hold(conversation_id, text)
             self._store.receive(message_id, conversation_id, text, shared=shared, files=files, complete=again,
-                                key=secrets.token_urlsafe(24))
+                                key=secrets.token_urlsafe(24), held=held)
         self._asking.wrote_instead(conversation_id)
         self._engine.wake(conversation_id)
         return {**self._view(message_id), "uploads": self._uploads(message_id)}
+
+    def _can_hold(self, conversation_id: str, text: str) -> bool:
+        """Not for a sub-agent, whose mission the user corrects, nor for a command of the CLI, which never joins."""
+        choice = self._engine.choice(conversation_id)
+        return not choice.sub_agent and not choice.commands.is_own(text)
+
+    def join(self, message_id: str) -> dict[str, Any]:
+        """Let a held message join the answer being written, after those that wait before it. Nothing to do for one
+        that an agent already has."""
+        message = self._message(message_id)
+        if message.held:
+            self._store.let_join(message.conversation_id, message.position)
+            self._asking.wrote_instead(message.conversation_id)
+            self._engine.wake(message.conversation_id)
+        return self._view(message_id)
 
     def _uploads(self, message_id: str) -> list[dict[str, Any]]:
         return [{"id": file.id, "part_size": PART_SIZE, "parts": parts_of(file.size), "missing": file.missing,
