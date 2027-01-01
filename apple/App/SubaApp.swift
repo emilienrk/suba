@@ -35,6 +35,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Notifications.shared.registered(token)
     }
 
+    /// The server says without a word that a notification may have nothing left to say. iOS allows it a few times an hour, and never
+    /// once the user has closed the app: the next launch does the same.
+    func application(_ application: UIApplication, didReceiveRemoteNotification info: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        guard let revision = info["rev"] as? Int else { return .noData }
+        await AppModel.shared.wake { await $0.catchUp(to: revision) }
+        return .newData
+    }
+
     /// Something that waited in the outbox has left while the app was closed.
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String) async {
         guard let client = AppModel.shared.client else { return }

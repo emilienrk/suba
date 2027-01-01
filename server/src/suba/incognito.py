@@ -115,6 +115,7 @@ class Room:
     engine: Engine
     service: Service
     tools: Tools
+    notifier: Notifier | None
     devices: set[str] = field(default_factory=set)  # those that opened it
 
 
@@ -156,14 +157,15 @@ class Incognito:
         attachments = Attachments(Paths(folder), private=self._paths)
         engine = Engine(self._config, store, events, agents, self._engine.backends, self._vault, attachments)
         engine.share_places(self._engine)
+        notifier = None
         if self._apple is not None:
-            notifier = Notifier(self._apple, store, events, devices=self._store)
+            notifier = Notifier(self._apple, store, events, devices=self._store, screens=self._events)
             engine.notify = notifier.notify
             engine.spawn(notifier.follow())
         asking = Asking(store)
         service = Service(store, events, engine, asking, self._eraser)
         self.rooms[conversation_id] = Room(conversation_id, agent.id, folder, store, engine, service,
-                                           Tools(store, engine, service, asking, attachments), {device})
+                                           Tools(store, engine, service, asking, attachments), notifier, {device})
         self._seen[conversation_id] = time.monotonic()
         return self._state(self.rooms[conversation_id]).data
 
@@ -193,6 +195,8 @@ class Incognito:
         if self.rooms.pop(conversation_id, None) is None:
             return  # somebody else was closing it
         self._seen.pop(conversation_id, None)
+        if room.notifier is not None:
+            room.notifier.close()
         await room.engine.shutdown()
         for session in room.store.sessions(conversation_id):
             self._eraser.held.discard(session.cli_id)

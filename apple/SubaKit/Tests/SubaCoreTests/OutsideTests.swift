@@ -108,8 +108,8 @@ import Testing
         return store
     }
 
-    private func notice(_ message: String, block: String? = nil) -> Notice {
-        Notice(category: "ANSWER", ["conversation": "c", "message": message, "block": block as Any])!
+    private func notice(_ message: String, block: String? = nil, rev: Int? = nil, at position: Int? = 2) -> Notice {
+        Notice(category: "ANSWER", ["conversation": "c", "message": message, "block": block as Any, "rev": rev as Any, "position": position as Any])!
     }
 
     @Test func theWorkOfAConversation() async throws {
@@ -176,6 +176,39 @@ import Testing
         #expect(try store.settled(among: notices) == [notices[0]])  // the question still waits for its answer
         try await store.apply(["messages": [Wrote.message("a2", 4, rev: 2, question(false))]], 2)
         #expect(try store.settled(among: notices) == Array(notices.prefix(2)))
+        try await store.apply(["messages": [Wrote.message("a3", 6, rev: 3)]], 3)
+        #expect(try store.settled(among: [notice("a3")]) == [])
+        try store.change(["c"], ConversationChanges(archived: true))  // the badge does not count it any more either
+        #expect(try store.settled(among: [notice("a3")]) == [notice("a3")])
+    }
+
+    /// A message that is not here was deleted, or has not come yet: the revision tells.
+    @Test func theNotificationOfWhatWasDeleted() async throws {
+        let store = try await store([Wrote.conversation("c")]), notices = [notice("a1", rev: 3), notice("a1", block: "b", rev: 3)]
+        #expect(try store.settled(among: notices) == [] && !store.knows(3))
+        try await store.apply(["conversations": [Wrote.conversation("c", rev: 3)], "messages": [Wrote.message("u1", 1, rev: 3), Wrote.message("a1", 2, rev: 3, ["status": "running"])]], 3)
+        #expect(try store.settled(among: [notice("a1", rev: 3)]) == [] && store.knows(3))
+        try await store.apply(["deleted": [["kind": "message", "id": "a1"]], "messages": [Wrote.message("a2", 4, rev: 4)]], 4)
+        #expect(try store.settled(among: notices) == notices)
+        try await store.apply(["deleted": [["kind": "conversation", "id": "c"]]], 5)
+        #expect(try store.settled(among: notices) == notices)
+        // One that has not come yet, and those of an older server or of an incognito conversation, which nothing tells apart.
+        #expect(try store.settled(among: [notice("a1", rev: 6), notice("a1")]) == [])
+    }
+
+    /// An answer that failed, was read, and ran again on another device: this copy still has the former one.
+    @Test func theNotificationOfAnAnswerThatRanAgain() async throws {
+        let store = try await store([Wrote.conversation("c", ["read_through": 2])])
+        try await store.apply(["messages": [Wrote.message("a1", 2, rev: 2, ["status": "failed"])]], 2)
+        #expect(try store.settled(among: [notice("a1", rev: 2)]) == [notice("a1", rev: 2)])
+        #expect(try store.settled(among: [notice("a1", rev: 5, at: 4)]) == [])
+    }
+
+    /// The messages here only begin after it: nothing says that it was deleted.
+    @Test func theNotificationOfWhatIsFurtherUp() async throws {
+        let store = try await store([Wrote.conversation("c")])
+        try await store.apply(["messages": [Wrote.message("u9", 50, rev: 4), Wrote.message("a9", 51, rev: 4)]], 4)
+        #expect(try store.settled(among: [notice("old", rev: 3), notice("gone", rev: 3, at: 60)]) == [notice("gone", rev: 3, at: 60)])
     }
 
     @Test func whatIsAskedOfTheIPhone() async throws {

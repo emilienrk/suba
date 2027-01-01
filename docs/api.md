@@ -35,9 +35,10 @@ Everything else needs `Authorization: Bearer <token>`, but the parts of files an
 - `GET /devices` → `{"devices", "current"}`. `DELETE /devices/{id}` ends its streams at once.
 - `PATCH /devices/{id}`: `name`, `push: {"token", "environment": "production" | "development"}`, and `notify`:
   `answers`, `questions`, `failures`, `tasks`, `hide`. A `token` belongs to one device: another that had it loses its `push`.
-- `PUT /shown` `{"conversation"}`: what is on the screen of this device, null for nothing. While its stream is open, nothing
+- `PUT /shown` `{"conversation"}`: what is on the screen of this device, null for nothing or without the user. While its stream is open, nothing
   rings about that conversation on any device, but what only another iPhone can do. It rings once the user has left, if it
-  is still unread or unanswered.
+  is still unread or unanswered. When the stream was cut without a null before, the others wait three seconds for it to come back.
+  An incognito conversation counts too. It has no `read_through`: an answer that was on a screen never rings.
 
 ## Following
 
@@ -171,6 +172,7 @@ that, once. Only `why` comes from the agent: show it as its words.
 - `over`: a task with `once` that ran, and that waits for the user to be done with it. A new `schedule` puts it off. It
   goes by itself when it had nothing to say, and with its conversation.
 - `done_at`: when the user was done with it. `over` is then false. It goes 30 days later, and its conversation stays.
+  A task with a `text` is then read, unless something before it is not.
 - A run with nothing to say leaves no message and no conversation: `last.message` is then null. It may also be the id of
   a message that was deleted since.
 
@@ -291,7 +293,16 @@ all, and those to come. With a list, it only has these, in its instructions and 
 `aps.category` is `ANSWER`, `FAILURE`, `QUESTION`, `PHONE`, `APPROVAL` or `HIDDEN`. Next to `aps`: `type` (`done`, `failed`,
 `question`, `phone`, `approval`, `task`), `conversation`, `message`, `agent`, and `block` with its `options`, `failure` or `phone`.
 Without words of its own, the alert has a `loc-key` for the app to translate: the category, or `HIDDEN_<category>`. That of an
-approval never says what it is about: it can be refused from there, and approved only where it is read whole.
+approval never says what it is about: it can be refused from there, and approved only where it is read whole. But for an incognito
+conversation, `rev` is the revision of the server then, and `position` that of the message: an app that is as recent, has the
+messages from before this place and not this one knows that it was deleted. `block` is there even when the content is hidden.
+
+What is read, answered, archived or deleted leaves the other devices, unless their stream is open. Neither of these is kept for an
+iPhone that is off, where it would take the place of a notification that rings:
+
+- `{"aps": {"badge": 1}}`, when the number falls.
+- `{"aps": {"content-available": 1}, "rev": 42}`, when a notification that was sent has nothing left to say. The app follows the
+  stream up to this revision, then takes away what it can. iOS allows a few of these an hour.
 
 Apple refuses more than 4096 bytes, so every text may be cut, and then ends with `…`: an option at 80 characters, a text of
 `phone` at 200, and shorter still when that is not enough. All the options are there, in order. Before acting on a block,
@@ -299,4 +310,4 @@ read it whole with its message.
 
 A Live Activity gets `content-state`: `status`, `actions`, `started_at`, `message`, `hidden`, and `question: {block, text,
 options}` while one is open. It ends with the turn and leaves the lock screen at once, or after 15 minutes when the turn
-was `stopped`.
+was `stopped`. That of a message that is deleted ends at once.

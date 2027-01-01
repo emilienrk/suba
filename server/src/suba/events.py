@@ -37,7 +37,8 @@ class Subscription:
         self._waiting.append(event)
         self._size += len(event.text)
         self._ready.set()
-        if self._size > _MAX_WAITING:
+        # Not the readers of the server itself, which have no device: nobody would open them again.
+        if self.device and self._size > _MAX_WAITING:
             self.close()
 
     async def next(self) -> list[Event]:
@@ -80,6 +81,11 @@ class Events:
     def is_shown(self, conversation: str, device: str | None = None) -> bool:
         """The user has this conversation before their eyes, on this device or on any of them."""
         return any(shown == conversation and device in (None, one) and self.is_reading(one)
+                   for one, shown in self._shown.items())
+
+    def was_shown(self, conversation: str, device: str) -> bool:
+        """Another device had it on its screen when its connection was cut, and never said that the user had left."""
+        return any(shown == conversation and one != device and not self.is_reading(one)
                    for one, shown in self._shown.items())
 
     def remove(self, subscription: Subscription) -> None:

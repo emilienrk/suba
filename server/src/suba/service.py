@@ -641,6 +641,8 @@ class Service:
         """Erase it, with everything it holds, its sub-agents included. Nothing to do when it is already gone."""
         if self._store.conversation(conversation_id) is None:
             return
+        for one in self._with_sub_agents(conversation_id):
+            self._store.orphan_activities(one)  # first: a turn that is only stopped leaves its activity there
         while any(map(self._store.busy, self._with_sub_agents(conversation_id))):  # a message may arrive meanwhile
             await self._engine.stop(*self._with_sub_agents(conversation_id))
         for one in reversed(self._with_sub_agents(conversation_id)):  # the chief last: what a crash leaves has one

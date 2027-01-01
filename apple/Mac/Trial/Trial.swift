@@ -32,6 +32,8 @@ enum Trial {
         // Behind the others, macOS would let it nap in the middle of a wait.
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "trial")
         for window in NSApp.windows { window.orderBack(nil) }
+        // Nobody may be at the Mac, and the app would think that nothing is read.
+        Presence.shared.untouched = { 0 }
         Task {
             var status: Int32 = 0
             for name in (environment["SUBA_TRIAL"] ?? "").split(separator: ",").map(String.init) {

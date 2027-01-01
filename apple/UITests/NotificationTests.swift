@@ -190,11 +190,42 @@ final class NotificationTests: NoticeCase {
         waitFor(words[0])
         try await isRead(first)
         leave()
-        let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.01))
-        top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)))
+        openNotifications()
         try need(banner(words[1]), "the notification", 5)
         XCTAssertFalse(banner(words[0]).exists)
         XCUIDevice.shared.press(.home)
+    }
+
+    private func openNotifications() {
+        let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.01))
+        top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.8)))
+    }
+
+    /// What another device puts away or deletes leaves this one as soon as the app works for a moment, without anybody opening it.
+    /// The server wakes it for that, but `simctl` cannot: here, the button of another notification does.
+    func testWhatIsDoneElsewhereTakesAway() async throws {
+        leave()
+        let words = (0..<3).map { _ in "mandarine\(Int.random(in: 0..<1_000_000))" }
+        var conversations: [String] = []
+        for (word, title) in zip(words, ["La première", "La deuxième", "La troisième"]) {
+            conversations.append(try await say("SAY \(word)", in: title))
+            try need(banner(word), "the notification", 15)
+            guard conversations.count == 2 else { continue }
+            try await other.changeConversations([conversations[0]], ConversationChanges(archived: true))
+            try await other.deleteConversations([conversations[1]])
+        }
+        try unfold(words[2])
+        try press("Marquer comme lu")
+        try await isRead(conversations[2])
+        XCTAssertFalse(isOpen)
+        openNotifications()
+        try await Task.sleep(for: .seconds(1))
+        try shoot("done-elsewhere")
+        XCTAssertFalse(words.contains { banner($0).exists })
+        XCUIDevice.shared.press(.home)
+        // Apple was asked to wake it, and never with something to show.
+        let silent = try sent().filter { $0.contains("content-available") }
+        XCTAssert(!silent.isEmpty && silent.allSatisfy { !$0.contains("alert\": {") && !$0.contains("sound") }, "\(silent)")
     }
 
     // MARK: Without a network

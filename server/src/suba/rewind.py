@@ -30,6 +30,8 @@ class Rewind:
                 raise TurnAfter
             if not any(message.status in ("queued", "running") for message in gone):
                 break
+            for message in gone:  # first: a turn that is only stopped leaves its activity there
+                self._store.orphan_activities(conversation_id, message.id)
             await self._engine.stop(conversation_id, among={message.id for message in gone})
         files = [file.id for message in gone for file in self._store.files(message.id)]
         cuts: list[tuple[Session, Message, list[Message]]] = []

@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -80,13 +81,14 @@ class Apple:
             self._jwt = f"{text}.{_base64(first.to_bytes(32, 'big') + second.to_bytes(32, 'big'))}"
         return self._jwt
 
-    async def send(self, token: str, environment: str, payload: dict[str, Any], *, activity: bool = False,
-                   urgent: bool = True, collapse: str = "") -> bool:
-        """False when Apple does not know this token any more."""
-        topic = self._config.topic + (".push-type.liveactivity" if activity else "")
+    async def send(self, token: str, environment: str, payload: dict[str, Any], *, kind: str = "alert",
+                   urgent: bool = True, kept: bool = True, collapse: str = "") -> bool:
+        """False when Apple does not know this token any more. `kept`: until the iPhone is reachable. Apple keeps a
+        single notification for each app, so what does not ring must not be."""
+        topic = self._config.topic + (".push-type.liveactivity" if kind == "liveactivity" else "")
         headers = {"authorization": f"bearer {self._bearer()}", "apns-topic": topic,
-                   "apns-push-type": "liveactivity" if activity else "alert", "apns-priority": "10" if urgent else "5",
-                   "apns-expiration": str(int(time.time()) + _KEEP_S)}
+                   "apns-push-type": kind, "apns-priority": "10" if urgent else "5",
+                   "apns-expiration": str(int(time.time()) + _KEEP_S) if kept else "0"}
         if collapse:
             headers["apns-collapse-id"] = collapse
         try:
@@ -121,15 +123,31 @@ def _plain(text: str) -> str:
     return " ".join(re.sub(r"^\s*(?:#+|>|[-*+]|\d+\.)\s+|[*`~|]|(?<!\w)_|_(?!\w)", "", text, flags=re.M).split())
 
 
+@dataclass(frozen=True)
+class _News:
+    """What a notification announces to a device."""
+
+    device: str
+    conversation: str
+    message: str
+    position: int
+    block: str = ""
+
+
 class Notifier:
-    def __init__(self, apple: Apple, store: Store, events: Events, devices: Store | None = None) -> None:
-        """`devices` is the store that has them, for an incognito conversation: nothing of it is ever told."""
+    def __init__(self, apple: Apple, store: Store, events: Events, devices: Store | None = None,
+                 screens: Events | None = None) -> None:
+        """`devices` is the store that has them, and `screens` the events that they follow, for an incognito
+        conversation: nothing of it is ever told."""
         self._private = devices is not None
         self._devices = devices or store
         self._apple = apple
         self._store = store
         self._events = events
+        self._screens = screens or events
         self._tasks: set[asyncio.Task[None]] = set()
+        self._told: set[_News] = set()  # what may still be among the notifications of an iPhone
+        self._badges: dict[str, int] = {}  # device -> what its icon shows, once it is known
 
     # ── notifications ──
 
@@ -143,33 +161,85 @@ class Notifier:
         for device in self._devices.devices():
             if device.push.get("token") and {**DEFAULTS, **device.notify}.get(_CHOICE[kind]):
                 # Not for what waits for the user: a question, or what only this device can do.
-                wait = READ_S if block is None and self._events.has_another(device.id) else 0.0
-                task = asyncio.create_task(self._announce(kind, message, block, device, silent, wait))
+                wait = READ_S if block is None and self._screens.has_another(device.id) else 0.0
+                task = asyncio.create_task(self._announce(kind, message, block, device.id, silent, wait))
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
 
-    async def _announce(self, kind: str, message: Message, block: Block | None, device: Device, silent: bool,
+    async def _announce(self, kind: str, message: Message, block: Block | None, identifier: str, silent: bool,
                         wait: float) -> None:
         # Only this device can do what is asked of an iPhone: another one that shows the conversation is no help.
-        viewer = device.id if kind == "phone" else None
-        waited = bool(wait)
+        viewer = identifier if kind == "phone" else None
+        news = _News(identifier, message.conversation_id, message.id, message.position, block.id if block else "")
+        waited, seen = bool(wait), self._screens.is_shown(message.conversation_id, viewer)
         await asyncio.sleep(wait)
         # Nothing rings about what the user has before their eyes. It does if they leave without having seen to it.
-        while self._events.is_shown(message.conversation_id, viewer):
-            waited = True
-            await asyncio.sleep(_SHOWN_S)
-        if waited and not self._still_news(message, block, device):
+        has_time = not wait
+        while True:
+            if self._screens.is_shown(message.conversation_id, viewer):
+                waited = seen = has_time = True
+                await asyncio.sleep(_SHOWN_S)
+            elif has_time and kind != "phone" and self._screens.was_shown(message.conversation_id, identifier):
+                waited, has_time = True, False  # a device whose connection is cut has the time to come back
+                await asyncio.sleep(READ_S)
+            else:
+                break
+        # As it is now: the user may have turned these off, or hidden what they say.
+        device = self._devices.device(identifier)
+        if device is None or not device.push.get("token") or not {**DEFAULTS, **device.notify}.get(_CHOICE[kind]):
             return
-        await self._send(device, self._payload(kind, message, block, device, silent), message.id, urgent=not silent)
+        if waited and not self._still_news(news):
+            return
+        if seen and self._private and block is None:
+            return  # the app never says that it was read
+        payload = self._payload(kind, message, block, device, silent)
+        self._badges[device.id] = payload["aps"]["badge"]
+        await self._send(device, payload, message.id, urgent=not silent)
+        if not self._private:
+            self._told.add(news)
+            await self._withdraw()  # it may have been read while it was leaving
 
-    def _still_news(self, message: Message, block: Block | None, device: Device) -> bool:
-        conversation = self._store.conversation(message.conversation_id)
-        if conversation is None or self._devices.device(device.id) is None:
+    def _still_news(self, news: _News) -> bool:
+        conversation = self._store.conversation(news.conversation)
+        if conversation is None or self._devices.device(news.device) is None:
             return False
-        if block is not None:
-            now = self._store.block(block.id)
+        if self._store.message(news.message) is None:
+            return False
+        if news.block:
+            now = self._store.block(news.block)
             return now is not None and bool(now.open)
-        return conversation.read_through < message.position
+        return not conversation.archived and conversation.read_through < news.position
+
+    async def tidy(self) -> None:
+        """Until the server stops: what was read, answered, put away or deleted elsewhere leaves the iPhone too."""
+        subscription = self._events.subscribe()
+        # What an iPhone shows after a restart, as far as anyone knows.
+        at_first = self._store.unread()
+        self._told |= {_News(device.id, message.conversation_id, message.id, message.position)
+                       for message in self._store.news() for device in self._devices.devices()}
+        while not subscription.closed.is_set():
+            if not any(event.name == "change" for event in await subscription.next()):
+                continue
+            unread = self._store.unread()
+            for device in self._devices.devices():
+                if self._events.is_reading(device.id):
+                    self._badges[device.id] = unread  # the app counts them itself
+                elif unread < self._badges.get(device.id, at_first) and device.push.get("token"):
+                    self._badges[device.id] = unread
+                    # Without the app: iOS does it even when the user has closed it.
+                    await self._send(device, {"aps": {"badge": unread}}, kept=False)
+            await self._withdraw()
+
+    async def _withdraw(self) -> None:
+        """Wake the app of the iPhones that show what is no news any more: only it can take a notification away. iOS
+        allows two or three of these an hour, and may hold one back: each one is about all that has changed."""
+        gone = {news for news in self._told if not self._still_news(news)}
+        self._told -= gone
+        for identifier in {news.device for news in gone}:
+            device = self._devices.device(identifier)
+            if device and device.push.get("token") and not self._events.is_reading(identifier):
+                await self._send(device, {"aps": {"content-available": 1}, "rev": self._store.revision},
+                                 kind="background", urgent=False, kept=False)
 
     def _hidden(self, conversation_id: str, device: Device) -> bool:
         conversation = self._store.conversation(conversation_id)
@@ -191,6 +261,10 @@ class Notifier:
         conversation = self._store.conversation(message.conversation_id)
         agent = self._store.agent(conversation.agent_id) if conversation else None
         about: dict[str, Any] = {"type": kind, "conversation": message.conversation_id, "message": message.id}
+        if not self._private:
+            about |= {"rev": self._store.revision, "position": message.position}
+            if block is not None:
+                about["block"] = block.id  # even when all the rest is hidden: the app has to know that it is answered
         aps: dict[str, Any] = {"badge": self._devices.unread(), "thread-id": message.conversation_id,
                                "mutable-content": 1, "interruption-level": "passive" if silent else "active"}
         if not silent:
@@ -214,11 +288,17 @@ class Notifier:
         alert |= {"body": _cut(body, _BODY_CHARS // share)} if body else {"loc-key": _CATEGORY[kind]}
         return {"aps": {**aps, "alert": alert, "category": _CATEGORY[kind]}, **about, "agent": agent.id}
 
-    async def _send(self, device: Device, payload: dict[str, Any], collapse: str, *, urgent: bool) -> None:
+    async def _send(self, device: Device, payload: dict[str, Any], collapse: str = "", **how: Any) -> None:
         known = await self._apple.send(device.push["token"], device.push.get("environment", ""), payload,
-                                       urgent=urgent, collapse=collapse[:64])
-        if not known and self._devices.device(device.id):
+                                       collapse=collapse[:64], **how)
+        now = self._devices.device(device.id)
+        if not known and now and now.push.get("token") == device.push["token"]:  # not one that came meanwhile
             self._devices.update_device(device.id, {"push": {}})
+
+    def close(self) -> None:
+        """An incognito conversation is over: what waited to ring has nothing left to say."""
+        for task in self._tasks:
+            task.cancel()
 
     # ── Live Activities ──
 
@@ -226,7 +306,7 @@ class Notifier:
         """Until the server stops: what each activity shows, at most every 15 s, but a question at once."""
         subscription = self._events.subscribe()
         sent: dict[str, tuple[float, str]] = {}  # answer -> when, and the question that it showed
-        late: set[str] = set()
+        late = self._store.followed()  # their answer may have ended with the server
         while not subscription.closed.is_set():
             events: list[Event] = []
             try:
@@ -234,6 +314,9 @@ class Notifier:
                     events = await subscription.next()
             except TimeoutError:
                 pass
+            orphans, self._store.orphans = self._store.orphans, []
+            for device_id, token in orphans:
+                await self._end_activity(device_id, token)
             moved = {event.data["message"] for event in events if event.name == "live" and "action" in event.data}
             moved |= {row["id"] for event in events if event.name == "change" for row in event.data.get("messages", ())
                       if row["role"] == "agent"}
@@ -254,6 +337,14 @@ class Notifier:
                     await self._update_activity(answer, question, holder, device_id, token, over)
                 if over:
                     sent.pop(answer_id)
+
+    async def _end_activity(self, device_id: str, token: str) -> None:
+        """Nothing is left of what it showed."""
+        if device := self._devices.device(device_id):
+            now = int(time.time())
+            state = {"status": "stopped", "actions": 0, "started_at": None, "message": "", "hidden": True}
+            await self._apple.send(token, device.push.get("environment", ""), {"aps": {
+                "timestamp": now, "event": "end", "content-state": state, "dismissal-date": now}}, kind="liveactivity")
 
     def _activities(self, answer: Message) -> list[tuple[str, str, str]]:
         """(message, device, token). The app may have given its token before the answer existed."""
@@ -277,7 +368,7 @@ class Notifier:
         now = int(time.time())
         aps = {"timestamp": now, "event": "end" if over else "update", "content-state": state,
                **({"dismissal-date": now + (_RESUME_S if answer.status == "stopped" else 0)} if over else {})}
-        known = await self._apple.send(token, device.push.get("environment", ""), {"aps": aps}, activity=True,
+        known = await self._apple.send(token, device.push.get("environment", ""), {"aps": aps}, kind="liveactivity",
                                        urgent=over or question is not None)
         if over or not known:
             self._store.end_activity(holder)

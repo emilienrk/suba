@@ -11,9 +11,13 @@ public struct Notice: Equatable, Sendable {
     public var conversation: String
     /// The answer that it is about. The question of an answer that is not over has the same.
     public var message: String
-    /// Missing when the content is hidden, like all that follows.
+    /// Missing when the content is hidden, like the options and what is asked of the iPhone.
     public var agent: String?
     public var block: String?
+    /// What the server had written when it sent this. Missing for an incognito conversation, and from an older server.
+    public var revision: Int?
+    /// That of the message, like the revision.
+    public var position: Int?
     // To be shown, never to act on: the server cuts what is too long for a notification.
     public var options: [String]
     public var phone: Block.PhoneRequest?
@@ -23,7 +27,8 @@ public struct Notice: Equatable, Sendable {
         guard let conversation = info["conversation"] as? String, let message = info["message"] as? String else { return nil }
         self.category = Category(rawValue: category)
         (self.conversation, self.message) = (conversation, message)
-        (agent, block) = (info["agent"] as? String, info["block"] as? String)
+        (agent, block, revision) = (info["agent"] as? String, info["block"] as? String, info["rev"] as? Int)
+        position = info["position"] as? Int
         options = info["options"] as? [String] ?? []
         phone = (info["phone"] as? [String: Any]).map { request in
             func words(_ key: String) -> String { request[key] as? String ?? "" }  // the server leaves the empty ones out
@@ -37,7 +42,7 @@ public struct Notice: Equatable, Sendable {
     /// The same again, for a notification of our own about the same thing.
     public var info: [String: Any] {
         var info: [String: Any] = ["conversation": conversation, "message": message, "options": options]
-        (info["agent"], info["block"]) = (agent, block)
+        (info["agent"], info["block"], info["rev"], info["position"]) = (agent, block, revision, position)
         info["phone"] = phone.map { request in
             ["action": request.action.rawValue, "title": request.title, "notes": request.notes, "list": request.list,
              "start": request.start, "end": request.end, "place": request.place, "repeat": request.repeat ?? "",

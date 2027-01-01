@@ -3,6 +3,8 @@
 import asyncio
 import base64
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +13,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
-from suba import push
+from suba import events, push
 from suba.config import load
 
 from .conftest import App, Harness
@@ -306,3 +308,193 @@ async def test_what_is_on_a_screen_does_not_ring(
     await suba.until(lambda: not suba.service._events.is_reading(mac.device))
     await suba.exchange("SAY nobody there")
     assert (await suba.until(apple.alerts))[0]["aps"]["alert"]["body"] == "nobody there"
+
+
+@asynccontextmanager
+async def watched(suba: Harness, conversation: str | None = "main") -> AsyncIterator[Any]:
+    """A Mac that is connected, with this conversation on its screen."""
+    mac = await suba.client()
+    async with connected(suba, mac):
+        await mac.call("PUT", "/shown", {"conversation": conversation})
+        yield mac
+
+
+@asynccontextmanager
+async def connected(suba: Harness, client: Any) -> AsyncIterator[None]:
+    app = App()
+    app.epoch = suba.app.epoch
+    reader = asyncio.create_task(follow(client, app))
+    await suba.until(lambda: suba.service._events.is_reading(client.device))
+    try:
+        yield
+    finally:
+        reader.cancel()
+        await suba.until(lambda: not suba.service._events.is_reading(client.device))
+
+
+async def test_a_connection_that_is_cut_for_a_moment_does_not_ring(
+        suba: Harness, apple: FakeApple, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(push, "READ_S", 0.6)
+    monkeypatch.setattr(push, "_SHOWN_S", 0.05)
+    await suba.start()
+    await paired(suba)
+    async with watched(suba) as mac:
+        pass
+    await suba.exchange("SAY read as soon as it is back")
+    suba.app.say(tool("ask_user", question="Which colour?", options=["Red", "Blue"]))
+    shown = await block(suba)
+    async with connected(suba, mac):
+        suba.store.mark_read("main", suba.app.answers()[0]["position"])
+        await asyncio.sleep(0.9)
+        assert not apple.alerts()
+        suba.service.answer_block(shown["id"], {"option": 0})
+        await suba.ends()
+        suba.store.mark_read("main", suba.app.answers()[-1]["position"])
+        await asyncio.sleep(0.1)
+    # It does not come back this time: what nobody saw rings.
+    await suba.exchange("SAY nobody there")
+    assert (await suba.until(apple.alerts))[0]["aps"]["alert"]["body"] == "nobody there"
+
+
+async def test_what_is_read_elsewhere_leaves_the_iphone(suba: Harness, apple: FakeApple) -> None:
+    await suba.start()
+    iphone = await paired(suba)
+    await suba.exchange("SAY one")
+    await suba.exchange("SAY two", "other")
+    await suba.until(lambda: len(apple.alerts()) == 2)
+    apple.sent.clear()
+    mac = await suba.client()
+    await mac.call("POST", "/conversations/main/read", {"position": suba.app.answers()[-1]["position"]})
+    await suba.until(lambda: len(apple.sent) == 2)
+    (badge, shown), (wake, silent) = sorted(apple.sent, key=lambda one: one[0].headers["apns-push-type"])
+    # The badge alone: iOS sets it even when the user has closed the app, and shows nothing.
+    assert shown == {"aps": {"badge": 1}} and badge.headers["apns-push-type"] == "alert"
+    # Then the app takes away the notifications that have nothing left to say.
+    assert silent == {"aps": {"content-available": 1}, "rev": suba.store.revision}
+    assert (wake.headers["apns-push-type"], wake.headers["apns-priority"]) == ("background", "5")
+    # Apple keeps a single notification for an iPhone that is off: never one of these instead of one that rings.
+    assert {request.headers["apns-expiration"] for request, _ in apple.sent} == {"0"}
+    apple.sent.clear()
+    # What the iPhone hears of by itself is not sent.
+    async with connected(suba, iphone):
+        await mac.call("POST", "/conversations/other/read", {"position": suba.app.answers("other")[-1]["position"]})
+        await asyncio.sleep(0.2)
+    assert not apple.sent
+
+
+async def test_what_is_answered_put_away_or_deleted_elsewhere_leaves_the_iphone(suba: Harness, apple: FakeApple) -> None:
+    await suba.start()
+    await paired(suba)
+
+    async def left(*, badge: int | None) -> None:
+        await suba.until(lambda: any(request.headers["apns-push-type"] == "background" for request, _ in apple.sent))
+        assert [payload["aps"]["badge"] for payload in apple.alerts() if "alert" not in payload["aps"]] == ([] if badge is None else [badge])
+        apple.sent.clear()
+
+    suba.app.say(tool("ask_user", question="Which colour?", options=["Red", "Blue"]))
+    shown = await block(suba)
+    await suba.until(apple.alerts)
+    suba.service.answer_block(shown["id"], {"option": 0})
+    await left(badge=None)
+    await suba.ends()
+    await suba.exchange("SAY one", "first")
+    await suba.exchange("SAY two", "second")
+    # That of the first answer may have come before `left` forgot what was sent.
+    await suba.until(lambda: {"one", "two"} <= {payload["aps"]["alert"].get("body") for payload in apple.alerts() if "alert" in payload["aps"]})
+    apple.sent.clear()
+    suba.service.change_conversations(["first"], {"archived": True})
+    await left(badge=2)
+    await suba.service.delete("second")
+    await left(badge=1)
+
+
+async def test_the_activity_of_what_is_deleted_leaves_the_lock_screen(suba: Harness, apple: FakeApple) -> None:
+    await suba.start()
+    client = await paired(suba)
+    message = await client.say("HOLD it", "main")
+    await suba.works()
+    await client.call("PUT", f"/messages/{message['id']}/activity", {"token": "live"})
+    await client.call("POST", "/conversations/delete", {"ids": ["main"]})
+    end = await suba.until(lambda: next((aps for aps in apple.activities() if aps["event"] == "end"), None))
+    assert end["dismissal-date"] <= end["timestamp"]
+    await asyncio.sleep(0.1)
+    assert [aps["event"] for aps in apple.activities()].count("end") == 1
+
+
+async def test_a_restart_ends_the_activities(suba: Harness, apple: FakeApple) -> None:
+    await suba.start()
+    client = await paired(suba)
+    message = await client.say("HOLD it", "main")
+    await suba.works()
+    await client.call("PUT", f"/messages/{message['id']}/activity", {"token": "live"})
+    await suba.restart()
+    end = await suba.until(lambda: next((aps for aps in apple.activities() if aps["event"] == "end"), None))
+    assert end["content-state"]["status"] == "interrupted"
+
+
+async def test_what_is_deleted_while_it_is_written_leaves_the_lock_screen_at_once(suba: Harness, apple: FakeApple) -> None:
+    await suba.start()
+    client = await paired(suba)
+    message = await client.say("HOLD it", "main")
+    await suba.works()
+    await client.call("PUT", f"/messages/{message['id']}/activity", {"token": "live"})
+    await client.call("DELETE", f"/messages/{message['id']}?through={suba.app.answers()[-1]['id']}")
+    end = await suba.until(lambda: next((aps for aps in apple.activities() if aps["event"] == "end"), None))
+    assert end["dismissal-date"] <= end["timestamp"]
+
+
+async def test_a_question_that_waits_does_not_ring_for_a_moment_without_connection(
+        suba: Harness, apple: FakeApple, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(push, "READ_S", 0.6)
+    monkeypatch.setattr(push, "_SHOWN_S", 0.05)
+    await suba.start()
+    await paired(suba)
+    async with watched(suba) as mac:
+        suba.app.say(tool("ask_user", question="Which colour?", options=["Red", "Blue"]))
+        await block(suba)
+        await asyncio.sleep(0.2)
+    await asyncio.sleep(0.2)
+    async with connected(suba, mac):
+        await asyncio.sleep(0.6)
+        assert not apple.alerts()
+        await mac.call("PUT", "/shown", {"conversation": None})  # this time, the user has left
+        await suba.until(apple.alerts, 0.4)
+
+
+async def test_what_the_user_changed_meanwhile_counts(suba: Harness, apple: FakeApple, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(push, "_SHOWN_S", 0.05)
+    await suba.start()
+    client = await paired(suba)
+    async with watched(suba) as mac:
+        suba.app.say(tool("ask_user", question="zanzibar?", options=["Red", "Blue"]))
+        shown = await block(suba)
+        await client.call("PATCH", f"/devices/{client.device}", {"notify": {"hide": True}, "push": {"token": "new", "environment": "development"}})
+        await mac.call("PUT", "/shown", {"conversation": None})
+        await suba.until(apple.alerts)
+    request, payload = apple.sent[0]
+    assert "zanzibar" not in json.dumps(payload) and str(request.url).endswith("/new")
+    assert payload["block"] == shown["id"] and "options" not in payload  # enough to know when it is answered
+
+
+async def test_a_restart_forgets_no_notification(suba: Harness, apple: FakeApple) -> None:
+    await suba.start()
+    await paired(suba)
+    await suba.exchange("SAY one")
+    await suba.until(apple.alerts)
+    await suba.restart()
+    apple.sent.clear()
+    suba.store.mark_read("main", suba.app.answers()[-1]["position"])
+    await suba.until(lambda: any(request.headers["apns-push-type"] == "background" for request, _ in apple.sent))
+
+
+async def test_a_big_change_does_not_stop_the_notifications(suba: Harness, apple: FakeApple, monkeypatch: pytest.MonkeyPatch) -> None:
+    await suba.start()
+    await paired(suba)
+    await suba.exchange("SAY one")
+    await suba.until(apple.alerts)
+    monkeypatch.setattr(events, "_MAX_WAITING", 10)
+    suba.store.update_conversations(["main"], {"title": "a much longer one"})
+    await asyncio.sleep(0.1)
+    apple.sent.clear()
+    suba.store.mark_read("main", suba.app.rows["conversations"]["main"]["read_through"] + 99)
+    await suba.until(lambda: len(apple.sent) == 2)

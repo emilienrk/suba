@@ -6,13 +6,13 @@ from typing import Any
 
 import pytest
 
-from suba import incognito
+from suba import incognito, push
 from suba.config import BACKENDS
 
 from .conftest import App, Harness
 from .test_api import follow, refused
 from .test_blocks import tool
-from .test_push import FakeApple, paired
+from .test_push import FakeApple, paired, watched
 from .test_rewind import anywhere
 
 AGENTS = pytest.mark.parametrize("agent", BACKENDS)
@@ -221,3 +221,48 @@ async def test_its_notifications_say_nothing(suba: Harness, monkeypatch: pytest.
     assert apple.alerts()[0]["aps"]["alert"] == {"loc-key": "HIDDEN_ANSWER"}
     assert "zanzibar" not in json.dumps([payload for _, payload in apple.sent])
     assert apple.activities()[-1]["content-state"]["hidden"] is True
+
+
+async def test_one_that_was_seen_at_once_does_not_ring(suba: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(push, "READ_S", 0.4)
+    apple = FakeApple(suba, monkeypatch)
+    await suba.start()
+    await paired(suba)
+    screen = Screen(suba)
+    async with watched(suba, "ghost") as mac:
+        await mac.call("POST", "/incognito", {"id": "ghost"})
+        await mac.say("SAY seen", "ghost")
+        await screen.answered()
+        await suba.until(lambda: suba.suba.incognito.rooms["ghost"].notifier._tasks)
+        await mac.call("PUT", "/shown", {"conversation": None})
+        await suba.until(lambda: not suba.suba.incognito.rooms["ghost"].notifier._tasks)
+    assert not apple.alerts()
+
+
+async def test_one_that_is_on_a_screen_does_not_ring(suba: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(push, "READ_S", 0.05)
+    monkeypatch.setattr(push, "_SHOWN_S", 0.05)
+    apple = FakeApple(suba, monkeypatch)
+    await suba.start()
+    await paired(suba)
+    screen = Screen(suba)
+    async with watched(suba, "ghost") as mac:
+        await mac.call("POST", "/incognito", {"id": "ghost"})
+        await mac.say("SAY seen", "ghost")
+        await screen.answered()
+        await asyncio.sleep(0.2)
+        assert not apple.alerts()
+        # Nothing says that it was read, but it was on the screen: it does not ring once the user has left.
+        await mac.call("PUT", "/shown", {"conversation": None})
+        await asyncio.sleep(0.2)
+        assert not apple.alerts()
+        await mac.say("SAY not seen", "ghost")
+        await suba.until(apple.alerts)
+        # Closed while it waits for the user to leave: nothing is left to ring about.
+        await mac.call("PUT", "/shown", {"conversation": "ghost"})
+        notifier = suba.suba.incognito.rooms["ghost"].notifier
+        await mac.say("SAY closed", "ghost")
+        await suba.until(lambda: notifier._tasks)
+        await mac.call("DELETE", "/incognito/ghost")
+        await suba.until(lambda: not notifier._tasks)
+        assert len(apple.alerts()) == 1

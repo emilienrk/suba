@@ -349,6 +349,7 @@ class Store:
             self._check_epoch(path)
         self._changed: dict[str, dict[str, None]] = {}  # table -> ids, in order
         self._deleted: list[tuple[str, str]] = []
+        self.orphans: list[tuple[str, str]] = []  # (device, token) of the activities whose answer was deleted
 
     def close(self) -> None:
         self._db.close()
@@ -592,6 +593,7 @@ class Store:
                     "SELECT id FROM conversations WHERE task_id = ? AND id != ? ORDER BY created_at DESC LIMIT 1",
                     (task.id, identifier)).fetchone()
                 self._set("tasks", task.id, {"conversation_id": former and former["id"]})
+            self.orphan_activities(identifier)
             self._db.execute("DELETE FROM conversations WHERE id = ?", (identifier,))
             self._deleted.append(("conversation", identifier))
         self.checkpoint()
@@ -627,6 +629,22 @@ class Store:
             self._db.execute("UPDATE conversations SET read_through = max(read_through, min(?, next_position - 1)) "
                              "WHERE id = ?", (position, conversation_id))
             self._touch("conversations", conversation_id)
+            self.read_reminders(conversation_id)
+
+    def read_reminders(self, conversation_id: str) -> None:
+        """The reminders that the user is done with are read, up to the first thing that they may not have seen."""
+        done, through = {task.id for task in self.tasks() if task.text and task.done_at is not None}, 0
+        if not done:
+            return
+        for message in self._all(Message, "SELECT m.* FROM messages m JOIN conversations c ON c.id = m.conversation_id "
+                                          "WHERE c.id = ? AND m.role = 'agent' AND m.position > c.read_through "
+                                          "ORDER BY m.position", conversation_id):
+            blocks = self.blocks(message.id)
+            if not any(block.type == "reminder" and block.data.get("task") in done for block in blocks):
+                break
+            through = message.position
+        if through:
+            self.mark_read(conversation_id, through)
 
     def _next_position(self, conversation_id: str) -> int:
         """The place of a message that arrives, or that moves to the end. The conversation is active again."""
@@ -671,6 +689,7 @@ class Store:
 
     def _erase(self, messages: list[Message]) -> None:
         for message in messages:
+            self.orphan_activities(message.conversation_id, message.id)
             self._db.execute("DELETE FROM messages WHERE id = ?", (message.id,))
             self._deleted.append(("message", message.id))
         for message in messages:
@@ -916,6 +935,18 @@ class Store:
     def end_activity(self, message_id: str) -> None:
         self._db.execute("DELETE FROM activities WHERE message_id = ?", (message_id,))
 
+    def orphan_activities(self, conversation_id: str, message_id: str | None = None) -> None:
+        """Those of a conversation, or of one message, that goes away: only `orphans` can still end them."""
+        self.orphans += [(row["device_id"], row["token"]) for row in self._db.execute(
+            "DELETE FROM activities WHERE message_id IN (SELECT id FROM messages WHERE conversation_id = ?1 "
+            "AND (?2 IS NULL OR id = ?2)) RETURNING device_id, token", (conversation_id, message_id)).fetchall()]
+
+    def followed(self) -> set[str]:
+        """The answers that have a Live Activity."""
+        return {row["id"] for row in self._db.execute(
+            "SELECT a.id FROM activities JOIN messages m ON m.id = message_id "
+            "JOIN messages a ON a.id = coalesce(m.turn_id, m.id) WHERE a.role = 'agent'")}
+
     def unread(self) -> int:
         """Conversations with something new, for the badge of the app. All the runs of a task count for one, and the
         sub-agents for none: their chief says what they did."""
@@ -925,6 +956,12 @@ class Store:
             "(SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.position > c.read_through "
             "AND m.role = 'agent' AND m.finished IS NOT NULL)",
         ).fetchone()[0])
+
+    def news(self) -> list[Message]:
+        """What the badge counts, message by message."""
+        return self._all(Message, "SELECT m.* FROM messages m JOIN conversations c ON c.id = m.conversation_id "
+                                  "WHERE m.role = 'agent' AND m.finished IS NOT NULL AND m.position > c.read_through "
+                                  "AND NOT c.archived AND c.chief IS NULL")
 
     # ── the queue ──
 

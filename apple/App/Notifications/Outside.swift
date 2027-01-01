@@ -72,6 +72,12 @@ final class Outside {
         if !gone.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: gone) }
     }
 
+    /// Something was read, answered or deleted on another device. `wake` looks at the notifications after this.
+    func catchUp(to revision: Int) async {
+        guard await client.store.reaches(.seconds(15), { $0.knows(revision) }) else { return }
+        for conversation in await Set(Self.delivered().map(\.notice.conversation)) { try? await client.sync.fill(conversation) }
+    }
+
     /// The conversation is on the screen. A locked one is not read before it is unlocked: `refresh` sees it.
     private func withdraw(_ conversation: String) async {
         guard (try? client.store.conversation(conversation))?.locked != true else { return }

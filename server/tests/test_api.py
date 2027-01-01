@@ -244,7 +244,7 @@ async def _some(lines: Any, count: int) -> Any:
 
 async def test_a_reader_that_does_not_read_is_dropped(suba: Harness) -> None:
     await suba.start()
-    subscription = suba.service.follow(suba.app.epoch, 0)
+    subscription = suba.service.follow(suba.app.epoch, 0, "iphone")
     for _ in range(5):
         suba.service._events.publish(Event("live", {"message": "m", "step": 1, "add": "x" * 1_000_000}))
     assert subscription.closed.is_set() and subscription not in suba.service._events._subscriptions

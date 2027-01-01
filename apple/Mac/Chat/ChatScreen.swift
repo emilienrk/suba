@@ -76,7 +76,9 @@ struct ChatView: View {
         .focusedSceneValue(\.chat, model)
         .onAppear { (isShown, router.turned) = (true, nil) }
         .onDisappear { isShown = false; model.draft.save() }
-        .onChange(of: isShown && isActive && !Presence.shared.isAway, initial: true) { model.setVisible($1) }
+        .onChange(of: [isShown && (isActive || Presence.shared.isInSight) && !Presence.shared.isAway && !Presence.shared.isIdle, isActive], initial: true) {
+            model.setVisible($1[0], isInFront: $1[1])
+        }
         .task(id: reveal) { if let reveal { await model.reveal(reveal) } }
         .task(id: model.client.isConnected) { if model.client.isConnected { await model.client.loadBackends() } }
         .onChange(of: router.proposed, initial: true) {

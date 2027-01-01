@@ -6,7 +6,7 @@ import SwiftUI
 /// The sidebar, the tasks and the files.
 @MainActor
 enum WindowTrial {
-    static let scenarios: [String: Trial.Scenario] = ["window": look, "tasks": tasks, "files": files, "handling": handling, "everywhere": everywhere, "schedule": schedule, "engine": engine, "sidebar": sidebar, "selection": selection, "life": life, "removed": removed, "arrows": arrows, "export": export]
+    static let scenarios: [String: Trial.Scenario] = ["window": look, "tasks": tasks, "files": files, "handling": handling, "everywhere": everywhere, "schedule": schedule, "engine": engine, "sidebar": sidebar, "selection": selection, "life": life, "removed": removed, "arrows": arrows, "export": export, "presence": presence]
 
     static var window: NSWindow? { NSApp.windows.first { $0.identifier?.rawValue.contains("main") == true } }
 
@@ -401,6 +401,37 @@ enum WindowTrial {
         try await Trial.eventually("still paired") { app.client == nil }
         try await Trial.eventually("its key is still there") { !FileManager.default.fileExists(atPath: Trial.home.appending(path: "credentials").path) }
         try await Trial.eventually("its database is still there") { !FileManager.default.fileExists(atPath: AppModel.folder.appending(path: "suba.db").path) }
+    }
+
+    /// What the server is told to be on the screen, and what is read: not the same once the user works in another app, or is gone.
+    static func presence(_ app: AppModel) async throws {
+        let client = try await fresh(app), id = try await talk(client, "SAY Un.", "Une discussion")
+        defer { Presence.shared.untouched = { 0 } }
+        func unread() throws -> Int { try client.store.conversation(id)?.unread ?? -1 }
+        func hear(_ text: String) async throws {
+            let count = try client.store.thread(id).messages.count
+            try client.send(OutgoingMessage(text: "SAY \(text)"), to: id)
+            try await Trial.eventually("no answer to \(text)") {
+                let messages = try client.store.messages(client.store.thread(id).messages.map(\.id))
+                return messages.count == count + 2 && !messages.contains(where: \.isUnderWay)
+            }
+            try await pause(1)
+        }
+        // Before `pretendToBeActive`: the window is behind those of the user.
+        app.router.open(conversation: id)
+        try await pause(1)
+        print("  next to another app, in sight:", Presence.shared.isInSight)
+        try Trial.check("read next to another app", try unread() > 0)
+        try Trial.check("shown: \(client.shown ?? "nothing")", (client.shown == id) == Presence.shared.isInSight)
+        try await pretendToBeActive()
+        try await Trial.eventually("not read in front") { try client.shown == id && unread() == 0 }
+
+        Presence.shared.untouched = { 121 }
+        try await Trial.eventually("still there without anybody") { client.shown == nil }
+        try await hear("Deux.")
+        try Trial.check("read without anybody", try unread() > 0)
+        Presence.shared.untouched = { 0 }
+        try await Trial.eventually("not read by who is back") { try client.shown == id && unread() == 0 }
     }
 
     static func life(_ app: AppModel) async throws {

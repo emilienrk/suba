@@ -268,6 +268,42 @@ async def test_done_and_tell_the_agent(suba: Harness) -> None:
     await suba.until(lambda: "is not done" in suba.app.texts(room)[-1])
 
 
+async def test_a_reminder_that_is_done_is_read(suba: Harness) -> None:
+    await suba.start()
+    client = await suba.client()
+
+    def reminder(name: str) -> Task:
+        return suba.suba.admin._scheduler.add(name, "2099-01-01 10:00", text=name, conversation_id="main")
+
+    def unread() -> int:
+        return int(suba.app.rows["conversations"]["main"]["unread"])
+
+    async def done(task: dict[str, Any], left: int) -> None:
+        await client.call("POST", f"/tasks/{task['id']}/done")
+        await suba.until(lambda: unread() == left)
+
+    await suba.exchange("SAY hi")
+    await client.call("POST", "/conversations/main/read", {"position": suba.app.answers()[-1]["position"]})
+    # One that was put off has rung twice.
+    first = reminder("Bins")
+    await once(suba, first)
+    first, second = await once(suba, first), await once(suba, reminder("Call Paul"))  # type: ignore[assignment]
+    await suba.until(lambda: unread() == 3)
+    await done(second, 3)  # what comes before it was not seen
+    await done(first, 0)  # type: ignore[arg-type]
+    # Once what was before it is read, it is too.
+    await suba.exchange("SAY before")
+    await done(await once(suba, reminder("Letters")), 2)
+    await client.call("POST", "/conversations/main/read", {"position": suba.app.answers()[-2]["position"]})
+    await suba.until(lambda: unread() == 0)
+    # Nor is what an agent said, which the user may not have opened.
+    await suba.exchange("SAY news")
+    await done(await once(suba, reminder("Water")), 2)
+    result = await once(suba, suba.suba.admin._scheduler.add("Visa", "2099-01-01 10:00", prompt="SAY ready", own=True))
+    await client.call("POST", f"/tasks/{result['id']}/done")
+    await suba.until(lambda: suba.app.rows["conversations"][result["conversation"]]["unread"] == 1)
+
+
 async def test_what_can_be_done(suba: Harness) -> None:
     await suba.start()
     client = await suba.client()

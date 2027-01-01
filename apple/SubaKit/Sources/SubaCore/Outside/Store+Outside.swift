@@ -78,21 +78,38 @@ extension Store {
             """, arguments: [isAutomatic]) ?? 0
     }
 
-    /// Among these, the notifications that have nothing left to say: what they announce was read, or answered, here or on another
-    /// device. One whose message is not here yet still has.
+    /// Among these, the notifications that have nothing left to say: what they announce was read, answered, put away or deleted, here
+    /// or on another device. One whose message is not here yet still has.
     public func settled(among notices: [Notice]) throws -> [Notice] {
         try database.read { db in
-            try notices.filter { notice in
+            let here = try Int.fetchOne(db, sql: "SELECT rev FROM sync") ?? 0
+            return try notices.filter { notice in
+                // An answer that ran again has the same name: this copy may still have the former one, which was read.
+                if let revision = notice.revision, here < revision { return false }
                 guard let row = try Row.fetchOne(db, sql: """
-                    SELECT m.json, m.position, coalesce(c.edited, c.json) ->> '$.read_through' AS read
+                    SELECT m.json, m.position, coalesce(c.edited, c.json) ->> '$.read_through' AS read, c.archived
                     FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.id = ?
-                    """, arguments: [notice.message]) else { return false }
+                    """, arguments: [notice.message]) else { return try Self.isDeleted(db, notice) }
                 let message = try Wire.decode(Message.self, from: Data((row["json"] as String).utf8))
                 if let block = notice.block { return message.blocks.first { $0.id == block }?.open != true }
                 let position: Int = row["position"], read: Int = row["read"]
-                return !message.isUnderWay && position <= read
+                return !message.isUnderWay && (position <= read || row["archived"])
             }
         }
+    }
+
+    /// Its message is not here, although this copy is at least as recent as the notification.
+    private static func isDeleted(_ db: Database, _ notice: Notice) throws -> Bool {
+        guard notice.revision != nil, let position = notice.position else { return false }
+        guard let isFilled = try Bool.fetchOne(db, sql: "SELECT filled FROM conversations WHERE id = ?", arguments: [notice.conversation]) else { return true }
+        // Without its last messages, the conversation says nothing of this one. Nor when it only has those after it.
+        let first = try Int.fetchOne(db, sql: "SELECT min(position) FROM messages WHERE conversation_id = ?", arguments: [notice.conversation])
+        return isFilled && first.map { $0 < position } ?? true
+    }
+
+    /// This copy has all that the server had written at this revision.
+    public func knows(_ revision: Int) -> Bool {
+        (try? place()).flatMap(\.self).map { $0.revision >= revision } ?? false
     }
 
     /// What the agents ask of this iPhone and that nobody has answered, the oldest first. At once, then at each change. Not

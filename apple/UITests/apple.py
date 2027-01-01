@@ -36,7 +36,7 @@ class Apple(httpx.AsyncBaseTransport):
                                   ensure_ascii=False) + "\n")
         if len(request.content) > 4096:
             return httpx.Response(413, json={"reason": "PayloadTooLarge"})
-        if kind == "alert" and not (self._folder / "apple.off").exists():
+        if kind != "liveactivity" and not (self._folder / "apple.off").exists():
             process = await asyncio.create_subprocess_exec("xcrun", "simctl", "push", self._simulator, APP, "-", env=self._environment,
                                                            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL)
             await process.communicate(request.content)

@@ -96,6 +96,7 @@ async def serve(paths: Paths, config: Config, *, rehearsal: bool = False) -> Asy
                 notifier = Notifier(apple, store, events)
                 engine.notify = notifier.notify
                 engine.spawn(notifier.follow())
+                engine.spawn(notifier.tidy())
             incognito = Incognito(config, paths, store, events, engine, eraser, vault, apple)
             service.more_states = incognito.states
             comeback = Comeback(store, engine, service)

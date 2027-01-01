@@ -183,6 +183,10 @@ their own, with ⌘,. Return sends, Shift and Return goes to the next line. A ri
 on a conversation. The app stays connected while its window is closed.
 
 - It has no notifications: those of the iPhone go on. While a conversation is on the screen of one device, nothing rings about it on the other.
+  On a Mac, that is while its window shows, even next to the app that you are using. There, it only counts as read once you come back to it.
+  If you have not, the iPhone rings when you hide the window, lock the Mac, or touch neither the keyboard nor the mouse for 2 minutes.
+- What you read, answer, archive or delete on the Mac leaves the iPhone too: the number on the icon at once, the notifications when iOS
+  lets the app work for a moment. It does not once you have closed the app from the app switcher: they go when you open it.
 - The reminders, the calendar and the position are those of the iPhone, and only it answers for them.
 - A locked conversation opens with Touch ID, or with your password. It locks again when you leave it, and with the Mac.
 
@@ -266,8 +270,8 @@ without waking an agent, as a card in the conversation where you asked for it. A
 What happens once stays under **À traiter** after its time, until you touch **Fait**. The tab shows how many are waiting. What it said
 stays in its conversation, which also keeps a line that it is done: its agent knows it at your next message. **Fait, et préviens
 l’agent**, in the menu of a long press, wakes it at once, to bring its files or its notes up to date. What is done goes to
-**Historique** for 30 days, where **Annuler** takes it back, and the agent hears of that too. A task that had nothing to say goes by
-itself. To put one off, use **Changer l’horaire**, or ask.
+**Historique** for 30 days, where **Annuler** takes it back, and the agent hears of that too. A reminder is then read too,
+and not what an agent said. A task that had nothing to say goes by itself. To put one off, use **Changer l’horaire**, or ask.
 
 What happens once answers in the conversation where you asked for it. With **Sa propre discussion**, in the menu of a long press, it
 gets a new one, with its agent and its name. That is always so for a task that you give to another agent. To change several at once,

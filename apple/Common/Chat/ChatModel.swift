@@ -798,11 +798,12 @@ final class ChatModel {
         onChange?(.rows([]))
     }
 
-    /// The conversation is on the screen, or not any more.
-    func setVisible(_ isVisible: Bool) {
-        self.isVisible = isVisible
+    /// The conversation is on the screen, or not any more. Next to the app that the user works in, nothing rings about it, but it is
+    /// not read. A private one, which never says that it was read, would not ring afterwards either: it has to be in front.
+    func setVisible(_ isVisible: Bool, isInFront: Bool = true) {
+        self.isVisible = isVisible && isInFront
         // The next conversation may show before this one goes.
-        if !isIncognito { if isVisible { client.shown = id } else if client.shown == id { client.shown = nil } }
+        if isVisible, isInFront || !isIncognito { client.shown = id } else if client.shown == id { client.shown = nil }
         markRead()
     }
 

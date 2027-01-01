@@ -105,7 +105,10 @@ class Scheduler:
         """The user is done with a task that ran, or takes that back. Raises ValueError."""
         if not task.over or task.id in self._running:
             raise ValueError(f"{task.name}: only what had a date and ran can be done")
-        return self._write(task, {"done_at": time.time() if done else None})
+        task = self._write(task, {"done_at": time.time() if done else None})
+        if done and task.text and task.conversation_id:
+            self._store.read_reminders(task.conversation_id)
+        return task
 
     def start(self, task: Task) -> bool:
         """Run a task now. False when it is already running."""
