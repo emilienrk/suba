@@ -372,7 +372,7 @@ def test_what_opencode_is_told(suba: Harness) -> None:
     backend = create(load(suba.paths), suba.paths)["opencode"]
     name, file = "OPENCODE_CONFIG_CONTENT", str(Path("/files/a.txt"))
     limited, home = Access(terminal=False, readable=(file,)), {"name": "Home", "url": "http://home/v1", "models": ["a"]}
-    rules = [*opencode_rules(limited), {"action": "read", "resource": file, "effect": "allow"}]
+    rules = [*opencode_rules(limited), {"action": "external_directory", "resource": "/files/*", "effect": "allow"}, {"action": "read", "resource": file, "effect": "allow"}]
     declared = {"suba-home": {"name": "Home", "package": "@opencode/ai/providers/openai-compatible",
                               "settings": {"baseURL": "http://home/v1"}, "models": {"a": {}}}}
     given = '{"model": "x/y", "providers": {"mine": {}}}'

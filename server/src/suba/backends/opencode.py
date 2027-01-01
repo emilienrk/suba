@@ -79,8 +79,13 @@ class OpenCode(Backend):
         its documentation does not mention. One that the server was given stays, but for the rules of a conversation."""
         added = self.added_providers()
         if access.readable and not access.full and not access.read_only:
-            config: Any = {"permissions": [*opencode_rules(access), *(
-                {"action": "read", "resource": self._resource(file), "effect": "allow"} for file in access.readable)]}
+            rules = opencode_rules(access)
+            for file in access.readable:
+                if (resource := self._resource(file)) == file:  # elsewhere: opencode asks for its folder first
+                    folder = f"{Path(file).parent}/*"
+                    rules.append({"action": "external_directory", "resource": folder, "effect": "allow"})
+                rules.append({"action": "read", "resource": resource, "effect": "allow"})
+            config: Any = {"permissions": rules}
         elif not added:
             return given
         else:

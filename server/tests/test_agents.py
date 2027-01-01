@@ -110,7 +110,12 @@ async def test_without_its_terminal(suba: Harness, agent: str) -> None:
         assert denied == {"shell", "edit", "subagent", "read", "glob", "grep", "skill", "external_directory"}
         more = json.loads(call["env"]["OPENCODE_CONFIG_CONTENT"])["permissions"]
         assert {"action": "read", "resource": str(suba.home / ".local/share/opencode/opencode.db"), "effect": "deny"} in rules
-        assert more[-1] == {"action": "read", "resource": f"{files}/note/b.txt", "effect": "allow"}
+        # opencode asks for the folder of a file that is elsewhere, then for the file: its neighbours stay closed.
+        assert [rule for rule in more if rule["effect"] == "allow"] == [
+            {"action": action, "resource": resource, "effect": "allow"} for action, resource in (
+                ("read", "conversations/main.txt"), ("external_directory", f"{files}/photo/*"), ("read", f"{files}/photo/a.png"),
+                ("external_directory", f"{files}/note/*"), ("read", f"{files}/note/b.txt"))]
+        assert more[:len(rules)] == rules and not any(rule["effect"] == "allow" for rule in rules)
     else:
         settings = json.loads(call["args"][call["args"].index("--settings") + 1])["permissions"]
         assert "--dangerously-skip-permissions" not in arguments
