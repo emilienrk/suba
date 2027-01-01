@@ -442,6 +442,9 @@
     "Aucun agent" : {
 
     },
+    "Aucun effort" : {
+
+    },
     "Aucun fichier" : {
 
     },
@@ -948,9 +951,6 @@
 
     },
     "Effort" : {
-
-    },
-    "Effort : %@" : {
 
     },
     "Effort de %@" : {

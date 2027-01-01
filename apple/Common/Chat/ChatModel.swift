@@ -879,7 +879,7 @@ final class ChatModel {
     /// Under the title. Not the model, which is beside the field.
     var subtitle: String {
         if isIncognito { return String(localized: "Effacée quand tu quittes") }
-        return [agent?.name, effort.map { String(localized: "Effort : \(Backend.effortName($0).lowercased())") }].compactMap(\.self).joined(separator: " · ")
+        return [agent?.name, effort.map { $0 == "none" ? String(localized: "Aucun effort") : Backend.effortName($0) }].compactMap(\.self).joined(separator: " · ")
     }
 
     /// `<synthetic>`: Claude wrote the answer without any model, and an older server says so as it is.
