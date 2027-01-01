@@ -192,8 +192,9 @@ always come last, whatever `position` was asked for.
 - `neutral`: it is given nothing of Suba. It is chosen in `POST /agents`, for good: `conflict` for a change. Its `instructions` are the
   first message of each of its conversations, as it is and of any length: `invalid` without them. Of its rights, only `terminal` and
   `web` count, and it has no secret, skill nor MCP server. `suba_tools` gives it `show`, `ask_user`, and `send` with its terminal. One
-  agent at least is not neutral: `conflict` for the deletion of the last one. A neutral agent runs no task, has no incognito
-  conversation, and is not given a conversation that another one began.
+  agent at least is not neutral: `conflict` for the deletion of the last one. It is not given a conversation that another one began: a
+  task that goes to it gets a new one. Each run of its tasks begins with its first message, in an `opening` one. A webhook never goes
+  to it.
 
 ### Sub-agents
 
@@ -256,7 +257,7 @@ listed in its place. Nothing happens for an id that is unknown or already delete
 
 ## Incognito
 
-`POST /incognito` `{"id", "agent"}`, then the routes above with that id. `POST /incognito/{id}/keep` makes it a
+`POST /incognito` `{"id", "agent"}`, then the routes above with that id: with a `neutral` agent, `opening` first. `POST /incognito/{id}/keep` makes it a
 conversation like the others. `DELETE /incognito/{id}` forgets it, as do 15 minutes without a stream of a device
 that opened it.
 

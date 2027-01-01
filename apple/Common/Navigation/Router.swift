@@ -15,6 +15,8 @@ final class Router {
         /// A message to go to.
         var message: String?
         var isIncognito = false
+        /// Of an incognito one with a neutral agent, which begins at once: the id of its first message. The others have it already.
+        var begins: String?
         var isTask = false
 
         static func runs(of task: String) -> Self { Self(id: task, isTask: true) }
@@ -106,11 +108,9 @@ final class Router {
     }
 
     /// The user chose this agent, and brings nothing: a neutral one begins at once.
-    func startConversation(with agent: String, _ client: Client) {
-        let chat = Chat(id: newID(), agent: agent)
-        if let agent = client.agent(agent) { client.begin(chat.id, with: agent) }
+    func startConversation(with agent: String, isIncognito: Bool = false, _ client: Client) {
         tab = .discussions
-        discussions = [chat]
+        discussions = [.starting(with: agent, isIncognito: isIncognito, client)]
     }
 
     func open(_ page: SettingsPage) { openSettings([page]) }
@@ -141,11 +141,13 @@ final class Router {
     }
 }
 
-extension Client {
-    /// Sends the first message of a neutral agent. Nothing to do for another one, which waits for the user. If it cannot be written here, the
-    /// server puts it before the first words of the user.
-    func begin(_ conversation: String, with agent: Agent) {
-        guard agent.isNeutral else { return }
-        try? send(OutgoingMessage(openingWith: agent), to: conversation)
+extension Router.Chat {
+    /// With the first message of a neutral agent. Another one waits for the user. If it cannot be written here, or sent from an incognito
+    /// one, the server puts it before the first words of the user.
+    @MainActor static func starting(with agent: String, isIncognito: Bool, _ client: Client) -> Self {
+        var chat = Self(id: newID(), agent: agent, isIncognito: isIncognito)
+        guard let agent = client.agent(agent), agent.isNeutral else { return chat }
+        if isIncognito { chat.begins = newID() } else { try? client.send(OutgoingMessage(openingWith: agent), to: chat.id) }
+        return chat
     }
 }

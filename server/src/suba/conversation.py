@@ -192,6 +192,11 @@ async def take_files(engine: Engine, agent: Agent, text: str) -> tuple[str, list
     return text, files
 
 
+def hidden_lines(agent: Agent) -> tuple[str, ...]:
+    """The lines of its answers that are for the server. Nobody told a neutral agent of a title."""
+    return LINES if not agent.neutral else ("MEDIA:",) if agent.suba_tools else ()
+
+
 def outcome(turn: Turn) -> str:
     return "done" if turn.ok else "stopped" if turn.stopped else "failed"
 
@@ -247,8 +252,7 @@ class ChatTurn:
         self._own_command = first is not None and self._commands.is_own_message(first)
         self._unnamed = not conversation.titled and not self._own_command and not self._agent.neutral
         self._recorder = Recorder(self._store, engine.events, taken.answer.id, engine.vault.mask, self._on_work,
-                                  titled=not self._agent.neutral, hidden=LINES if not self._agent.neutral else
-                                  ("MEDIA:",) if self._agent.suba_tools else ())
+                                  titled=not self._agent.neutral, hidden=hidden_lines(self._agent))
         self._joining = asyncio.Lock()
         self._files: dict[str, str] = {}  # what the agent can read of the shared files, as they were at the start
         self._told: list[Block] = []  # what the last prompt says of the blocks that the user changed
@@ -333,12 +337,18 @@ class ChatTurn:
         done = [] if knows else [*self._taken.earlier, *self._store.actions(self._answer.id)]
         self._given, self._worked, self._known = self._store.revision, False, False
         missed = self._store.missed(self._answer, session)
-        opening = [message for message in missed if message.opening and self._agent.neutral]
-        missed = [message for message in missed if message not in opening]
         self._told = self._store.changed_blocks(self._conversation_id)
         messages = self._store.turn_messages(self._answer.id)
+        opening = self._store.opening(self._conversation_id) if self._agent.neutral else None
+        if opening is not None:  # it comes first and whole, in each new session: it is not one of the exchanges
+            missed = [message for message in missed if not message.opening]
+            others = [message for message in messages if not message.opening]
+            alone = bool(messages) and not others  # it is then all that the turn answers
+            if alone or (session is not None and self._store.knows_any(session, [opening])):
+                opening = None
+            messages = others or messages
         return self._not_a_command("\n\n".join(part for part in (
-            *(message.text for message in opening),  # as it is, and whole: it is not one of the exchanges
+            opening.text if opening else "",
             agents.changes(self._files, session.seen) if session else "",
             context.missed(self._store, missed, self._engine.agents.transcript(self._agent, self._conversation_id),
                            self._conversation.seed if session is None or not session.given_through else ""),
@@ -360,11 +370,8 @@ class ChatTurn:
         return "" if self._agent.neutral else context.now(self._engine.config.tz)
 
     def _not_a_command(self, prompt: str) -> str:
-        """Of a neutral agent, whose prompt begins with the user's own words."""
-        if not self._agent.neutral or not prompt.startswith("/") or not self._turn.backend.expands_commands:
-            return prompt
-        return "\n" + prompt if self._turn.backend.reads_blank_line else (
-            f"{context.now(self._engine.config.tz)}\n\n{prompt}")
+        return (context.not_a_command(prompt, self._turn.backend, self._engine.config.tz) if self._agent.neutral
+                else prompt)
 
     def _is_beside(self) -> bool:
         """This is the first turn after a branch, and the other conversation is still at work."""

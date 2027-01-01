@@ -22,8 +22,14 @@ def hear_done(store: Store, engine: Engine, task: Task, wake: bool = False) -> N
     works on it at once."""
     if task.conversation_id is None or task.command:
         return
+    conversation = store.conversation(task.conversation_id)
+    agent = store.agent(conversation.agent_id) if conversation else None
+    if agent is not None and agent.neutral and not wake:
+        return  # it was not told that there was a task
     identifier = f"{_noted(task)}{new_id()}"[:64]
     if wake:
+        if agent is not None and agent.neutral and store.opening(task.conversation_id) is None:
+            store.add_opening(task.conversation_id, engine.agents.opening(agent))
         store.receive(identifier, task.conversation_id, prompts.TASK_DONE_NOW.format(name=task.name), kind="event")
         engine.wake(task.conversation_id)
     else:
@@ -93,6 +99,8 @@ class TaskRuns:
         known, agent = self._store.task(task.id) or task, self._agent(task.agent_id)
         present = self._store.conversation(known.conversation_id) if known.conversation_id else None
         its = present is not None and present.task_id == known.id
+        if its and present and agent.neutral and present.agent_id != agent.id:
+            present, its = None, False  # it only has the conversations that it began
         elsewhere = known.own or (known.prompt and present is not None and present.agent_id != agent.id)
         if present and ((its or not elsewhere) if known.once else (its and known.runs != "apart")):
             opens = known.runs == "together" and not known.once
@@ -168,8 +176,32 @@ class TaskRuns:
             self._note(task, message=answer.id)
         self._announce(answer.id, status, silent=not task.rings)
 
+    def _neutral_brief(self, task: Task, agent: Agent) -> Brief:
+        """Its own first message, what was said if the runs follow each other, and the words of the task."""
+        text = self._engine.agents.opening(agent)
+        conversation_id, opens = self._conversation(task)
+        opening = self._store.opening(conversation_id)
+        if opening is None or (opens and opening.text != text):
+            self._store.add_opening(conversation_id, text)
+        elif not opens:
+            text = opening.text
+        follows = (self._store.task(task.id) or task).runs == "following"
+        said = context.lately(self._store, conversation_id) if follows else ""
+        return Brief(conversation_id, f"{said}\n\n{task.prompt}".strip(), opens, text)
+
     async def _run_prompt(self, task: Task) -> None:
+        agent = self._agent(task.agent_id)
+        if agent.neutral:
+            try:
+                self._engine.agents.opening(agent)
+            except ValueError as problem:
+                await self._report(task, str(problem), "failed")
+                self._note(task, result="failed")
+                return
+
         def brief() -> Brief:
+            if agent.neutral:
+                return self._neutral_brief(task, agent)
             conversation_id, opens = self._conversation(task)
             prompt = prompts.TASK.format(name=task.name, schedule=task.schedule, prompt=task.prompt)
             follows = (self._store.task(task.id) or task).runs == "following"
@@ -180,10 +212,10 @@ class TaskRuns:
         def started(answer: Message) -> None:
             self._note(task, started_at=time.time(), backend=answer.backend, result="running", message=answer.id)
 
-        answer = await self._engine.background(self._agent(task.agent_id), "task", brief, started,
+        answer = await self._engine.background(agent, "task", brief, started,
                                                lambda: self._exchange(task))
         self._note(task, backend=answer.backend, result={"done": "succeeded"}.get(answer.status, answer.status))
-        if self._is_silent(answer):
+        if not agent.neutral and self._is_silent(answer):  # it was not told how to say nothing
             self._note(task, message=None)
         else:
             self._announce(answer.id, answer.status, silent=not task.rings)
@@ -212,6 +244,8 @@ class TaskRuns:
         """An agent handles the event in a session of its own. Each name has its conversation."""
         route = self._config.webhooks.get(name, Webhook())
         conversation_id, agent = f"webhook-{name}", self._agent(route.agent)
+        if agent.neutral:  # it would have to be told what this is
+            agent = self._agent(None)
         if self._store.conversation(conversation_id) is None:
             self._store.add_conversation(conversation_id, agent.id, name, titled=True, origin=f"webhook:{name}")
         prompt = prompts.WEBHOOK.format(name=name, prompt=route.prompt or prompts.WEBHOOK_DEFAULT, payload=payload)

@@ -6,6 +6,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import blocks, prompts
+from .backends import Backend
 from .files import write_atomic
 from .store import Block, File, Message, Step, Store
 
@@ -16,6 +17,14 @@ FOLLOWED_CHARS = 12_000
 
 def now(tz: ZoneInfo) -> str:
     return f"({datetime.now(tz):%A %d %B %Y, %H:%M %Z})"
+
+
+def not_a_command(prompt: str, backend: Backend, tz: ZoneInfo) -> str:
+    """What goes to a neutral agent begins with the user's own words, and not with the time: a CLI that runs commands
+    must not take it for one."""
+    if not prompt.startswith("/") or not backend.expands_commands:
+        return prompt
+    return "\n" + prompt if backend.reads_blank_line else f"{now(tz)}\n\n{prompt}"
 
 
 def compose(store: Store, messages: list[Message], words: Callable[[str], str] = str, hears: bool = False,
@@ -90,12 +99,15 @@ def missed(store: Store, messages: list[Message], transcript: Path, seed: str = 
 
 
 def lately(store: Store, conversation_id: str) -> str:
-    """What was last said in a conversation. The exchange that does not fit whole loses its end."""
+    """What was last said in a conversation, but what a neutral agent began with. The exchange that does not fit whole
+    loses its end."""
     texts: list[str] = []
     room = FOLLOWED_CHARS
     for message in reversed(_remembered(store, conversation_id)):
         if room <= 0:
             break
+        if message.opening:
+            continue
         text = _exchange(store, message)
         texts.append(text if len(text) <= room else f"{text[:room]} […]")
         room -= len(text) + 2

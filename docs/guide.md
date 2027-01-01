@@ -236,8 +236,15 @@ you choose the agent, and the conversation only shows the answer.
 - A new prompt counts for the next conversations. Those that began keep theirs, even with another CLI, or after
   **Revenir à ce message**.
 
-Neutral agents are apart in the lists, after the others. Another agent cannot write to them. They run no task and have no
-incognito conversation. One agent at least is not neutral: it answers when you choose none.
+Neutral agents are apart in the lists, after the others. Another agent cannot write to them, and a webhook that names one goes to the
+default agent. One agent at least is not neutral: it answers when you choose none.
+
+- **In a scheduled task**, each run gets the prompt, then the words of the task, and not even what a task is. With **Qui se suivent**,
+  what was said lately comes in between. Nobody tells the agent how to say nothing: its answer always comes. To give it a task, use
+  **Changer d’agent** in the menu of the task, or ask for it where you ask for the task.
+- **Once a task is done**, it hears of it only with **Fait, et préviens l’agent**, in the words of Suba.
+- **In incognito**, touch the ghost beside its name when you choose it. The prompt opens the conversation there too. The agent only
+  reads, like the others, but nobody tells it so. **Garder cette discussion** keeps its prompt too.
 
 ### An agent that runs Suba
 

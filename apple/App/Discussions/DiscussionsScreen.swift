@@ -44,7 +44,7 @@ struct DiscussionsScreen: View {
             .navigationDestination(for: Router.Chat.self) { $0.screen }
         }
         .tabs(isHidden: selected != nil || router.discussions.last?.isTask == false)
-        .sheet(isPresented: $isChoosing) { AgentSheet { router.startConversation(with: $0, client) } }
+        .sheet(isPresented: $isChoosing) { AgentSheet { router.startConversation(with: $0, isIncognito: $1, client) } }
         .asksForLostVoice()
     }
 
@@ -202,7 +202,8 @@ private struct FilterBar: View {
 
 /// « Parler à qui ? »
 private struct AgentSheet: View {
-    let onChoice: (String) -> Void
+    /// The agent, and whether the conversation is private.
+    let onChoice: (String, Bool) -> Void
     @Environment(Client.self) private var client
     @Environment(\.dismiss) private var dismiss
     @State private var height: CGFloat = 300
@@ -215,7 +216,17 @@ private struct AgentSheet: View {
                 if !client.neutralAgents.isEmpty {
                     Text("Agents neutres").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.muted)
                         .padding(.top, 12).accessibilityAddTraits(.isHeader)
-                    ForEach(client.neutralAgents, content: line)
+                    ForEach(client.neutralAgents) { agent in
+                        HStack(spacing: 0) {
+                            line(agent)
+                            // It begins at once: nothing could make it private afterwards.
+                            Button { choose(agent, isIncognito: true) } label: {
+                                Icon.ghost.sized(24).foregroundStyle(Palette.muted).frame(width: Touch.size, height: 60).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Discussion privée avec \(agent.name)")
+                        }
+                    }
                 }
             }
             .padding(.horizontal, 20)
@@ -226,11 +237,13 @@ private struct AgentSheet: View {
         .presentationDetents([.height(height)])
     }
 
+    private func choose(_ agent: Agent, isIncognito: Bool = false) {
+        dismiss()
+        onChoice(agent.id, isIncognito)
+    }
+
     private func line(_ agent: Agent) -> some View {
-        Button {
-            dismiss()
-            onChoice(agent.id)
-        } label: {
+        Button { choose(agent) } label: {
             HStack(spacing: 14) {
                 AvatarView(agent.avatar)
                 VStack(alignment: .leading, spacing: 2) {

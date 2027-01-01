@@ -208,8 +208,7 @@ async def test_what_is_refused(suba: Harness) -> None:
             ("PATCH", "/agents/rhymes", {"instructions": " "}),
             ("POST", "/conversations/x/messages", {"id": "x1", "opening": True}),
             ("POST", "/conversations/x/messages", {"id": "x1", "agent": "plain", "opening": True}),
-            ("POST", "/conversations/x/messages", {"id": "x1", "agent": "rhymes", "opening": True, "text": "more"}),
-            ("POST", "/incognito", {"id": "x", "agent": "rhymes"})):
+            ("POST", "/conversations/x/messages", {"id": "x1", "agent": "rhymes", "opening": True, "text": "more"})):
         await refused(client.call(method, path, body), "invalid", 400)
     await suba.exchange("hello")
     await refused(client.call("PATCH", "/conversations", {"ids": ["main"], "agent": "rhymes"}), "invalid", 400)

@@ -734,6 +734,19 @@ class Store:
         return self._all(Message, "SELECT * FROM messages WHERE turn_id = ? AND role = 'user' ORDER BY position",
                          answer_id)
 
+    def opening(self, conversation_id: str) -> Message | None:
+        """What the neutral agent of a conversation began with. The last one: the runs of a task that answer together
+        each begin anew. It counts whatever the present memory is."""
+        return self._one(Message, "SELECT * FROM messages WHERE conversation_id = ? AND opening "
+                                  "ORDER BY position DESC LIMIT 1", conversation_id)
+
+    def add_opening(self, conversation_id: str, text: str) -> None:
+        """For a turn that no message asks for."""
+        identifier = secrets.token_hex(16)
+        with self.write() as revision:
+            self._insert(identifier, revision, conversation_id, "user", "chat", "done", text)
+            self._update(identifier, finished=revision, opening=1)
+
     def last_answer(self, conversation_id: str, but: str = "") -> Message | None:
         return self._one(Message, "SELECT * FROM messages WHERE conversation_id = ? AND role = 'agent' "
                                   "AND kind = 'chat' AND id != ? ORDER BY position DESC LIMIT 1", conversation_id, but)
@@ -1175,8 +1188,8 @@ class Store:
               opens: bool = False) -> Message:
         """The answer of a turn that no message asks for, such as a task's. `opens`: it knows nothing of the others."""
         with self.write() as revision:
-            fresh = opens and self._db.execute("SELECT 1 FROM messages WHERE conversation_id = ? LIMIT 1",
-                                               (conversation_id,)).fetchone() is not None
+            fresh = opens and self._db.execute("SELECT 1 FROM messages WHERE conversation_id = ? AND NOT opening "
+                                               "LIMIT 1", (conversation_id,)).fetchone() is not None
             self._insert(answer_id, revision, conversation_id, "agent", kind, "running")
             self._update(answer_id, backend=backend, model=model, started_at=time.time(), fresh=int(fresh))
         answer = self.message(answer_id)

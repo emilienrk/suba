@@ -256,7 +256,7 @@ private struct TaskCard: View {
                 .disabled(client.isOffline)
             Menu("Changer d’agent", systemImage: "person.crop.circle") {
                 choice(String(localized: "Par défaut"), isOn: task.agent == nil) { $0.agent = .some(nil) }
-                ForEach(client.usualAgents) { agent in choice(agent.name, isOn: task.agent == agent.id) { $0.agent = agent.id } }
+                ForEach(client.agents) { agent in choice(agent.name, isOn: task.agent == agent.id) { $0.agent = agent.id } }
             }
             if task.once, task.own != nil {
                 choice(String(localized: "Sa propre discussion"), isOn: task.own == true) { $0.own = task.own != true }

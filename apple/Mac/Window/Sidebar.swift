@@ -40,9 +40,9 @@ struct Sidebar: View {
                     .disabled(client.agents.isEmpty)
                     .help("Nouvelle discussion")
                     .popover(isPresented: $window.isChoosing, arrowEdge: .bottom) {
-                        AgentPicker(agents: client.agents) { agent in
+                        AgentPicker(agents: client.agents) { agent, isIncognito in
                             window.isChoosing = false
-                            router.startConversation(with: agent, client)
+                            router.startConversation(with: agent, isIncognito: isIncognito, client)
                         }
                     }
             }
@@ -278,11 +278,12 @@ private struct FilterHeader: View {
 /// « Parler à qui ? », with the mouse or with the arrows.
 private struct AgentPicker: View {
     let agents: [Agent]
-    let choose: (String) -> Void
+    /// The agent, and whether the conversation is private.
+    let choose: (String, Bool) -> Void
     @State private var chosen: String?
     @FocusState private var isFocused: Bool
 
-    init(agents: [Agent], choose: @escaping (String) -> Void) {
+    init(agents: [Agent], choose: @escaping (String, Bool) -> Void) {
         (self.agents, self.choose) = (agents, choose)
         _chosen = State(initialValue: agents.first?.id)
     }
@@ -294,7 +295,18 @@ private struct AgentPicker: View {
             if agents.contains(where: \.isNeutral) {
                 Text("Agents neutres").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                     .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
-                ForEach(agents.filter(\.isNeutral), content: line)
+                ForEach(agents.filter(\.isNeutral)) { agent in
+                    HStack(spacing: 0) {
+                        line(agent)
+                        // It begins at once: nothing could make it private afterwards.
+                        Button { choose(agent.id, true) } label: {
+                            Icon.ghost.sized(18).foregroundStyle(.secondary).frame(width: 32, height: 32).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Incognito")
+                        .accessibilityLabel("Discussion privée avec \(agent.name)")
+                    }
+                }
             }
         }
         .padding(10)
@@ -306,13 +318,13 @@ private struct AgentPicker: View {
         .onKeyPress(.upArrow) { move(-1) }
         .onKeyPress(.downArrow) { move(1) }
         .onKeyPress(.return) {
-            chosen.map(choose)
+            chosen.map { choose($0, false) }
             return .handled
         }
     }
 
     private func line(_ agent: Agent) -> some View {
-        Button { choose(agent.id) } label: {
+        Button { choose(agent.id, false) } label: {
             HStack(spacing: 10) {
                 AvatarView(agent.avatar, size: 28)
                 VStack(alignment: .leading, spacing: 1) {

@@ -16,7 +16,7 @@ from .attachments import Attachments
 from .backends import Backend
 from .commands import Commands
 from .config import Config
-from .conversation import Recorder, Worker, explain, new_id, outcome, take_files
+from .conversation import Recorder, Worker, explain, hidden_lines, new_id, outcome, take_files
 from .events import Event, Events
 from .process import agent_environment
 from .run import Access, Failure
@@ -66,6 +66,7 @@ class Brief:
     conversation_id: str
     prompt: str
     opens: bool = False  # it knows nothing of what was said there, and the conversation goes on in its session
+    opening: str = ""  # of a neutral agent: what each of its sessions begins with
 
 
 class Gate:
@@ -343,15 +344,19 @@ class Engine:
                 answer = self.store.begin(new_id(), asked.conversation_id, kind, agent.backend, model,
                                           asked.opens)
                 on_start(answer)
-            recorder = Recorder(self.store, self.events, answer.id, self.vault.mask)
+            recorder = Recorder(self.store, self.events, answer.id, self.vault.mask, hidden=hidden_lines(agent))
             sessions: set[tuple[str, str]] = set()
 
             def prompt() -> str:
                 """A session that knows nothing of what was already done is told of it, after an error too."""
                 done = self.store.actions(answer.id)
-                if not done or (turn.session is not None and not turn.run.compacted):
-                    return asked.prompt
-                return prompts.FALLBACK.format(actions=context.actions(done), prompt=asked.prompt)
+                goes_on = bool(done) and turn.session is not None and not turn.run.compacted
+                text = asked.prompt if not done or goes_on else prompts.FALLBACK.format(
+                    actions=context.actions(done), prompt=asked.prompt)
+                if not asked.opening:
+                    return text
+                return context.not_a_command(text if goes_on else f"{asked.opening}\n\n{text}", turn.backend,
+                                             self.config.tz)
 
             def attempt(name: str, model: str | None) -> Turn:
                 def on_session(cli_id: str | None) -> None:
@@ -419,7 +424,8 @@ class Engine:
         the right one. `files` is what the agent read at the start."""
         turn, conversation_id = running.turn, answer.conversation_id
         ended = self.store.message(answer.id)
-        if ended and ended.text.strip() == prompts.SILENT and ended.position == answer.position:  # or it sent something
+        if (ended and ended.text.strip() == prompts.SILENT and ended.position == answer.position  # or it sent something
+                and not agent.neutral):
             return False
         name, measured = turn.backend.name, turn.run.context
         if not turn.session or self.store.busy(conversation_id) or self.store.session(conversation_id, agent.id, name):

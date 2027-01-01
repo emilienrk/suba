@@ -63,6 +63,18 @@ final class NeutralTests: TrialCase {
         XCTAssert(discussion(name).waitForExistence(timeout: 5))
         try shoot("neutral-list")
 
+        // It begins by itself there too, and is kept with its prompt.
+        app.buttons["Nouvelle discussion"].tap()
+        let ghost = app.buttons["Discussion privée avec \(name)"]
+        XCTAssert(ghost.waitForExistence(timeout: 10))
+        try shoot("neutral-choice-private")
+        ghost.tap()
+        waitFor("Bonjour à toi")
+        XCTAssert(app.staticTexts["Effacée quand tu quittes"].exists)
+        write("SAY secret")
+        waitFor("secret")
+        try shoot("neutral-private")
+
         relaunch(page: "suba://settings/")
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
         reach(row)

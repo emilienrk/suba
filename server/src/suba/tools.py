@@ -111,12 +111,9 @@ class Tools:
         words = ("name", "schedule", "prompt", "command", "text", "runs")
         given: dict[str, Any] = {key: str(arguments[key]) for key in words if arguments.get(key)}
         other = arguments.get("agent")
-        chosen = self._store.agent(str(other)) if other is not None else None
-        if other is not None and chosen is None:
+        if other is not None and self._store.agent(str(other)) is None:
             known = ", ".join(one.id for one in self._store.agents())
             raise ValueError(f"there is no agent {other!r} (known: {known})")
-        if chosen is not None and chosen.neutral:
-            raise ValueError(f"the agent {other!r} is neutral: it runs no task")
         for key, value in flags.items():
             if not isinstance(value, bool):
                 raise ValueError(f"{key}: expected true or false")

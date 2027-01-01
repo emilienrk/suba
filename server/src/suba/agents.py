@@ -183,6 +183,12 @@ class Agents:
         """Of a neutral agent, the first message of its conversations."""
         return read_text(self._source(agent, "SOUL.md")) or ("" if agent.neutral else prompts.DEFAULT_SOUL)
 
+    def opening(self, agent: Agent) -> str:
+        """What a neutral agent begins with. Raises ValueError when its file is gone."""
+        if text := self.instructions(agent).strip():
+            return text
+        raise ValueError("this neutral agent has lost its first message: write it again on its page")
+
     def set_instructions(self, agent: Agent, text: str) -> None:
         write_if_changed(self._source(agent, "SOUL.md"), text.strip() + "\n")
 

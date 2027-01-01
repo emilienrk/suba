@@ -73,11 +73,8 @@ class Admin:
         paused = values.pop("paused", None)
         if "agent" in values:
             values["agent_id"] = values.pop("agent")
-            agent = self._store.agent(values["agent_id"]) if values["agent_id"] is not None else None
-            if values["agent_id"] is not None and agent is None:
+            if values["agent_id"] is not None and self._store.agent(values["agent_id"]) is None:
                 raise Refused("not_found", f"there is no agent {values['agent_id']!r}")
-            if agent is not None and agent.neutral:
-                raise Refused("invalid", "agent: a neutral one runs no task")
         try:
             if values:
                 task = self._scheduler.update(task, values)

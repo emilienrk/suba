@@ -118,6 +118,8 @@ final class ChatModel {
     /// There is nothing before it, on the server either.
     @ObservationIgnored private var isWhole = false
     @ObservationIgnored private var justSent: String?
+    /// See `Router.Chat.begins`.
+    @ObservationIgnored private let begins: String?
     /// Incognito: sent again, the same words keep their id, in case the server has them.
     @ObservationIgnored private var attempt: OutgoingMessage?
     @ObservationIgnored private var isKept = false
@@ -127,9 +129,9 @@ final class ChatModel {
     /// From here to the first frame with messages, which the list ends.
     @ObservationIgnored var opening: OSSignpostIntervalState?
 
-    init(id: String, first: Conversation.Choice, client: Client, attachments: Attachments, isIncognito: Bool = false) {
+    init(id: String, first: Conversation.Choice, client: Client, attachments: Attachments, isIncognito: Bool = false, begins: String? = nil) {
         opening = Self.signposter.beginInterval("Open")
-        (self.id, self.client, self.isIncognito) = (id, client, isIncognito)
+        (self.id, self.client, self.isIncognito, self.begins) = (id, client, isIncognito, begins)
         files = isIncognito ? client.incognitoFiles(id) : client.files
         self.first = first
         draft = Draft(id, isIncognito ? nil : client.store)
@@ -205,7 +207,12 @@ final class ChatModel {
     }
 
     private func followRoom() -> Task<Void, Never> {
-        entering = Task { [client, id, first] in try? await client.openIncognito(id, first) }  // each message tries again
+        entering = Task { [client, id, first, begins] in
+            try? await client.openIncognito(id, first)  // each message tries again
+            if let begins, let agent = client.agent(first.agent) {
+                try? await client.sendIncognito(OutgoingMessage(id: begins, openingWith: agent), to: id)
+            }
+        }
         return Task { [weak self, id, client] in
             // Without a network there is no room, and the conversation ends all the same when the app was away for too long.
             var wasShown = false, wasThere = false
@@ -458,10 +465,7 @@ final class ChatModel {
     /// Nothing was said yet: it can still become private, or stop being.
     var isNew: Bool { isEmpty && (isIncognito || conversation == nil) }
 
-    /// A neutral agent has no private conversation.
-    var offersIncognito: Bool { isNew && agent?.isNeutral != true }
-
-    var canTurn: Bool { offersIncognito && !errand.isRunning && !attachments.isPreparing && voice.isIdle }
+    var canTurn: Bool { isNew && !errand.isRunning && !attachments.isPreparing && voice.isIdle }
 
     /// What takes its place, private or not any more, with what was being written. Under another id, so that nothing on this
     /// iPhone leads to a private one. Null when it did not work, and this one goes on.
@@ -545,9 +549,7 @@ final class ChatModel {
     /// `/new`: with the same agent, and as private as this one.
     func startAnother() {
         draft.text = ""
-        let chat = Router.Chat(id: newID(), agent: choice.agent, isIncognito: isIncognito)
-        if let agent { client.begin(chat.id, with: agent) }
-        next = chat
+        next = .starting(with: choice.agent, isIncognito: isIncognito, client)
     }
 
     // MARK: Files

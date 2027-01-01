@@ -202,15 +202,16 @@ class Service:
         return {**self._view(message_id), "uploads": self._uploads(message_id)}
 
     def _opening(self, conversation_id: str, agent_id: str | None) -> tuple[str, str] | None:
-        """The title and the first message of a conversation about to begin, when a neutral agent has it."""
-        if self._store.conversation(conversation_id) is not None:
+        """The title and the first message of a conversation with a neutral agent, as long as it does not have it: it is
+        about to begin, it is incognito, or it only has what no agent wrote, such as the reminders of a task."""
+        conversation = self._store.conversation(conversation_id)
+        agent = self._existing_agent(conversation.agent_id if conversation else agent_id or self._agent(None))
+        if not agent.neutral or self._store.opening(conversation_id):
             return None
-        agent = self._existing_agent(agent_id or self._agent(None))
-        if not agent.neutral:
-            return None
-        if not (text := self._engine.agents.instructions(agent).strip()):
-            raise Refused("conflict", "this neutral agent has lost its first message")
-        return agent.name, text
+        try:
+            return agent.name, self._engine.agents.opening(agent)
+        except ValueError as problem:
+            raise Refused("conflict", str(problem)) from problem
 
     def _can_hold(self, conversation_id: str, text: str) -> bool:
         """Not for a sub-agent, whose mission the user corrects, nor for a command of the CLI, which never joins."""

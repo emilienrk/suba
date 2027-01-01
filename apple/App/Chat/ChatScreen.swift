@@ -25,7 +25,7 @@ struct ChatScreen: View {
             id: destination.id, first: .init(agent: destination.agent ?? client.agents.first?.id ?? ""), client: client,
             attachments: destination.isIncognito
                 ? Attachments(conversation: destination.id, client: client, isIncognito: true) : router.attachments(of: destination.id, client),
-            isIncognito: destination.isIncognito) }
+            isIncognito: destination.isIncognito, begins: destination.begins) }
         // Followed while it is open: another device may lock it in the middle of a reading.
         LockGate(isLocked: model.conversation?.locked == true) {
             ChatView(model: model, reveal: destination.message)
@@ -54,7 +54,7 @@ struct ChatView: View {
                 // One item, and pinned: with the largest texts, iOS would put them in a menu that does not show them.
                 ToolbarItem(placement: .topBarPinnedTrailing) {
                     HStack(spacing: 10) {
-                        if model.offersIncognito { IncognitoToggle(model: model, turn: turn) }
+                        if model.isNew { IncognitoToggle(model: model, turn: turn) }
                         DetailsButton(model: model)
                     }
                 }
