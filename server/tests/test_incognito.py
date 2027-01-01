@@ -45,6 +45,18 @@ class Screen:
         return self.texts()
 
 
+async def test_a_message_never_outlives_its_conversation(suba: Harness) -> None:
+    await suba.start()
+    client, screen = await suba.client(), Screen(suba)
+    sent = "/conversations/ghost/messages?hold=1&incognito=1"
+    await client.call("POST", "/incognito", {"id": "ghost"})
+    await client.call("POST", sent, {"id": "one", "text": "SAY yes"})
+    assert await screen.answered() == ["SAY yes", "yes"]
+    await client.call("DELETE", "/incognito/ghost")
+    await refused(client.call("POST", sent, {"id": "two", "text": "SAY no"}), "not_found", 404)
+    assert suba.store.conversation("ghost") is None
+
+
 @AGENTS
 async def test_nothing_is_left(suba: Harness, agent: str) -> None:
     suba.configure("TOKEN=very-secret-value\n", mcp_servers={"mail": {"url": "https://mail.example"}})

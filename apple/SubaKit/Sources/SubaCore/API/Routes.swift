@@ -200,9 +200,10 @@ extension API {
     }
 
     /// At once, without the outbox: nothing of it may be written on the iPhone.
-    public func sendIncognito(_ message: OutgoingMessage, to conversation: String) async throws -> [Upload] {
+    /// `onlyThere`: the server refuses when the incognito conversation is over, instead of beginning one that stays. An older one does not.
+    public func sendIncognito(_ message: OutgoingMessage, to conversation: String, onlyThere: Bool = false) async throws -> [Upload] {
         struct Answer: Decodable { var uploads: [Upload] }
-        let data = try await call(.post, Self.sending(to: conversation), body: message)
+        let data = try await call(.post, Self.sending(to: conversation) + (onlyThere ? "&incognito=1" : ""), body: message)
         return try Wire.decode(Answer.self, from: data).uploads
     }
 }

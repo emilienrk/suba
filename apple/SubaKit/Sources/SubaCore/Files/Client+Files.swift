@@ -74,7 +74,7 @@ extension Client {
             message.files = attachments.map(\.file)
             try uploads.keep(attachments)
         }
-        _ = try await api.sendIncognito(message, to: conversation)
+        _ = try await api.sendIncognito(message, to: conversation, onlyThere: true)
         Task { await uploads.accept(attachments.map(\.id)) }
     }
 

@@ -396,6 +396,8 @@ class Api:
     async def send(self, request: Request) -> Response:
         body = await _body(request, SentMessage)
         service, identifier = self._of(request, "conversation")
+        if request.query_params.get("incognito") == "1" and identifier not in self._incognito.rooms:
+            raise Refused("not_found", "this incognito conversation is over")  # or it would begin one that stays
         choice = {key: value for key in ("backend", "model", "effort") if (value := getattr(body, key)) is not None}
         return _reply(request, service.send(
             identifier, body.id, body.text, agent=body.agent, shared=body.shared, files=body.files,

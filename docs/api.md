@@ -257,7 +257,8 @@ listed in its place. Nothing happens for an id that is unknown or already delete
 
 ## Incognito
 
-`POST /incognito` `{"id", "agent"}`, then the routes above with that id. `POST /incognito/{id}/keep` makes it a
+`POST /incognito` `{"id", "agent"}`, then the routes above with that id. Send its messages with `&incognito=1`: `not_found` when it is over,
+instead of beginning a conversation that stays. `POST /incognito/{id}/keep` makes it a
 conversation like the others. `DELETE /incognito/{id}` forgets it, as do 15 minutes without a stream of a device
 that opened it.
 
