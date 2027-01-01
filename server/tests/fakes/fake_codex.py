@@ -57,8 +57,7 @@ def main() -> None:
     assert "--sandbox" not in arguments[offset:]
     command = arguments[offset]
     resumed = arguments[offset + 1] if command in ("resume", "fork") else None
-    log("codex", prompt, resumed, fork=command == "fork")
-    current = mode("codex")
+    current = log("codex", prompt, resumed, fork=command == "fork")
     if current == "lost" and resumed:
         print(f"Error: thread/resume: thread/resume failed: no rollout found for thread id {resumed} (code -32600)")
         sys.exit(1)

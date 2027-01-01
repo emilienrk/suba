@@ -63,11 +63,10 @@ def main() -> None:
     if prompt is None:
         prompt = json.loads(sys.stdin.readline())["message"]["content"]
     resumed = option("--conversation")
-    log("agy", prompt, resumed)
+    current = log("agy", prompt, resumed)
     conversation = resumed or str(uuid.uuid4())
     remember(sessions / f"{conversation}.db", conversation, prompt=prompt)
     emit({"event": "init", "conversation_id": conversation, "init": {}})
-    current = mode("agy")
     if prompt == "/compact":
         step(1, "checkpoint")
         return result(conversation, error=SATURATED)  # agy reports the conversation's last error

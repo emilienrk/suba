@@ -29,14 +29,17 @@ def once(name: str) -> bool:
     return True
 
 
-def log(agent: str, prompt: str, session: str | None, **more: object) -> None:
+def log(agent: str, prompt: str, session: str | None, **more: object) -> str:
+    """Returns the mode of this call, read before the test can see the call: it may then set the mode of the next one."""
+    current = mode(agent)
     entry = {"agent": agent, "args": sys.argv[1:], "prompt": prompt, "session": session, "env": dict(os.environ),
              "cwd": os.getcwd(), **more}
     with (DIRECTORY / "calls.jsonl").open("a") as file:
         file.write(json.dumps(entry) + "\n")
-    if mode(agent) == "crash":
+    if current == "crash":
         print("panic: something broke", flush=True)
         sys.exit(2)
+    return current
 
 
 def emit(event: dict) -> None:

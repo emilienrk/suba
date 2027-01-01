@@ -155,7 +155,7 @@ def main() -> None:
         return
     prompt, given, fork = sys.stdin.read(), option("--session"), "--fork" in arguments
     connected = [row[0] for row in database.execute("SELECT provider FROM credential WHERE active")]
-    log("opencode", prompt, given, fork=fork, connected=connected)
+    current = log("opencode", prompt, given, fork=fork, connected=connected)
     session = given if given and not fork else f"ses_{uuid.uuid4().hex[:26]}"
 
     database.execute("INSERT INTO said VALUES (?, ?)", (session, prompt))
@@ -168,7 +168,6 @@ def main() -> None:
         event("step_finish", part={"type": "step-finish", "reason": reason, "cost": 0,
                                    "tokens": {"input": 10, "output": 5, "reasoning": 0, "cache": {"read": 0, "write": 0}}})
 
-    current = mode("opencode")
     if current == "lost" and given:
         session = ""
         event("error", error={"type": "unknown", "message": "Session not found"})

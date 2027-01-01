@@ -76,8 +76,8 @@ def main() -> None:
         transcript(copy).write_text("".join(f"{line}\n" for line in lines[:end + 1]))
         emit({"type": "system", "subtype": "init", "session_id": copy})
         return result("", copy)
-    log("claude", prompt, resumed, fork=fork)
-    if mode("claude") == "lost" and resumed:
+    current = log("claude", prompt, resumed, fork=fork)
+    if current == "lost" and resumed:
         emit({"type": "result", "subtype": "error_during_execution", "is_error": True, "result": "",
               "errors": [f"No conversation found with session ID: {resumed}"]})
         sys.exit(1)
@@ -86,7 +86,7 @@ def main() -> None:
     emit({"type": "system", "subtype": "init", "session_id": session})
     emit({"type": "rate_limit_event", "rate_limit_info": {
         "status": "allowed", "unifiedWindows": {"five_hour": {"utilization": 0.42, "resetsAt": 1893456000}}}})
-    if mode("claude") == "quota":
+    if current == "quota":
         emit({"type": "assistant", "message": {"model": "<synthetic>", "usage": {"input_tokens": 0, "output_tokens": 0},
               "content": [{"type": "text", "text": "You've hit your session limit"}]}})
         emit({"type": "result", "subtype": "success", "is_error": True, "result": "You've hit your session limit"})
@@ -96,46 +96,46 @@ def main() -> None:
         result("", session)
         sys.stdin.read()
         return
-    if mode("claude") == "overloaded" and once("claude-overloaded"):
+    if current == "overloaded" and once("claude-overloaded"):
         emit({"type": "result", "subtype": "success", "is_error": True, "result": "API Error: 529 overloaded"})
         return
     server = json.loads(Path(option("--mcp-config")).read_text())["mcpServers"].get("suba", {})
     emit({"type": "stream_event", "event": {"type": "message_start"}})
     emit({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Looking."}}})
-    if mode("claude") == "overloaded-after-text" and once("overloaded-after-text"):
+    if current == "overloaded-after-text" and once("overloaded-after-text"):
         emit({"type": "result", "subtype": "success", "is_error": True, "result": "API Error: 529 overloaded"})
         return
-    if mode("claude") != "updated-no-tool":
+    if current != "updated-no-tool":
         emit({"type": "assistant", "message": {"id": f"msg_1_{session}", "model": "claude-test", "usage": {"input_tokens": 900, "output_tokens": 100}, "content": [
             {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls projects"}}]}})
-    if mode("claude") in ("odd", "updated-odd"):
+    if current in ("odd", "updated-odd"):
         emit({"type": "assistant", "message": "hunter2"})
-    work(mode("claude"))
+    work(current)
     emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}})
-    for current, error in (("full-after-action", "Prompt is too long"), ("overloaded-after-action", "API Error: 529 overloaded")):
-        if mode("claude") == current and once(current):
+    for when, error in (("full-after-action", "Prompt is too long"), ("overloaded-after-action", "API Error: 529 overloaded")):
+        if current == when and once(when):
             emit({"type": "result", "subtype": "success", "is_error": True, "result": error})
             return
-    if mode("claude") == "fails-after-action":
+    if current == "fails-after-action":
         emit({"type": "result", "subtype": "success", "is_error": True, "result": "something broke"})
         return
     text = answer(prompt, server)
-    joined = read_joined() if mode("claude") == "steer" else []
+    joined = read_joined() if current == "steer" else []
     text += "".join(f" ALSO {message}" for message in joined)
     emit({"type": "stream_event", "event": {"type": "message_start"}})
     emit({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": text}}})
     for message in joined:
         answer(message, server)
-    if mode("claude") == "child":
+    if current == "child":
         leave_child()
-    background = mode("claude") if mode("claude") in ("local_agent", "local_bash") else ""
+    background = current if current in ("local_agent", "local_bash") else ""
     if background:
         emit({"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": "b1", "task_type": background}]})
     anchor = str(uuid.uuid4())
     remember(transcript(session), session, uuid=anchor, answer=text)
     emit({"type": "assistant", "uuid": anchor, "message": {"id": f"msg_2_{session}", "content": [], "model": "claude-test",
           "usage": {"input_tokens": 1000, "cache_read_input_tokens": 500, "cache_creation_input_tokens": 400, "output_tokens": 100}}})
-    if mode("claude") == "odd-end":
+    if current == "odd-end":
         emit({"type": "result", "subtype": "success", "is_error": False, "result": {"text": "hunter2"}})
         sys.stdin.read()
         return
