@@ -186,6 +186,24 @@ import Testing
         #expect(memory.history.prefix(3).map(\.agent) == ["coach", "coach", nil])
     }
 
+    @Test func whatTheAgentsConsumed() throws {
+        func row(_ day: String, _ agent: String, _ input: Int, estimated: Bool = false) -> String {
+            #"{"day": "\#(day)", "agent": "\#(agent)", "backend": "claude", "model": "opus", "input": \#(input), "output": 10, "cache_read": 5000, "cache_write": 100, "estimated": \#(estimated)}"#
+        }
+        let history: UsageHistory = try Wire.decode(from: Data("""
+            {"today": "2026-03-30", "rows": [\(row("2026-03-01", "coach", 7)), \(row("2026-03-28", "coach", 1)), \(row("2026-03-30", "", 900)),
+            \(row("2026-03-30", "coach", 2, estimated: true)), \(row("2026-03-30", "assistant", 113))]}
+            """.utf8))
+        let week = history.last(7)  // with the night when the clocks go forward
+        #expect(week.days == (24...30).map { "2026-03-\($0)" })
+        #expect(week.amounts.map(\.fresh) == [0, 0, 0, 0, 111, 0, 1345])
+        #expect(week.agents.map(\.id) == ["", "assistant", "coach"] && week.agents.map(\.amount.fresh) == [1010, 223, 223])
+        #expect(week.agents.map(\.amount.isEstimated) == [false, false, true])
+        #expect(week.total == .init(input: 1416, output: 40, cacheRead: 20000, isEstimated: true))
+        let month = history.last(30)
+        #expect(month.days.first == "2026-03-01" && month.amounts[0].fresh == 117 && month.total.output == 50)
+    }
+
     @Test(arguments: [
         ("5 h", "5 heures"), ("week", "Semaine"), ("Gemini: weekly", "Gemini, semaine"), ("Go · 5 h", "Go, 5 heures"),
         ("Go · month", "Go, mois"), ("seven_day_opus", "Semaine, opus"), ("300 min", "300 min"),

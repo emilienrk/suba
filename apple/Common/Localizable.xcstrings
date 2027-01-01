@@ -186,6 +186,12 @@
     "2. Sur l’autre appareil, ouvre Suba et scanne-le." : {
 
     },
+    "7 jours" : {
+
+    },
+    "30 jours" : {
+
+    },
     "A échoué %@" : {
 
     },
@@ -247,6 +253,9 @@
 
     },
     "Agent" : {
+
+    },
+    "Agents supprimés" : {
 
     },
     "Agents" : {
@@ -481,6 +490,9 @@
 
     },
     "Ça n’a pas marché. Un vocal déjà enregistré n’est pas perdu." : {
+
+    },
+    "Cache lu" : {
 
     },
     "Cacher" : {
@@ -874,6 +886,12 @@
     "Enregistrer un vocal" : {
 
     },
+    "Entrée" : {
+
+    },
+    "Entrée et sortie" : {
+
+    },
     "Enveloppe" : {
 
     },
@@ -1168,6 +1186,9 @@
 
     },
     "Jeter ce qui est dicté" : {
+
+    },
+    "jetons" : {
 
     },
     "Joindre au message" : {
@@ -1615,6 +1636,9 @@
     "Pages" : {
 
     },
+    "Par agent" : {
+
+    },
     "Par défaut" : {
 
     },
@@ -1685,6 +1709,9 @@
 
     },
     "Patte" : {
+
+    },
+    "Période" : {
 
     },
     "Personne" : {
@@ -2065,6 +2092,9 @@
     "Sons" : {
 
     },
+    "Sortie" : {
+
+    },
     "Sortir du dossier" : {
 
     },
@@ -2206,6 +2236,9 @@
     "Ton serveur est trop ancien pour choisir une voix." : {
 
     },
+    "Ton serveur est trop ancien pour compter les jetons." : {
+
+    },
     "Ton serveur est trop ancien pour les lister." : {
 
     },
@@ -2222,6 +2255,9 @@
 
     },
     "Ton vocal part…" : {
+
+    },
+    "Total" : {
 
     },
     "Touche le micro pour dicter, maintiens-le pour un vocal." : {

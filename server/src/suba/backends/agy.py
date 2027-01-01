@@ -7,7 +7,7 @@ from typing import Any, ClassVar
 
 from ..process import ANSI
 from ..run import NO_OWN_AGENTS, Access, Failure, Run
-from ..usage import Context, Window, count
+from ..usage import Context, Tokens, Window, count
 from .base import Backend, describe, text_of
 
 _MAX_ARGUMENT = 100_000  # bytes: Linux limits one argument to 128 KiB
@@ -108,11 +108,16 @@ class Agy(Backend):
     def _on_step(self, run: Run, step: dict[str, Any]) -> None:
         kind, state = step.get("step_type"), step.get("state")
         index = int(step.get("step_index") or 0)
+        if isinstance(usage := step.get("usage"), dict):
+            # Its cache is not in its input, and its reasoning is in its output. The usage of a result is not read: it
+            # is that of the whole session.
+            new, output, read = (count(usage.get(f"{name}_tokens")) or 0 for name in ("input", "output", "cache_read"))
+            run.spent.requests["", str(index)] = run.context.model or run.model or "", Tokens(new, output, read)
+        run.spent.partial = run.spent.partial or "subagent_info" in step  # it says nothing of what they consume
         if kind == "checkpoint" and state == "DONE":
             run.compacted = True
             run.context = Context(run.context.model)
         elif kind == "agent_response":
-            usage = step.get("usage")
             if isinstance(usage, dict) and (tokens := count(usage.get("input_tokens"))) is not None:
                 run.context = Context(run.context.model, tokens + (count(usage.get("output_tokens")) or 0),
                                       count(usage.get("context_window")), estimated=True)

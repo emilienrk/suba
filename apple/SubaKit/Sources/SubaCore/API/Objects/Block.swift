@@ -68,6 +68,8 @@ public struct Block: Codable, Identifiable, Equatable, Sendable {
         public struct Series: Codable, Equatable, Sendable {
             public var name: String
             public var values: [Double?]
+
+            public init(name: String, values: [Double?]) { (self.name, self.values) = (name, values) }
         }
 
         public var kind: Kind
@@ -75,6 +77,10 @@ public struct Block: Codable, Identifiable, Equatable, Sendable {
         public var unit: String
         public var x: [String]
         public var series: [Series]
+
+        public init(kind: Kind, title: String, unit: String, x: [String], series: [Series]) {
+            (self.kind, self.title, self.unit, self.x, self.series) = (kind, title, unit, x, series)
+        }
     }
 
     public struct Secret: Codable, Equatable, Sendable {

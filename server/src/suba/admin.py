@@ -12,6 +12,7 @@ import tempfile
 from collections.abc import Coroutine
 from contextlib import closing
 from dataclasses import asdict
+from datetime import datetime, timedelta
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
@@ -38,6 +39,7 @@ logger = logging.getLogger(__name__)
 _WEBHOOK_NAME = re.compile(r"[A-Za-z0-9_-]{1,48}")
 _MAX_WAITING = 20
 _SHORTEST_SECRET = 16
+_MOST_DAYS = 366
 
 
 class Admin:
@@ -221,6 +223,13 @@ class Admin:
 
     def usage(self) -> dict[str, Any]:
         return self._quotas.view()
+
+    def usage_history(self, days: int) -> dict[str, Any]:
+        """What the agents consumed during these last days, today included."""
+        if not 1 <= days <= _MOST_DAYS:
+            raise Refused("invalid", f"days: expected 1 to {_MOST_DAYS}")
+        today = datetime.now(self._config.tz).date()
+        return {"today": today.isoformat(), "rows": self._store.usage_since(str(today - timedelta(days=days - 1)))}
 
     def _backend(self, name: str) -> Any:
         if name not in self._engine.installed:

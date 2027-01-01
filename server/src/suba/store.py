@@ -17,6 +17,7 @@ from typing import Any, TypeVar
 from . import blocks, cron, db
 from .attachments import NewFile, disk_name, parts_of
 from .events import Event
+from .usage import Tokens
 from .wire import loads
 
 TITLE_CHARS = 60
@@ -337,6 +338,11 @@ _Row = TypeVar("_Row", Agent, Conversation, Message, Device, Task, Step, Session
                MemoryChange)
 
 
+_ADD_USAGE = """INSERT INTO usage {rows} ON CONFLICT DO UPDATE SET
+    input = input + excluded.input, output = output + excluded.output, cache_read = cache_read + excluded.cache_read,
+    cache_write = cache_write + excluded.cache_write, estimated = max(estimated, excluded.estimated)"""
+
+
 class Store:
     def __init__(self, path: Path | None, publish: Callable[[Event], None], folder: Path | None = None) -> None:
         """Without a path, nothing is written on the disk. `folder` is where the files are: next to the database."""
@@ -538,6 +544,11 @@ class Store:
             self._db.execute("DELETE FROM agents WHERE id = ?", (identifier,))
             # They quote the user, and another agent may get the same id.
             self._db.execute("DELETE FROM memory_changes WHERE agent_id = ?", (identifier,))
+            # What it consumed still counts, under no name.
+            self._db.execute(_ADD_USAGE.format(
+                rows="SELECT day, '', backend, model, input, output, cache_read, cache_write, estimated FROM usage "
+                     "WHERE agent_id = ?"), (identifier,))
+            self._db.execute("DELETE FROM usage WHERE agent_id = ?", (identifier,))
             self._deleted.append(("agent", identifier))
 
     # ── conversations ──
@@ -1525,6 +1536,19 @@ class Store:
         with self.write():
             self._db.execute("DELETE FROM devices WHERE id = ?", (identifier,))
             self._deleted.append(("device", identifier))
+
+    # ── what the agents consume ──
+
+    def add_usage(self, day: str, agent_id: str, backend: str, model: str, tokens: Tokens) -> None:
+        self._db.execute(_ADD_USAGE.format(rows="VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"),
+                         (day, agent_id if self.agent(agent_id) else "", backend, model, tokens.input, tokens.output,
+                          tokens.cache_read, tokens.cache_write, int(tokens.estimated)))
+
+    def usage_since(self, first: str) -> list[dict[str, Any]]:
+        """Since this day, the oldest first."""
+        return [{**dict(row), "estimated": bool(row["estimated"])} for row in self._db.execute(
+            "SELECT day, agent_id AS agent, backend, model, input, output, cache_read, cache_write, estimated "
+            "FROM usage WHERE day >= ? ORDER BY day, agent_id, backend, model", (first,))]
 
     # ── from one store to another ──
 

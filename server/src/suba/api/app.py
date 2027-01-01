@@ -295,6 +295,7 @@ class Api:
             route("PATCH", "/memory", self.change_memory),
             route("POST", "/memory/changes/{id}/undo", self.undo_memory),
             route("GET", "/usage", self.usage),
+            route("GET", "/usage/history", self.usage_history),
             route("GET", "/backends/{name}/login", self.login),
             route("POST", "/backends/{name}/login", self.start_login),
             route("POST", "/backends/{name}/login/code", self.give_login_code),
@@ -578,6 +579,10 @@ class Api:
 
     async def usage(self, request: Request) -> Response:
         return _reply(request, self._admin.usage())
+
+    async def usage_history(self, request: Request) -> Response:
+        days = _number(request, "days")
+        return _reply(request, self._admin.usage_history(30 if days is None else days))
 
     async def login(self, request: Request) -> Response:
         return _reply(request, self._admin.login(request.path_params["name"]))

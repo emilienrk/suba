@@ -331,6 +331,11 @@ extension API {
         try await get("/usage")
     }
 
+    /// `notFound`: the server is older than this.
+    public func usageHistory(days: Int) async throws -> UsageHistory {
+        try await get("/usage/history", query: ["days": String(days)])
+    }
+
     public func voices() async throws -> [ServerVoice] {
         struct Answer: Decodable { var voices: [ServerVoice] }
         let answer: Answer = try await get("/voices")

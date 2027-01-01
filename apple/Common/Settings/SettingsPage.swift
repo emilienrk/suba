@@ -5,14 +5,14 @@ import SwiftUI
 /// A page of the settings. Each one has its file in this folder.
 enum SettingsPage: Hashable {
     case agent(String), newAgent
-    case application, models, modelsOf(String), notifications, permissions, usage, secrets, memory, memoryHistory, tidying, devices, server
+    case application, models, modelsOf(String), notifications, permissions, usage, usageHistory, secrets, memory, memoryHistory, tidying, devices, server
     case secret(String, SecretKind = .variable)
     case tools, tool(Tool)
 
     /// `suba://settings/<name>`.
     init?(link: String) {
         let pages: [String: SettingsPage] = [
-            "application": .application, "models": .models, "notifications": .notifications, "permissions": .permissions, "usage": .usage, "secrets": .secrets, "tools": .tools,
+            "application": .application, "models": .models, "notifications": .notifications, "permissions": .permissions, "usage": .usage, "usage-history": .usageHistory, "secrets": .secrets, "tools": .tools,
             "memory": .memory, "memory-history": .memoryHistory, "tidying": .tidying, "devices": .devices, "server": .server,
         ]
         guard let page = pages[link] else { return nil }

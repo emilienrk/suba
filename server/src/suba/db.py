@@ -364,6 +364,20 @@ ALTER TABLE files ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0;
 """, """\
 -- 1: it waits for the end of the answer being written, instead of joining it.
 ALTER TABLE messages ADD COLUMN held INTEGER NOT NULL DEFAULT 0;
+""", """\
+-- What was consumed each day. Nothing says in which conversation, and nothing comes from an incognito one.
+CREATE TABLE usage (
+    day         TEXT NOT NULL,                  -- in the time zone of the configuration, such as 2026-01-31
+    agent_id    TEXT NOT NULL,                  -- '': agents that were deleted, whose days stay
+    backend     TEXT NOT NULL,
+    model       TEXT NOT NULL,                  -- '': the one that the CLI chose
+    input       INTEGER NOT NULL,               -- none of these counts holds another one
+    output      INTEGER NOT NULL,
+    cache_read  INTEGER NOT NULL,
+    cache_write INTEGER NOT NULL,
+    estimated   INTEGER NOT NULL,               -- 1: at least this, as the CLI did not tell it all
+    PRIMARY KEY (day, agent_id, backend, model)
+) STRICT, WITHOUT ROWID;
 """)
 
 

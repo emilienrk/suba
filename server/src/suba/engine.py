@@ -7,6 +7,7 @@ from collections import deque
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, contextmanager
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from typing import Any, Protocol
 
 from . import context, prompts, reports
@@ -179,6 +180,7 @@ class Engine:
                 await turn.execute()
             finally:
                 turn.env = {}
+                self._count(turn, agent)
 
     def start(self) -> None:
         """Answer what was waiting when the server stopped."""
@@ -431,9 +433,21 @@ class Engine:
             if secrets:
                 await self.execute(turn, agent)
             else:
-                await turn.execute()
+                try:
+                    await turn.execute()
+                finally:
+                    self._count(turn, agent)
         self.note_quota(turn)
         return files
+
+    def _count(self, turn: Turn, agent: Agent) -> None:
+        """Add what a turn consumed to the totals of the day, however it ended."""
+        try:
+            day = datetime.now(self.config.tz).date().isoformat()
+            for model, tokens in (one for spent in turn.spent for one in spent.items()):
+                self.store.add_usage(day, agent.id, turn.backend.name, model, tokens)
+        except Exception:  # a count is never worth an answer
+            logger.exception("what a turn of %s consumed is not counted", turn.backend.name)
 
     def note_quota(self, turn: Turn) -> None:
         """Claude only says how much is used during its turns. See Quotas."""

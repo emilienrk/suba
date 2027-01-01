@@ -102,7 +102,7 @@ def main() -> None:
     emit({"type": "stream_event", "event": {"type": "message_start"}})
     emit({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Looking."}}})
     if mode("claude") != "updated-no-tool":
-        emit({"type": "assistant", "message": {"model": "claude-test", "usage": {"input_tokens": 900, "output_tokens": 100}, "content": [
+        emit({"type": "assistant", "message": {"id": f"msg_1_{session}", "model": "claude-test", "usage": {"input_tokens": 900, "output_tokens": 100}, "content": [
             {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls projects"}}]}})
     if mode("claude") in ("odd", "updated-odd"):
         emit({"type": "assistant", "message": "hunter2"})
@@ -122,13 +122,17 @@ def main() -> None:
         emit({"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": "b1", "task_type": background}]})
     anchor = str(uuid.uuid4())
     remember(transcript(session), session, uuid=anchor, answer=text)
-    emit({"type": "assistant", "uuid": anchor, "message": {"content": [], "model": "claude-test",
+    emit({"type": "assistant", "uuid": anchor, "message": {"id": f"msg_2_{session}", "content": [], "model": "claude-test",
           "usage": {"input_tokens": 1000, "cache_read_input_tokens": 500, "cache_creation_input_tokens": 400, "output_tokens": 100}}})
     if mode("claude") == "odd-end":
         emit({"type": "result", "subtype": "success", "is_error": False, "result": {"text": "hunter2"}})
         sys.stdin.read()
         return
-    result(text, session, modelUsage={"claude-test": {"contextWindow": 8000, "inputTokens": 50000}})
+    # The usage of the turn, and that of the whole session: the latter holds what came before it was resumed.
+    result(text, session, usage={"input_tokens": 1900, "output_tokens": 300, "cache_read_input_tokens": 500,
+                                 "cache_creation_input_tokens": 400},
+           modelUsage={"claude-test": {"contextWindow": 8000, "inputTokens": 50000 if resumed else 1900, "outputTokens": 300,
+                                       "cacheReadInputTokens": 500, "cacheCreationInputTokens": 400}})
     if background:
         report_later(background, session)
     sys.stdin.read()  # like the real one: it exits once its input ends

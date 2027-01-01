@@ -164,7 +164,7 @@ your server. It can suggest an answer, which only you can send.
 | **Application** | Theme, vibrations, the last message in the list, language of the dictation, speed of the reading, photos in full size. |
 | **Modèles** | For each CLI, the models to pin or to hide, and the usual effort. |
 | **Notifications**, **Autorisations** | What this iPhone rings for, and what iOS lets the app do. |
-| **Quotas** | What is left of each subscription, and the button that signs a CLI in. |
+| **Quotas** | What is left of each subscription, and the button that signs a CLI in. **Historique** shows the tokens that your agents consumed each day. `≈` means at least this: a CLI does not tell everything, such as what its own agents consume. |
 | **Secrets** | Their names, and the agents that have each one: a variable, a text of several lines, or a file. |
 | **Outils** | The skills and the MCP servers, and who uses them. First of them, [Suba itself](#an-agent-that-runs-suba). |
 | **Mémoire** | [Each fact](#memory), and the history of the changes. |

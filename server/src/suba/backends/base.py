@@ -15,7 +15,7 @@ from ..config import Config
 from ..paths import Paths
 from ..process import agent_environment, capture
 from ..run import Access, Action, Failure, Run
-from ..usage import Context, Window
+from ..usage import Context, Tokens, Window
 
 _PARAMETERS = ("command", "CommandLine", "file_path", "filePath", "AbsolutePath", "TargetFile", "url", "Url", "query",
                "Query", "pattern", "Pattern", "path", "SearchPath", "DirectoryPath", "name", "skill", "description",
@@ -79,6 +79,12 @@ class Backend(ABC):
     def input_line(self, prompt: str, message: str = "") -> str:
         """A message for a CLI with live_input. With an id, a UUID, the CLI says when it is read: see Run.on_read."""
         raise NotImplementedError
+
+    async def spent(self, run: Run) -> dict[str, Tokens]:
+        """What a run that is over consumed, by model. "" is the CLI's own choice of a model."""
+        if run.result is None:  # it was cut in the middle of a request, which is never told
+            run.spent.partial = True
+        return run.spent.by_model()
 
     # ── understanding its failures ──
 

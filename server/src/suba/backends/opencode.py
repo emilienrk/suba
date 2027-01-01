@@ -13,7 +13,7 @@ from ..agents import opencode_rules
 from ..config import Config
 from ..paths import Paths
 from ..run import Access, Failure, Run
-from ..usage import Context, Window, count
+from ..usage import Context, Tokens, Window, count
 from .base import Backend, describe, rewrite_database, text_of
 
 _NO_VARIANT = re.compile(r"Variant unavailable for (\S+): (\S+)")
@@ -92,11 +92,14 @@ class OpenCode(Backend):
             run.add_text(separator + text_of(part, "text"))
         elif kind == "tool_use":
             state = part.get("state") or {}
-            run.tool_ended(str(part.get("id")), ok=state.get("status") != "error",
-                           action=describe(part.get("tool"), state.get("input")))
+            action = describe(part.get("tool"), state.get("input"))
+            run.tool_ended(str(part.get("id")), ok=state.get("status") != "error", action=action)
+            run.spent.partial = run.spent.partial or action.kind == "agent"  # its agents have sessions of their own
             run.at_boundary = False  # other calls of the same step may still run
         elif kind == "step_finish":
             tokens = part.get("tokens")
+            if isinstance(tokens, dict):
+                run.spent.add((run.model or "").partition("#")[0], _tokens(tokens))
             if isinstance(tokens, dict) and (used := count(tokens.get("input"))) is not None:
                 cache = tokens.get("cache")
                 if isinstance(cache, dict):
@@ -156,3 +159,11 @@ class OpenCode(Backend):
         code, output = await self.query("models", "--standalone")
         lines = [line.strip() for line in output.splitlines()] if code == 0 else []
         return {line: line for line in lines if re.fullmatch(r"\S+/\S+", line)}
+
+
+def _tokens(step: dict[str, Any]) -> Tokens:
+    """Those of one step, which is one request. Its reasoning is not in its output, nor its cache in its input."""
+    cache = step.get("cache")
+    cache = cache if isinstance(cache, dict) else {}
+    return Tokens(count(step.get("input")) or 0, (count(step.get("output")) or 0) + (count(step.get("reasoning")) or 0),
+                  count(cache.get("read")) or 0, count(cache.get("write")) or 0)

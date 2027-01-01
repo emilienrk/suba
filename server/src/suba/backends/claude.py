@@ -5,13 +5,14 @@ import json
 import os
 import re
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, ClassVar
 
 from ..agents import claude_mcp_config, claude_settings
 from ..files import remove_all
 from ..run import Access, Failure, Run
-from ..usage import Context, Window, count
+from ..usage import Context, Tokens, Window, count
 from .base import Backend, describe, text_of
 
 # Tools that need a person in front of the terminal, or that die with the process.
@@ -80,9 +81,13 @@ class Claude(Backend):
             inner = event.get("event") or {}
             if inner.get("type") == "message_start":
                 run.model_answers()
+                _count_request(run, inner.get("message") or {})
+            elif inner.get("type") == "message_delta":
+                _count_output(run, inner.get("usage") or {})
             elif (inner.get("delta") or {}).get("type") == "text_delta":
                 run.add_text(inner["delta"].get("text", ""))
         elif kind == "assistant":
+            _count_request(run, event.get("message") or {}, str(event.get("parent_tool_use_id") or ""))
             if not event.get("parent_tool_use_id"):
                 run.anchor = str(event.get("uuid") or run.anchor)
                 message = event.get("message") or {}
@@ -111,6 +116,7 @@ class Claude(Backend):
             model = models.get(run.context.model)
             if isinstance(model, dict):
                 run.context.limit = count(model.get("contextWindow"))
+        _count_result(run, event)
         if event.get("is_error") or event.get("subtype") != "success":
             errors = "; ".join(str(error) for error in event.get("errors") or ())
             run.finish(False, error=errors or str(event.get("result") or event.get("subtype")))
@@ -188,6 +194,56 @@ def _rights(run: Run) -> list[str]:
         rights = ["--permission-mode", "dontAsk", "--tools", ",".join(["Read", *(web if access.web else [])]),
                   "--allowedTools", ",".join(allowed)]
     return [*rights, "--disallowedTools", ",".join(refused)]
+
+
+# What it consumed. Each message comes several times, with the same id and usage, and an output that has only begun.
+# A result gives the usage of its own turn, without the agents of the CLI. It also has `modelUsage`, with these agents,
+# but for the whole session: that is the usage of the run only when the session is new.
+
+
+def _count_request(run: Run, message: dict[str, Any], agent: str = "") -> None:
+    usage, name = message.get("usage"), message.get("id")
+    if not name or not isinstance(usage, dict) or message.get("model") == _NO_MODEL:
+        return
+    known = run.spent.requests.get((agent, name))
+    tokens = _tokens(usage)
+    output = max(tokens.output, known[1].output if known else 0)
+    run.spent.requests[agent, name] = _model(message.get("model")), replace(tokens, output=output, estimated=True)
+
+
+def _count_output(run: Run, usage: dict[str, Any]) -> None:
+    """The end of the last message: only now does it say how long it is."""
+    last = next((key for key in reversed(run.spent.requests) if not key[0]), None)
+    if last and (output := count(usage.get("output_tokens"))) is not None:
+        model, tokens = run.spent.requests[last]
+        run.spent.requests[last] = model, replace(tokens, output=max(tokens.output, output))
+
+
+def _count_result(run: Run, event: dict[str, Any]) -> None:
+    spent, models, usage = run.spent, event.get("modelUsage"), event.get("usage")
+    session = {_model(name): _tokens(one) for name, one in models.items() if isinstance(one, dict)} \
+        if isinstance(models, dict) else {}
+    if run.session is None and any(session.values()):
+        spent.totals = session  # it holds those of the former results of this run
+        spent.requests.clear()
+    elif isinstance(usage, dict) and (tokens := _tokens(usage)):
+        spent.add(_model(run.context.model), tokens)
+        for key in [key for key in spent.requests if not key[0]]:
+            del spent.requests[key]
+        spent.partial = spent.partial or run.compacted  # it does not hold the summary either
+
+
+def _tokens(usage: dict[str, Any]) -> Tokens:
+    """`modelUsage` has other names for the same counts."""
+    whole, output, read, write = (count(usage.get(name)) or count(usage.get(other)) or 0 for name, other in (
+        ("input_tokens", "inputTokens"), ("output_tokens", "outputTokens"),
+        ("cache_read_input_tokens", "cacheReadInputTokens"),
+        ("cache_creation_input_tokens", "cacheCreationInputTokens")))
+    return Tokens(whole, output, read, write)
+
+
+def _model(name: object) -> str:
+    return str(name or "").removesuffix("[1m]")
 
 
 def _blocks(event: dict[str, Any], kind: str) -> list[dict[str, Any]]:

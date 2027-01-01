@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -10,6 +11,9 @@ from pathlib import Path
 from . import prompts
 from .backends import Backend
 from .run import Access, Action, Failure, Observer, Run, execute
+from .usage import Tokens
+
+logger = logging.getLogger(__name__)
 
 RETRY_DELAY_S = 5.0
 
@@ -39,6 +43,7 @@ class Turn:
     stopped: bool = False
     notice: str = ""  # a code for the app, about how the answer was obtained
     run: Run = field(init=False)
+    spent: list[dict[str, Tokens]] = field(default_factory=list)  # by model, for each run
     _earlier_actions: list[tuple[Action, bool]] = field(default_factory=list)
     _pause_wanted: bool = False
     _stop_asked: asyncio.Event = field(default_factory=asyncio.Event)
@@ -109,13 +114,22 @@ class Turn:
         self.session, self.fork = session, False
         self.on_session(session)
 
+    async def _run(self, prompt: str) -> None:
+        try:
+            await execute(self.run, self.backend, prompt, self.env, self.started + self.timeout_s)
+        finally:
+            try:  # now: the next run may go on with the same session, whose counts then hold both
+                self.spent.append(await self.backend.spent(self.run))
+            except Exception:  # a count is never worth an answer
+                logger.exception("what a run of %s consumed is not counted", self.backend.name)
+
     async def _attempt(self, prompt: str) -> None:
         """One run of the CLI, plus one more each time it is paused for new messages."""
         self.observer.restarted()
         while not self.stopped:
             self._next_run()
             self.run.pause_requested = self._pause_wanted
-            await execute(self.run, self.backend, prompt, self.env, self.started + self.timeout_s)
+            await self._run(prompt)
             if not self.run.paused or self.take_messages is None:
                 return
             self._pause_wanted = False
@@ -128,5 +142,5 @@ class Turn:
         if not self.session or "compact" not in self.backend.forwarded or self.stopped:
             return False
         self._next_run()
-        await execute(self.run, self.backend, "/compact", self.env, self.started + self.timeout_s)
+        await self._run("/compact")
         return self.run.compacted and not self.stopped

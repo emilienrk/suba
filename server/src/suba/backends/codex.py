@@ -4,16 +4,18 @@ import asyncio
 import json
 import os
 import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, ClassVar
 
 from ..process import stop_group
 from ..run import Action, Failure, Run
-from ..usage import Context, Window, count
+from ..usage import Context, Spent, Tokens, Window, count
 from .base import Backend, describe, rewrite_database, text_of
 
 _MAX_INSTRUCTIONS = 128 * 1024  # bytes of AGENTS.md: codex stops at 32 KiB otherwise
 _TOOLS = ("command_execution", "file_change", "mcp_tool_call", "web_search")
+_AGENTS = ("collab_tool_call", "sub_agent_activity")
 
 
 class Codex(Backend):
@@ -30,6 +32,8 @@ class Codex(Backend):
     )
 
     async def command(self, run: Run, prompt: str) -> tuple[list[str], str | None]:
+        if run.session:
+            run.told_before = await asyncio.to_thread(_requests, _home() / "sessions", run.session)
         # The folder is trusted for this run only, so codex reads the generated .codex files. The user's own
         # config.toml stays out: suba is the only place where agents are configured.
         trust = f'projects={{{json.dumps(str(run.folder))}={{trust_level="trusted"}}}}'
@@ -49,6 +53,8 @@ class Codex(Backend):
         kind, item = event.get("type"), event.get("item") or {}
         if kind == "thread.started":
             run.session_id = event.get("thread_id")
+        elif item.get("type") in _AGENTS:
+            run.spent.partial = True  # they have sessions of their own
         elif kind == "item.started" and item.get("type") in _TOOLS:
             run.tool_started(str(item.get("id")), _describe_item(item))
         elif kind == "item.completed" and item.get("type") in _TOOLS:
@@ -58,6 +64,8 @@ class Codex(Backend):
             run.step += 1
             run.add_text(text_of(item, "text"))
         elif kind == "turn.completed":
+            if run.session is None and isinstance(usage := event.get("usage"), dict):  # else it is the whole session's
+                run.spent.add(run.model or "", _tokens(usage))
             run.finish(True, run.texts.get(run.step, ""))
         elif kind == "turn.failed":
             run.finish(False, error=str((event.get("error") or {}).get("message") or "the turn failed"))
@@ -97,6 +105,15 @@ class Codex(Backend):
     async def context(self, session: str) -> Context | None:
         return await asyncio.to_thread(_session_context, _home() / "sessions", session)
 
+    async def spent(self, run: Run) -> dict[str, Tokens]:
+        """From the file of the session: its events say nothing of a turn that is stopped or fails, and count a resumed
+        session from its beginning."""
+        session = run.session_id or run.session
+        told = await asyncio.to_thread(_requests, _home() / "sessions", session) if session else None
+        if told and (run.session is None or run.told_before is not None):
+            run.spent.totals = _since(run.told_before or [], told, run.model or "")
+        return await super().spent(run)
+
     async def list_models(self) -> dict[str, str]:
         _, output = await self.query("debug", "models")
         try:
@@ -129,12 +146,75 @@ def _rights(run: Run) -> list[str]:
     return [*agents, *shell, "-c", web, *images]
 
 
-def _session_context(root: Path, session: str) -> Context | None:
-    """Turn totals include every tool round. Only the last model request reflects the window."""
+def _rollout(root: Path, session: str) -> Path | None:
     if not re.fullmatch(r"[a-zA-Z0-9-]+", session):
         return None
-    path = next(root.glob(f"*/*/*/rollout-*-{session}.jsonl"), None)
-    if not path:
+    return next(root.glob(f"*/*/*/rollout-*-{session}.jsonl"), None)
+
+
+def _tokens(usage: dict[str, Any]) -> Tokens:
+    """Its input holds what its cache read and wrote, and its output its reasoning."""
+    whole, output, read, write = (count(usage.get(name)) or 0 for name in (
+        "input_tokens", "output_tokens", "cached_input_tokens", "cache_write_input_tokens"))
+    return Tokens(max(0, whole - read - write), output, read, write)
+
+
+@dataclass(frozen=True)
+class _Request:
+    """One request to a model, as the file of a session tells of it."""
+    recorded: bool  # by a line of its own: older versions only had the counters of the session
+    key: str  # its id, or the total of the session after it
+    model: str
+    tokens: Tokens
+
+
+def _requests(root: Path, session: str) -> list[_Request] | None:
+    """None without a file."""
+    if (path := _rollout(root, session)) is None:
+        return None
+    found, model = [], ""
+    with path.open("rb") as stream:
+        for line in stream:
+            if not any(name in line for name in (b'"token_count"', b'"token_usage_record"', b'"turn_context"')):
+                continue
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue  # the last line may still be written
+            payload = event.get("payload")
+            if not isinstance(payload, dict):
+                continue
+            if event.get("type") == "turn_context":
+                model = str(payload.get("model") or "")
+            elif event.get("type") == "token_usage_record" and isinstance(payload.get("usage"), dict):
+                found.append(_Request(True, str(payload.get("response_id")), str(payload.get("model") or model),
+                                      _tokens(payload["usage"])))
+            elif payload.get("type") == "token_count" and isinstance(info := payload.get("info"), dict):
+                found.append(_Request(False, json.dumps(info.get("total_token_usage"), sort_keys=True), model,
+                                      _tokens(info.get("last_token_usage") or {})))
+    return found
+
+
+def _since(before: list[_Request], now: list[_Request], model: str) -> dict[str, Tokens]:
+    """What was consumed since `before`, by model. The file of a fork begins with a copy of the other one.
+
+    The total of a session is not subtracted: it may start again at zero when the session is resumed or compacted."""
+    known = 0
+    while known < min(len(before), len(now)) and before[known] == now[known]:
+        known += 1
+    recorded = any(request.recorded for request in now[known:])
+    total = next((request.key for request in reversed(now[:known]) if not request.recorded), "")
+    spent = Spent()
+    for request in now[known:]:
+        if request.recorded == recorded and request.key != total:  # the same total again is the same request
+            spent.add(request.model or model, request.tokens)
+            total = request.key
+    return spent.totals
+
+
+def _session_context(root: Path, session: str) -> Context | None:
+    """Turn totals include every tool round. Only the last model request reflects the window."""
+    if (path := _rollout(root, session)) is None:
         return None
     latest = None
     with path.open("rb") as stream:

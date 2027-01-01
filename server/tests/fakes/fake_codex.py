@@ -82,7 +82,10 @@ def main() -> None:
     emit({"type": "item.completed", "item": {"id": "item_3", "type": "agent_message", "text": {"was": text} if current == "odd-end" else text}})
     remember(rollout(session), session, type="event_msg", payload={"type": "token_count", "info": {
         "total_token_usage": {"total_tokens": 90000}, "last_token_usage": {"total_tokens": 4000}, "model_context_window": 16000}})
-    emit({"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 5}})
+    usage = {"input_tokens": 3900, "cached_input_tokens": 3000, "output_tokens": 100, "reasoning_output_tokens": 40}
+    remember(rollout(session), session, type="token_usage_record", payload={
+        "response_id": f"resp_{uuid.uuid4()}", "model": "gpt-x", "usage": usage})
+    emit({"type": "turn.completed", "usage": {**usage, "input_tokens": 90000} if resumed else usage})
 
 
 main()

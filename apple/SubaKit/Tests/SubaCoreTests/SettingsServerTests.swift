@@ -42,6 +42,17 @@ import Testing
         await #expect(throws: APIError.self) { try await api.login("codex") }
     }
 
+    @Test func whatAnAnswerConsumed() async throws {
+        let (launched, api) = try await connect()
+        defer { withExtendedLifetime(launched) {} }
+        #expect(try await api.usageHistory(days: 7).rows.isEmpty)
+        _ = try await api.call(.post, API.sending(to: newID()), body: OutgoingMessage(text: "SAY bonjour"))
+        try await until("a count") { try await !api.usageHistory(days: 7).rows.isEmpty }
+        let history = try await api.usageHistory(days: 7), day = history.last(7)
+        #expect(day.days.last == history.today && day.total == .init(input: 2300, output: 300, cacheRead: 500))
+        #expect(day.agents.map(\.id) == ["assistant"])
+    }
+
     @Test func aFactOfTheMemory() async throws {
         let (launched, api) = try await connect()
         _ = try await api.sendIncognito(OutgoingMessage(text: "SAY bonjour"), to: newID())

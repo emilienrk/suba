@@ -1,3 +1,4 @@
+import SQLite3
 import SubaCore
 import SubaTesting
 import XCTest
@@ -28,6 +29,41 @@ final class AccessibilityTests: AuditCase {
     func testNotifications() throws { try audit(page: "settings/notifications", ready: "Notifications") }
     func testPermissions() throws { try audit(page: "settings/permissions", ready: "Rappels") }
     func testUsage() throws { try audit(page: "settings/usage", ready: "5 heures") }
+
+    /// Of an agent, and of another that was deleted since, for which the CLI did not tell it all.
+    func testUsageHistory() throws {
+        func run(_ order: String) throws {
+            var database: OpaquePointer?
+            XCTAssertEqual(sqlite3_open(server.database.path(percentEncoded: false), &database), SQLITE_OK)
+            defer { sqlite3_close(database) }
+            sqlite3_busy_timeout(database, 5_000)
+            XCTAssertEqual(sqlite3_exec(database, order, nil, nil, nil), SQLITE_OK)
+        }
+        try pairOnce()
+        try run("DELETE FROM usage")
+        defer { try? run("DELETE FROM usage") }
+        open("settings/usage", [])
+        tap("Historique")
+        XCTAssert(app.staticTexts["Rien pour l’instant"].waitForExistence(timeout: 10))
+        try shoot("usage-history-empty")
+        try run("""
+            WITH RECURSIVE past (n) AS (VALUES (0) UNION ALL SELECT n + 1 FROM past WHERE n < 28)
+            INSERT INTO usage SELECT date('now', 'localtime', -n || ' days'), agent, 'claude', 'opus', 40000 + n * 9173 % 70000,
+                12000 + n * 3571 % 20000, 2000000, 60000, agent = '' FROM past, (SELECT 'assistant' AS agent UNION ALL SELECT '')
+            WHERE n % 5 != 3 AND (agent != '' OR n > 3)
+            """)
+        try audit(page: "settings/usage-history", ready: "Agents supprimés")
+        app.segmentedControls.buttons["30 jours"].tap()
+        try shoot("usage-history-month")
+        open("settings/usage", Self.largest)
+        tap("Historique")
+        XCTAssert(app.segmentedControls.firstMatch.waitForExistence(timeout: 10))
+        for part in 1...3 {
+            try shoot("large-usage-history-\(part)")
+            app.swipeUp()
+        }
+    }
+
     func testSecrets() throws { try audit(page: "settings/secrets", ready: "Secrets") }
     func testTools() throws { try audit(page: "settings/tools", ready: "Skills") }
     func testMemory() throws { try audit(page: "settings/memory", ready: "Mémoire") }

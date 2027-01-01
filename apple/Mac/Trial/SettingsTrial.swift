@@ -607,7 +607,7 @@ enum SettingsTrial {
         _ = try await client.api.changeMemory(file: "MEMORY.md", text: "Homelab sous Proxmox\nPréfère les réponses courtes, sans liste quand deux phrases suffisent")
         for look in ["light", "dark"] {
             dress(look == "dark")
-            for page in ["agent", "new", "application", "models", "usage", "secrets", "tools", "memory", "memory-history", "tidying", "devices", "server", "engine", "tool", "secret"] {
+            for page in ["agent", "new", "application", "models", "usage", "usage-history", "secrets", "tools", "memory", "memory-history", "tidying", "devices", "server", "engine", "tool", "secret"] {
                 app.router.settings = switch page {
                 case "agent": []
                 case "new": [.newAgent]

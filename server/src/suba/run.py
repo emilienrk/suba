@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .process import signal_group, stop_group, wait_exit
-from .usage import Context
+from .usage import Context, Spent
 from .wire import loads
 
 if TYPE_CHECKING:
@@ -129,6 +129,8 @@ class Run:
     commands_left: bool = False  # so do commands, which may never end
     usage: Any = None
     context: Context = field(default_factory=Context)
+    spent: Spent = field(default_factory=Spent)
+    told_before: list[Any] | None = None  # by the CLI's own file, of what its session consumed before this run
     compacted: bool = False  # the CLI summarized its session
     noise: list[str] = field(default_factory=list)
     unreadable: set[str] = field(default_factory=set)  # the types of the events that were skipped
