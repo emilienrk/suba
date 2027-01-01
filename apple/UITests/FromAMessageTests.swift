@@ -162,7 +162,7 @@ final class FromAMessageTests: TrialCase {
         app.buttons[coach.name].tap()
         write("SAY après \(number)")
         waitFor("après \(number)")
-        XCTAssert(app.staticTexts["\(coach.name) · Claude Test"].exists, "who answers")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", coach.name)).firstMatch.exists, "who answers")
         try shoot("handed-over")
         let found = try await other.search("titre \(number) bis")
         XCTAssertEqual(found.first?.conversation, conversation, "the server has the title")

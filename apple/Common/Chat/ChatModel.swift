@@ -864,6 +864,24 @@ final class ChatModel {
     /// Or that of its engine.
     var modelName: String { answering?.label ?? client.backends.first { $0.name == backend }?.label ?? Backend.name(backend) }
 
+    /// Like the server's `usual_effort`. Null: the CLI decides.
+    private var effort: String? {
+        if let chosen = choice.effort ?? agent?.effort { return chosen }
+        guard let engine else { return nil }
+        if let model = chosenModel {
+            if let usual = client.modelChoices.effort(model, of: engine) { return usual }
+            // An id of Antigravity that is not in its list has an effort of its own.
+            if backend == "agy", !engine.models.contains(where: { $0.id == model }) { return nil }
+        }
+        return client.modelChoices.effort(of: engine)
+    }
+
+    /// Under the title. Not the model, which is beside the field.
+    var subtitle: String {
+        if isIncognito { return String(localized: "Effacée quand tu quittes") }
+        return [agent?.name, effort.map { String(localized: "Effort : \(Backend.effortName($0).lowercased())") }].compactMap(\.self).joined(separator: " · ")
+    }
+
     /// `<synthetic>`: Claude wrote the answer without any model, and an older server says so as it is.
     private static func isNoModel(_ name: String) -> Bool { name.hasPrefix("<") }
 

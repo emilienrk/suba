@@ -48,7 +48,7 @@ struct ChatView: View {
             .overlay { if model.isIncognito, model.isEmpty { IncognitoWelcome().allowsHitTesting(false) } }
             .offlineBanner(model.client)
             .navigationTitle(model.isIncognito ? String(localized: "Incognito") : model.conversation?.name ?? String(localized: "Nouvelle discussion"))
-            .navigationSubtitle(subtitle)
+            .navigationSubtitle(model.subtitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // One item, and pinned: with the largest texts, iOS would put them in a menu that does not show them.
@@ -98,12 +98,6 @@ struct ChatView: View {
         withTransaction(atOnce) {
             router.discussions = [Router.Chat(id: turned.id, agent: turned.choice.agent, isIncognito: turned.isIncognito)]
         }
-    }
-
-    private var subtitle: String {
-        if model.isIncognito { return String(localized: "Effacée quand tu quittes") }
-        guard let agent = model.agent else { return "" }
-        return "\(agent.name) · \(model.answering?.fullName ?? model.modelName)"
     }
 }
 

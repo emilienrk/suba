@@ -60,7 +60,7 @@ struct ChatView: View {
         .overlay { if isTargeted { DropHint() } }
         .onDrop(of: [.fileURL, .image, .movie], isTargeted: $isTargeted, perform: model.attachments.add(dropped:))
         .navigationTitle(model.isIncognito ? String(localized: "Incognito") : model.conversation?.name ?? String(localized: "Nouvelle discussion"))
-        .navigationSubtitle(subtitle)
+        .navigationSubtitle(model.subtitle)
         .toolbar { ToolbarItemGroup(placement: .primaryAction) { tools } }
         .inspector(isPresented: $hasPanel) { ChatPanel(model: model).inspectorColumnWidth(min: 260, ideal: 300, max: 380) }
         .onChange(of: showsAsides) { model.asidesChanged() }
@@ -135,11 +135,6 @@ struct ChatView: View {
         guard let turned = model.turned() else { return }
         router.turned = turned
         router.discussions = [Router.Chat(id: turned.id, agent: turned.choice.agent, isIncognito: turned.isIncognito)]
-    }
-
-    private var subtitle: String {
-        if model.isIncognito { return String(localized: "Effacée quand tu quittes") }
-        return model.agent?.name ?? ""
     }
 
     private var newest: some View {
