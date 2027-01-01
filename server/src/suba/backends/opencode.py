@@ -16,6 +16,7 @@ from ..run import Access, Failure, Run
 from ..usage import Context, Tokens, Window, count
 from .base import Backend, describe, rewrite_database, text_of
 
+_GO = "opencode-go"  # the provider of the models that this subscription pays for
 _NO_VARIANT = re.compile(r"Variant unavailable for (\S+): (\S+)")
 
 
@@ -64,7 +65,7 @@ class OpenCode(Backend):
         return [*arguments, *self.settings.extra_args], prompt
 
     def environment(self, env: dict[str, str], access: Access = Access()) -> dict[str, str]:  # noqa: B008
-        env = {**env, "OPENCODE_DISABLE_CLAUDE_CODE": "1"}
+        env = {**super().environment(env, access), "OPENCODE_DISABLE_CLAUDE_CODE": "1"}
         if access.readable and not access.full and not access.read_only:
             # The files of this conversation. What is denied is in the generated file, so that nothing opens up if
             # opencode stops reading this variable, which its documentation does not mention.
@@ -126,9 +127,12 @@ class OpenCode(Backend):
     async def login_problem(self) -> str:
         return "" if await self.models(fresh=True) else "no model available: not logged in"
 
-    async def api(self, path: str) -> dict[str, Any]:
+    async def api(self, path: str) -> dict[str, Any] | None:
+        """None when it does not answer."""
         code, output = await self.query("api", "GET", f"/api/experimental/{path}", "--standalone", timeout=8)
-        data = json.loads(output).get("data") if code == 0 else None
+        if code != 0:
+            return None
+        data = json.loads(output).get("data")
         return data if isinstance(data, dict) else {}
 
     async def forget(self, session: str, folder: Path) -> bool:
@@ -140,12 +144,18 @@ class OpenCode(Backend):
         return await asyncio.to_thread(rewrite_database, root / "opencode" / "opencode.db")
 
     async def usage(self, reported: Any) -> list[Window]:
-        go = (await self.api("usage/limits")).get("go") or {}
-        return [Window(f"Go · {label}", float(go[key]["percent"]), go[key].get("resetsAt"))
+        if (limits := await self.api("usage/limits")) is None:
+            raise OSError("opencode does not give its limits")
+        go = limits.get("go") or {}
+        return [Window(f"Go · {label}", float(go[key]["percent"]), go[key].get("resetsAt"), scope=_GO)
                 for key, label in (("rolling", "5 h"), ("weekly", "week"), ("monthly", "month")) if go.get(key)]
 
+    def family(self, model: str) -> str:
+        provider, slash, _ = model.partition("/")
+        return provider if slash else ""
+
     async def context(self, session: str) -> Context | None:
-        data = await self.api(f"session/{quote(session, safe='')}/context/usage")
+        data = await self.api(f"session/{quote(session, safe='')}/context/usage") or {}
         window = data.get("window") or {}
         measured = count(window.get("measured"))
         estimated = count(data.get("estimatedTotal"))

@@ -153,6 +153,7 @@ class Engine:
         self.quota_ran_out: Callable[[str, Turn], None] = lambda answer_id, turn: None
         self.workers: dict[str, Worker] = {}  # by conversation
         self.scripts: dict[str, asyncio.Task[tuple[int, str, str]]] = {}  # the commands of tasks at work, by task
+        self.signed_in: dict[str, float] = {}  # when an account was last signed in, by CLI
         self.timeout_s = config.turn_timeout_minutes * 60.0
         self._turns: dict[str, Running] = {}  # by id
         self._places = Places(config.parallel)
@@ -222,6 +223,11 @@ class Engine:
         model = conversation.model or agent.models.get(name)
         return Choice(agent, backend, model, conversation.effort or agent.effort or self.usual_effort(name, model),
                       Commands(backend, self.agents.skills(agent)), conversation.chief is not None)
+
+    def excess(self, agent: Agent, backend: str) -> str:
+        """A right that the agent does not have, and that this CLI cannot be kept from, or ""."""
+        return next((right for right in ("terminal", "web")
+                     if not getattr(agent, right) and right not in self.backends[backend].withholds), "")
 
     def usual_effort(self, backend: str, model: str | None) -> str | None:
         """What the user chose for this model, or for its CLI, when neither the conversation nor the agent says."""
@@ -329,7 +335,7 @@ class Engine:
         """A turn that no message asks for, in a session of its own: one at a time, next to the places.
 
         `brief` is asked for when its time comes, once nothing is left of what it has to be `behind`. Its CLI can be
-        replaced once, by the fallback of the configuration."""
+        replaced once, by the fallback of the configuration, which never gives a right that the agent does not have."""
         async with self._background_place(behind):
             model = agent.models.get(agent.backend)
             with self.store.write():
@@ -362,14 +368,20 @@ class Engine:
                 files: dict[str, str] = {}
                 try:
                     files = await self._run_beside(turn, agent)
-                    fallback, notice = self.config.fallback, turn.notice
+                    fallback, notice, refusal = self.config.fallback, turn.notice, ""
                     if (fallback and fallback.backend in self.installed
                             and (fallback.backend, fallback.model) != (agent.backend, model)
                             and (turn.failure in UNAVAILABLE or agent.backend not in self.installed)):
-                        turn = running.turn = attempt(fallback.backend, fallback.model)
-                        notice = "fallback"
-                        files = await self._run_beside(turn, agent)
+                        # On the same CLI, it has what the user gave it.
+                        right = self.excess(agent, fallback.backend) if fallback.backend != agent.backend else ""
+                        if right:
+                            refusal = prompts.NO_FALLBACK.format(right=right, cli=self.backends[fallback.backend].label)
+                        else:
+                            turn = running.turn = attempt(fallback.backend, fallback.model)
+                            notice = "fallback"
+                            files = await self._run_beside(turn, agent)
                     failure, error = await explain(turn)
+                    error = "\n".join(part for part in (error, refusal) if part)
                     text, sent = await take_files(self, agent, recorder.answer)
                     with self.store.write():
                         self.store.add_files(answer.id, sent)
@@ -454,6 +466,8 @@ class Engine:
 
     def note_quota(self, turn: Turn) -> None:
         """Claude only says how much is used during its turns. See Quotas."""
-        if isinstance(turn.run.usage, dict):
-            reported = {**turn.run.usage, "observed_at": time.time()}
-            self.store.set_setting(f"quota_reported:{turn.backend.name}", reported)
+        name = turn.backend.name
+        if isinstance(turn.run.usage, dict) and turn.started > self.signed_in.get(name, 0):  # else of a former account
+            key = f"quota_reported:{name}"
+            self.store.set_setting(key, {**turn.backend.add_limits(self.store.setting(key), turn.run.usage),
+                                         "observed_at": time.time()})

@@ -76,6 +76,35 @@ async def test_only_the_configured_fallback_takes_over(suba: Harness, mode: str)
     assert (await suba.ends("failed"))["failure"] == "quota"  # the chat never changes by itself
 
 
+@pytest.mark.parametrize("missing", [False, True])
+async def test_the_fallback_never_gives_a_right(suba: Harness, missing: bool) -> None:
+    """Antigravity cannot be kept from searching the web."""
+    suba.configure(fallback={"backend": "agy", "model": "gemini-test"},
+                   backends={"codex": {"path": "/missing/codex"}} if missing else {})
+    await suba.start()
+    await suba.exchange("hello")
+    suba.store._db.execute("UPDATE agents SET backend = 'codex'")
+    suba.mode("codex", "quota")
+    assert (await background(suba, "SAY the news")).backend == "agy"
+    suba.store._db.execute("UPDATE agents SET web = 0")
+    calls = len(suba.calls("agy"))
+    answer = await background(suba, "SAY the news")
+    assert (answer.status, answer.failure, answer.backend, answer.notice) == (
+        "failed", "other" if missing else "quota", "codex", "")
+    assert len(suba.calls("agy")) == calls
+    first, last = answer.error.splitlines()[0], answer.error.splitlines()[-1]
+    assert ("not installed" if missing else "quota") in first.lower() and "Antigravity" in last and "web" in last
+
+
+async def test_a_fallback_on_the_same_cli_gives_nothing_more(suba: Harness) -> None:
+    suba.configure(fallback={"backend": "agy", "model": "gemini-test"})
+    await suba.start("agy", web=0)
+    await suba.exchange("hello")
+    suba.mode("agy", "quota")
+    answer = await background(suba, "SAY the news")
+    assert answer.notice == "fallback" and "gemini-test" in suba.calls()[-1]["args"]
+
+
 async def test_a_new_session_is_told_what_the_full_one_did(suba: Harness) -> None:
     await suba.start()
     await suba.exchange("hello")

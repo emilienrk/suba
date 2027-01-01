@@ -42,6 +42,10 @@ async def report(config: Config, paths: Paths, backends: dict[str, Backend]) -> 
     if not any(check.level == "ok" for check in clis):
         checks.append(Check("problem", "no agent can work: install one, or sign it in from the app"))
     checks += clis
+    names = Vault(paths).names
+    checks += [Check("warning", f"{backend.label} never gets the secret {name}: it would work with it instead of its "
+                                "subscription. For a script, give it another name")
+               for backend in backends.values() if backend.find_binary() for name in names if name in backend.replacing]
     checks.append(Check("ok", "voice notes are written down here") if voice.can_transcribe() else
                   Check("warning", "voice notes that the iPhone does not write down stay audio: no `stt` extra"))
     google = Google(config.google_voice, Vault(paths))

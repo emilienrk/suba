@@ -293,7 +293,8 @@ What repeats has three ways to keep its conversations:
 - The answer of a recurring task arrives without ringing. Reminders, scripts, tasks that run once and failures ring. **Sonner** and
   **Ne plus sonner** change it.
 - `fallback` in `config.yaml` names the CLI and the model that take over when the chosen one has no quota left or does not answer.
-  It is only for tasks and webhooks.
+  It is only for tasks and webhooks. It stays aside when it cannot be kept from something that the agent has no right to, such as
+  Antigravity from searching the web: the failure then says so.
 
 ## Notifications
 
@@ -393,6 +394,10 @@ that one. To go back, stop the server, put it in place of `data.db`, and delete 
 - **Secrets** from the app are encrypted in `~/.suba/vault.enc`, and nobody reads them back. Its key is next to it, in `vault.key`: this
   protects a copy of the vault alone, not one of the whole folder. Without the key, the vault is lost: back up both. Those that you
   wrote in `.env` stay there in clear, until you replace them from the app.
+- **A key never replaces a subscription.** A secret with one of these names is kept from the CLI that would work with it, and from the
+  scripts that it runs: `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` for Claude, `CODEX_API_KEY` for Codex, and those that send them
+  elsewhere, such as `ANTHROPIC_BASE_URL`. `suba doctor` lists yours. For a script, give the secret another name. The other keys go
+  through, and opencode gets them all: it can work with the key of a provider.
 - **A secret file** is written for the time of a turn, readable by your account only, and the agent's variable holds its path. It is
   deleted at the end of the turn, or when the server starts again after a crash.
 - **An agent with a terminal** can read the secrets that you give it, and could open the vault as well. They are masked in what the

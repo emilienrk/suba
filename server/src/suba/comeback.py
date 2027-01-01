@@ -5,10 +5,10 @@ import logging
 import time
 
 from .engine import Engine
-from .quotas import seconds
 from .service import Refused, Service
 from .store import Store
 from .turn import Turn
+from .usage import seconds
 
 logger = logging.getLogger(__name__)
 
@@ -61,5 +61,6 @@ async def _returns_at(turn: Turn) -> float | None:
     except (OSError, TimeoutError, ValueError, TypeError, AttributeError, KeyError):
         logger.warning("%s does not say when its quota returns", turn.backend.name, exc_info=True)
         return None
-    full = [seconds(window.reset) for window in windows if window.used >= _FULL]
+    model = turn.run.context.model or turn.model or ""
+    full = [seconds(window.reset) for window in windows if window.used >= _FULL and turn.backend.limits(window, model)]
     return max((at for at in full if at is not None), default=None) if None not in full else None

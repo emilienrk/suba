@@ -1,12 +1,16 @@
 """A turn that ran out of quota runs again by itself when the subscription has room."""
 
+import json
 import sqlite3
 import time
 from contextlib import closing
+from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
 from suba import comeback
+from suba.turn import Turn
 from suba.usage import Window
 
 from .conftest import Harness
@@ -88,6 +92,41 @@ async def test_when_nobody_can_say_or_it_is_too_far(suba: Harness, monkeypatch: 
     await suba.ends("failed")
     await suba.until(lambda: len(suba.engine._tasks) == at_rest)  # it has asked, and decided
     assert suba.app.answers()[0]["retry_at"] is None
+
+
+GEMINI, OTHERS = {"id": "gemini-5h", "window": "5h"}, {"id": "3p-weekly", "window": "weekly"}
+
+
+@pytest.mark.parametrize(("model", "hours"), [
+    ("gemini-3.8-flash-high", 2), ("claude-opus-5", 9), ("gpt-oss-120b", 9), ("orchestrator", 9), (None, 9)])
+async def test_the_quota_of_the_other_models_does_not_count(suba: Harness, monkeypatch: pytest.MonkeyPatch,
+                                                            model: str | None, hours: int) -> None:
+    now = time.time()
+
+    async def query(*arguments: str, **_: object) -> tuple[int, str]:
+        assert arguments == ("usage", "--json")
+        return 0, json.dumps({"command": {"data": {"groups": [
+            {"name": name, "buckets": [{**bucket, "remaining_fraction": 0, "reset_time":
+                                        datetime.fromtimestamp(now + left * HOUR, UTC).isoformat()}]}
+            for name, bucket, left in (("Gemini Models", GEMINI, 2), ("Claude and GPT models", OTHERS, 9))]}}})
+
+    await suba.start()
+    agy = suba.engine.backends["agy"]
+    monkeypatch.setattr(agy, "query", query)
+    assert await comeback._returns_at(Turn("t", agy, str, Path(), {}, 1, model)) == pytest.approx(now + hours * HOUR, abs=1)
+
+
+@pytest.mark.parametrize(("model", "known"), [("opencode-go/kimi-k3#high", True), (None, True), ("openai/gpt-5", False)])
+async def test_the_limits_of_go_are_for_its_models(suba: Harness, monkeypatch: pytest.MonkeyPatch,
+                                                   model: str | None, known: bool) -> None:
+    async def query(*arguments: str, **_: object) -> tuple[int, str]:
+        return 0, json.dumps({"data": {"go": {"weekly": {"percent": 100, "resetsAt": 1893456000000}}}})
+
+    await suba.start()
+    opencode = suba.engine.backends["opencode"]
+    monkeypatch.setattr(opencode, "query", query)
+    back = await comeback._returns_at(Turn("t", opencode, str, Path(), {}, 1, model))
+    assert back == (1893456000 if known else None)
 
 
 async def test_the_user_goes_on_without_it(suba: Harness, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -258,7 +258,7 @@ that opened it.
 | Route | |
 |---|---|
 | `POST /agents`, `GET`, `PATCH`, `DELETE /agents/{id}` | The fields above, and `instructions`. `position` is a place, from 0. |
-| `GET /backends` | The CLIs: `installed`, `version`, `problem` (`not_installed`, `outdated`, `login`), `models`, `efforts`, `withholds` (the rights that it can be deprived of), `accounts`. |
+| `GET /backends` | The CLIs: `installed`, `version`, `problem` (`not_installed`, `outdated`, `login`: signed out, or signed in with an API key), `detail` in words, `models`, `efforts`, `withholds` (the rights that it can be deprived of), `accounts`. |
 | `POST /backends/{name}/login` | `{"account"}` → `{status, link, code, takes_code, problem}`. `GET` to follow it, `DELETE` to give up. |
 | `POST /backends/{name}/login/code` | `{"code"}`, when it `takes_code`. |
 | `GET /mcp-servers` | `{"servers": [{name, backends}]}`, those of `config.yaml` and those that an agent added: the names that an agent's `mcp_servers` accepts, and the CLIs that each one is given to, installed or not. |
@@ -269,7 +269,7 @@ that opened it.
 | `GET /memory` | `{"files", "changes", "agents": [{"id", "files", "changes"}]}`: the general one, then that of each agent that writes in its own. `changes` holds all that the server did, the latest first: `before` has one line for each fact that was replaced, `after` is empty when they were removed. |
 | `PATCH /memory` | `{"file", "text"}`, and `agent` for its own memory. |
 | `POST /memory/changes/{id}/undo` | For both kinds. `conflict`: the fact has changed since. `too_large`: no room for what it would give back. |
-| `GET /usage` | The last statement of each quota. `refreshing`: a new one is on its way, ask again every few seconds until this is false. |
+| `GET /usage` | The last statement of each quota. `at` is the date of its oldest window. `refreshing`: a new one is on its way, ask again every few seconds until this is false. |
 | `GET /usage/history?days=30` | The tokens that the agents consumed on these last days, 366 at most: `{"today", "rows": [{"day", "agent", "backend", "model", "input", "output", "cache_read", "cache_write", "estimated"}]}`. Days are `2026-01-31`, in the server's time zone. A row is there when something was consumed, and none of its counts holds another one. `estimated`: at least this, as the CLI did not tell it all. `agent` is empty for those that were deleted, `model` for the one that the CLI chose. Nothing comes from incognito conversations. |
 | `GET /voices` | `{"voices": [{id, name, language}]}`, of Google and of Microsoft, as the server has them. An agent without a `voice` has the server's. |
 | `GET /status` | Version, room used, `update`: `running`, `results`, and `steps` with the present `step` (`waiting` for the agents and `restarting` come last; empty when nothing is under way). `at` is the date of the last one. `?checks=1` adds the checks of `suba doctor`. |

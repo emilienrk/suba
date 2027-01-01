@@ -18,6 +18,7 @@ _EFFORT_LABEL = re.compile(r"[\s-]+\(?(?:low|medium|high|xhigh|max|extra(?:[ -]h
 # Google out of capacity for a model, or an answer blocked by its filter: agy then reports the following turns of the
 # conversation as failed with that same error, although their answer is there.
 _STALE_ERROR = re.compile(r"No capacity available|blocked by content safety filters", re.I)
+_OTHERS = re.compile(r"\b(?:3p|claude|gpt)\b", re.I)
 # Gemini sometimes writes its reasoning in the answer, after a line "thought".
 _THOUGHT = re.compile(r"^\s*thought\s*\n", re.I)
 
@@ -28,6 +29,7 @@ class Agy(Backend):
     hears_audio = True
     expands_commands = True
     withholds = ("terminal",)  # its permissions cover the pages that it reads, but not its searches
+    replacing = ("AGY_ADC_AUTH",)  # not GEMINI_API_KEY: it does nothing, unless the settings of agy ask for it
     installer = "https://antigravity.google/cli/install.sh"
     suggestions: ClassVar = {
         "gemini-4-hydrogen-high": "Gemini 4 Hydrogen (High)",
@@ -48,6 +50,7 @@ class Agy(Backend):
     )
 
     def environment(self, env: dict[str, str], access: Access = Access()) -> dict[str, str]:  # noqa: B008
+        env = super().environment(env, access)
         return env if access.own_agents else {**env, NO_OWN_AGENTS: "1"}
 
     async def command(self, run: Run, prompt: str) -> tuple[list[str], str | None]:
@@ -172,11 +175,24 @@ class Agy(Backend):
 
     async def usage(self, reported: Any) -> list[Window]:
         code, output = await self.query("usage", "--json", timeout=8)
-        groups = _find_groups(json.loads(output)) if code == 0 else []
+        if code != 0:
+            raise OSError("agy does not give its limits")
+        groups = _find_groups(json.loads(output))
         return [Window(f"{group['name']}: {bucket['window']}", 100 * (1 - float(bucket["remaining_fraction"])),
-                       bucket.get("reset_time") or bucket.get("resets_at") or bucket.get("reset_at"))
+                       bucket.get("reset_time") or bucket.get("resets_at") or bucket.get("reset_at"),
+                       scope=_scope(f"{bucket.get('id')} {group['name']}"))
                 for group in groups for bucket in group.get("buckets") or ()
                 if bucket.get("remaining_fraction") is not None]
+
+
+    def family(self, model: str) -> str:
+        return _scope(model)
+
+
+def _scope(text: str) -> str:
+    """Gemini has its limits, and the models of the others share theirs. "" for a name that says neither, or both."""
+    gemini, others = "gemini" in text.lower(), bool(_OTHERS.search(text))
+    return "" if gemini == others else "gemini" if gemini else "others"
 
 
 def _parts(run: Run, text: str) -> list[str]:

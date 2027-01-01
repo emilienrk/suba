@@ -26,6 +26,8 @@ def main() -> None:
     if arguments == ["upgrade"]:
         return
     if arguments == ["api", "GET", "/api/experimental/usage/limits", "--standalone"]:
+        if mode("opencode") == "usage-fails":
+            sys.exit("Error: 502")
         if mode("opencode") == "no-go":
             emit({"data": {"budgets": []}})
         else:

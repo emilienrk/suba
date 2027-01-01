@@ -243,7 +243,7 @@ class Admin:
             raise Refused("invalid", f"account: expected one of {', '.join(backend.logins)}")
         if name in self._logins:
             await self._logins[name].cancel()
-        login = self._logins[name] = Login(backend, account)
+        login = self._logins[name] = Login(backend, account, lambda: self._quotas.forget(name))
         await login.waiting.wait()
         return login.view()
 

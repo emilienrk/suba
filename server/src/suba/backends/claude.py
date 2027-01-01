@@ -2,8 +2,10 @@
 
 import contextlib
 import json
+import math
 import os
 import re
+import time
 import uuid
 from dataclasses import replace
 from pathlib import Path
@@ -12,8 +14,8 @@ from typing import Any, ClassVar
 from ..agents import claude_mcp_config, claude_settings
 from ..files import remove_all
 from ..run import Access, Failure, Run
-from ..usage import Context, Tokens, Window, count
-from .base import Backend, describe, text_of
+from ..usage import Context, Tokens, Window, count, seconds
+from .base import SIGNED_IN_BY_KEY, Backend, describe, text_of
 
 # Tools that need a person in front of the terminal, or that die with the process.
 _DISALLOWED = ("AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "CronCreate", "CronDelete", "CronList",
@@ -30,6 +32,12 @@ class Claude(Backend):
     last_event = "result"
     can_fork = True
     expands_commands = True
+    # CLAUDE_CODE_OAUTH_TOKEN is not one of them: it stands for a subscription.
+    replacing = (
+        "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS",
+        "ANTHROPIC_PROFILE", "ANTHROPIC_CONFIG_DIR", "ANTHROPIC_FEDERATION_RULE_ID", "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_USE_MANTLE", "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+        "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD")
     installer = "https://claude.ai/install.sh"
     logins: ClassVar = {"Claude": ("auth", "login")}
     login_takes_code = True
@@ -64,7 +72,7 @@ class Claude(Backend):
         return json.dumps({"type": "user", **identity, "message": {"role": "user", "content": prompt}}) + "\n"
 
     def environment(self, env: dict[str, str], access: Access = Access()) -> dict[str, str]:  # noqa: B008
-        return {**env, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+        return {**super().environment(env, access), "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
 
     def on_event(self, run: Run, event: dict[str, Any]) -> None:
         kind = event.get("type")
@@ -106,7 +114,8 @@ class Claude(Backend):
         elif kind == "command_lifecycle" and event.get("state") == "started":
             run.taken.append(str(event.get("command_uuid")))
         elif kind == "rate_limit_event":
-            run.usage = event.get("rate_limit_info")
+            if isinstance(told := event.get("rate_limit_info"), dict):
+                run.usage = self.add_limits(run.usage, told)
         elif kind == "result":
             self._on_result(run, event)
 
@@ -128,10 +137,12 @@ class Claude(Backend):
             return "it refuses to work unattended as root: run suba as a normal user"
         _, output = await self.query("auth", "status")
         try:
-            logged_in = json.loads(output).get("loggedIn")
+            status = json.loads(output)
+            logged_in, method = status.get("loggedIn"), status.get("authMethod")
         except (ValueError, AttributeError):
             return "`claude auth status` failed"
-        return "" if logged_in else "not logged in"
+        # Not `api_key_helper`: it may come from the user's settings, which our turns do not read.
+        return "not logged in" if not logged_in else SIGNED_IN_BY_KEY if method == "api_key" else ""
 
     async def list_models(self) -> dict[str, str]:
         # The handshake of a session holds the list. Without a message after it, no turn begins.
@@ -169,11 +180,31 @@ class Claude(Backend):
         return copy if code == 0 and copy in output and '"is_error":true' not in output else None
 
     async def usage(self, reported: Any) -> list[Window]:
-        windows = (reported or {}).get("unifiedWindows") or {}
-        if not windows and reported and "utilization" in reported:
-            windows = {reported.get("rateLimitType") or "limit": reported}
-        return [Window(_WINDOWS.get(name, name), 100 * float(window["utilization"]), window.get("resetsAt"))
-                for name, window in windows.items() if window.get("utilization") is not None]
+        return [Window(_WINDOWS.get(name, name), 100 * float(window["utilization"]), window.get("resetsAt"),
+                       at=window["at"]) for name, window in _windows(reported or {}).items()]
+
+    def add_limits(self, known: Any, told: dict[str, Any]) -> dict[str, Any]:
+        """An event may be about one of them only, or without how much of it is used."""
+        now = time.time()
+        former = {name: window for name, window in _windows(known or {}).items()
+                  if (seconds(window.get("resetsAt")) or math.inf) > now}  # else it says nothing any more
+        # Another turn may have told of one later than this one, which only ends now.
+        new = {name: window for name, window in _windows({"observed_at": now, **told}).items()
+               if window["at"] >= (former.get(name, {}).get("at") or 0)}
+        return {**told, "unifiedWindows": {**former, **new}}
+
+
+def _windows(told: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The limits whose use is known, by name, each with the date when it was told."""
+    windows = told.get("unifiedWindows")
+    found = {name: {"at": told.get("observed_at"), **window}
+             for name, window in (windows.items() if isinstance(windows, dict) else ())
+             if isinstance(window, dict) and window.get("utilization") is not None}
+    name = told.get("rateLimitType") or "limit"  # the one that the event is about, which may not be among the others
+    if told.get("utilization") is not None and name not in found and (name in _WINDOWS or not found):
+        found[name] = {"at": told.get("observed_at"), "utilization": told["utilization"],
+                       "resetsAt": told.get("resetsAt")}
+    return found
 
 
 def _rights(run: Run) -> list[str]:

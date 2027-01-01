@@ -3,12 +3,12 @@
 import asyncio
 import logging
 import time
-from datetime import datetime
 from typing import Any
 
 from .backends import Backend
 from .engine import Engine
 from .store import Store
+from .usage import seconds
 
 logger = logging.getLogger(__name__)
 
@@ -32,15 +32,26 @@ class Quotas:
             {"name": name, "label": self._engine.backends[name].label, **known.get(name, {"at": None, "windows": []})}
             for name in self._engine.installed]}
 
+    def forget(self, name: str) -> None:
+        """Another account may be signed in now: what was known is not about it."""
+        self._engine.signed_in[name] = time.time()
+        self._store.set_setting(f"quota_reported:{name}", None)
+        self._store.set_setting("quotas", {
+            other: one for other, one in self._store.setting("quotas", {}).items() if other != name})
+        self._asked = None
+
     async def _ask_all(self) -> None:
+        began, signed_in = time.time(), self._engine.signed_in
         try:
             names = self._engine.installed
             found = await asyncio.gather(*(self._ask(self._engine.backends[name]) for name in names))
             known = self._store.setting("quotas", {})
-            fresh = {name: one for name, one in zip(names, found, strict=True) if one}
+            fresh = {name: one for name, one in zip(names, found, strict=True)
+                     if one and signed_in.get(name, 0) < began}
             self._store.set_setting("quotas", {**known, **fresh})
         finally:
-            self._asked, self._refreshing = time.monotonic(), False
+            again = any(at >= began for at in signed_in.values())
+            self._asked, self._refreshing = None if again else time.monotonic(), False
 
     async def _ask(self, backend: Backend) -> dict[str, Any] | None:
         # Claude only tells it during its turns.
@@ -50,19 +61,8 @@ class Quotas:
         except Exception:  # one CLI must not lose the answers of the others
             logger.warning("the quota of %s cannot be read", backend.name, exc_info=True)
             return None
-        return {"at": reported["observed_at"] if reported else time.time(), "windows": [
+        now = reported["observed_at"] if reported else time.time()
+        at = min((window.at for window in windows if window.at), default=now)  # none of them is older than it says
+        return {"at": at, "windows": [
             {"label": window.label, "used": round(window.used, 1), "resets_at": seconds(window.reset)}
             for window in windows if 0 <= window.used <= 100]}
-
-
-def seconds(reset: float | str | None) -> float | None:
-    """Each CLI writes a date in its own way: ISO, seconds or milliseconds."""
-    if not reset:
-        return None
-    try:
-        if isinstance(reset, str) and not reset.isdigit():
-            return datetime.fromisoformat(reset).timestamp()
-        stamp = float(reset)
-        return stamp / 1000 if stamp > 1e11 else stamp
-    except (ValueError, OverflowError):
-        return None

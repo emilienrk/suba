@@ -1,6 +1,7 @@
 """Subscription limits, context windows and tokens consumed, as the CLIs report them."""
 
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 
 
 @dataclass
@@ -8,6 +9,8 @@ class Window:
     label: str
     used: float
     reset: float | str | None = None
+    scope: str = ""  # the only models that it limits, in the words of Backend.family
+    at: float | None = None  # when the CLI said it, if that was not just now
 
 
 @dataclass
@@ -51,6 +54,19 @@ class Spent:
             whole.add(model, tokens)
         return {model: replace(tokens, estimated=tokens.estimated or self.partial)
                 for model, tokens in whole.totals.items() if tokens}
+
+
+def seconds(reset: float | str | None) -> float | None:
+    """Each CLI writes a date in its own way: ISO, seconds or milliseconds."""
+    if not reset:
+        return None
+    try:
+        if isinstance(reset, str) and not reset.isdigit():
+            return datetime.fromisoformat(reset).timestamp()
+        stamp = float(reset)
+        return stamp / 1000 if stamp > 1e11 else stamp
+    except (ValueError, OverflowError):
+        return None
 
 
 def count(value: object) -> int | None:

@@ -59,7 +59,8 @@ RULE_DELEGATE = """\
   - They work in the same folder as you: never have two of them change the code of a project at the same time.
   - When you are the sub-agent yourself, this is not for you: do the work."""
 OWN_AGENTS_CLOSED = "The user cannot open these sub-agents. Start yours with the tool delegate of the MCP server suba."
-RULE_SECRETS = "- These secrets are in your environment: {names}. Never write their values anywhere."
+RULE_SECRETS = "- These secrets are in your environment: {names}. Never write their values anywhere. \
+One that is not there is kept from you: your CLI would pay with it instead of its subscription."
 
 MEMORY = """
 
@@ -196,6 +197,7 @@ The user approved, but what they were shown is not true any more, so nothing was
 Look at it again, and ask again only if it still makes sense."""
 APPROVED_IN_VAIN = "The user approved, but it could not be done: {problem}"
 NO_PHONE = "The iPhone cannot be reached: none is paired."
+NO_FALLBACK = "The fallback did not take over: this agent has no right `{right}`, and {cli} cannot be kept from it."
 SECRET_GIVEN = "(The user gave the secret {name}. It is in your environment from now on.)"
 
 SEVERAL_MESSAGES = "Several messages from the user, in order:\n\n{messages}"

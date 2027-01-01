@@ -106,9 +106,8 @@ class Delegation:
 
     def _check_rights(self, agent: Agent, backend: str) -> None:
         """A sub-agent never has more than its chief: not every CLI can be deprived of everything."""
-        for right in ("terminal", "web"):
-            if not getattr(agent, right) and right not in self._engine.backends[backend].withholds:
-                raise ValueError(f"backend: you do not have the right {right!r}, and {backend} cannot be kept from it")
+        if right := self._engine.excess(agent, backend):
+            raise ValueError(f"backend: you do not have the right {right!r}, and {backend} cannot be kept from it")
 
     def _check_room(self, turn: Running) -> None:
         if turn.turn.stopped:

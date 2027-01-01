@@ -11,17 +11,20 @@ from typing import Any, ClassVar
 from ..process import stop_group
 from ..run import Action, Failure, Run
 from ..usage import Context, Spent, Tokens, Window, count
-from .base import Backend, describe, rewrite_database, text_of
+from .base import SIGNED_IN_BY_KEY, Backend, describe, rewrite_database, text_of
 
 _MAX_INSTRUCTIONS = 128 * 1024  # bytes of AGENTS.md: codex stops at 32 KiB otherwise
 _TOOLS = ("command_execution", "file_change", "mcp_tool_call", "web_search")
 _AGENTS = ("collab_tool_call", "sub_agent_activity")
+_BY_KEY = re.compile(r"^(?:API key configured|Logged in using (?:an API key|Amazon Bedrock))", re.M)
 
 
 class Codex(Backend):
     name = "codex"
     can_fork = True
     label = "Codex"
+    # Not OPENAI_API_KEY, which it only reads for a provider of the user's own configuration. Ours stays out of it.
+    replacing = ("CODEX_API_KEY", "OPENAI_BASE_URL", "OPENAI_FEDERATION_RULE_ID")
     installer = "https://chatgpt.com/codex/install.sh"
     logins: ClassVar = {"ChatGPT": ("login", "--device-auth")}
     failures = (
@@ -72,8 +75,8 @@ class Codex(Backend):
         # An `error` event, or an item of type `error`, is only a warning: a failed turn ends with turn.failed.
 
     async def login_problem(self) -> str:
-        code, _ = await self.query("login", "status")
-        return "" if code == 0 else "not logged in"
+        code, output = await self.query("login", "status")
+        return "not logged in" if code else SIGNED_IN_BY_KEY if _BY_KEY.search(output) else ""
 
     async def forget(self, session: str, folder: Path) -> bool:
         code, output = await self.query("delete", session, "--force")
@@ -248,13 +251,13 @@ async def _limits(writer: asyncio.StreamWriter, reader: asyncio.StreamReader) ->
         if not isinstance(reply, dict) or reply.get("id") not in (1, 2):
             continue
         if "error" in reply:
-            return {}
+            raise OSError("codex does not give its limits")
         if reply["id"] == 2:
             limits = reply["result"]["rateLimits"]
             return limits if isinstance(limits, dict) else {}
         send("initialized")
         send("account/rateLimits/read", id=2, params={})
-    return {}
+    raise OSError("codex ended without its limits")
 
 
 def _describe_item(item: dict[str, Any]) -> Action:

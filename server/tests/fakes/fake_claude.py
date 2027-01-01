@@ -44,7 +44,8 @@ def main() -> None:
         print("2.1.352 (Claude Code)" if (DIRECTORY / "claude-updated").exists() else "2.1.351 (Claude Code)")
         return
     if sys.argv[1:] == ["auth", "status"]:
-        print(json.dumps({"loggedIn": mode("claude") != "logged-out"}))
+        method = {"logged-out": "none", "api-key": "api_key"}.get(mode("claude"), "claude.ai")
+        print(json.dumps({"loggedIn": method != "none", **({} if mode("claude") == "no-method" else {"authMethod": method})}))
         return
     if sys.argv[1:] == ["auth", "login"]:
         login("claude", "Opening browser to sign in…\nIf the browser didn't open, visit:\nhttps://login.example/a?b_c=d_e\n"

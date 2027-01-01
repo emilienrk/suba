@@ -45,6 +45,8 @@ def main() -> None:
         print("gemini-3.8-flash-high\tGemini 3.8 Flash (High)\ngemini-3.8-flash-low\tGemini 3.8 Flash (Low)")
         return
     if arguments[:1] == ["usage"]:
+        if mode("agy") == "usage-fails":
+            sys.exit("Error: deadline exceeded")
         if mode("agy") == "bad-usage":
             print('{"groups": [{"name": "Gemini", "buckets": [{"window": "weekly"}]}]}')
             return

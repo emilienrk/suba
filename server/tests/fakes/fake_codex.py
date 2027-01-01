@@ -18,6 +18,8 @@ def main() -> None:
         print("codex-cli 0.178.0")
         return
     if arguments == ["login", "status"]:
+        said = {"logged-out": "Not logged in", "api-key": "API key configured - sk-***", "no-method": "Ready"}
+        print("WARNING: proceeding", said.get(mode("codex"), "Logged in using ChatGPT"), sep="\n", file=sys.stderr)
         sys.exit(1 if mode("codex") == "logged-out" else 0)
     if arguments == ["login", "--device-auth"]:
         login("codex", "1. Open this link\n   \x1b[94mhttps://login.example/device\x1b[0m\n2. Enter this one-time code\n"
@@ -35,6 +37,9 @@ def main() -> None:
         request = json.loads(sys.stdin.readline())
         assert request["method"] == "account/rateLimits/read"
         emit({"method": "account/updated"})
+        if mode("codex") == "usage-fails":
+            emit({"id": request["id"], "error": {"code": -32603, "message": "failed to fetch the limits"}})
+            return
         emit({"id": request["id"], "result": {"rateLimits": {
             "primary": {"usedPercent": 68, "windowDurationMins": 300, "resetsAt": 1893456000},
             "secondary": {"usedPercent": 0, "windowDurationMins": 10080}}}})

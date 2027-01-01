@@ -26,6 +26,7 @@ _KINDS = tuple((kind, re.compile(pattern, re.I)) for kind, pattern in (
     ("shell", r"bash|shell|command|terminal"), ("web", r"web|url|browser"), ("edit", r"edit|write|replace|patch"),
     ("read", r"read|view|glob|grep|find|search|list")))
 _MODELS_TTL_S = 3600
+SIGNED_IN_BY_KEY = "signed in with an API key, which is billed apart from any subscription"
 
 
 class Backend(ABC):
@@ -33,6 +34,9 @@ class Backend(ABC):
     label: ClassVar[str]
     live_input: ClassVar[bool] = False  # takes messages on stdin while it works; the others are paused and resumed
     withholds: ClassVar[tuple[str, ...]] = ("terminal", "web")  # the rights that it can be deprived of
+    # The variables that make it work without its subscription, or send its requests elsewhere: it never gets them. Only
+    # those that its documentation tells of: a key for something else is for the scripts of the agent.
+    replacing: ClassVar[tuple[str, ...]] = ()
     can_fork: ClassVar[bool] = False  # a new session can start from a copy of another
     last_event: ClassVar[str] = ""  # the type of its result, for a CLI that then waits for more instead of exiting
     hears_audio: ClassVar[bool] = False
@@ -70,7 +74,8 @@ class Backend(ABC):
         """(arguments, what to write on stdin) for this run."""
 
     def environment(self, env: dict[str, str], access: Access = Access()) -> dict[str, str]:  # noqa: B008
-        return env
+        """From that of the turn, which holds the secrets of the agent."""
+        return {name: value for name, value in env.items() if name not in self.replacing}
 
     @abstractmethod
     def on_event(self, run: Run, event: dict[str, Any]) -> None:
@@ -180,7 +185,21 @@ class Backend(ABC):
 
     @abstractmethod
     async def usage(self, reported: Any) -> list[Window]:
-        """Subscription limits from the CLI, or from its last turn when it only gives them there."""
+        """Subscription limits from the CLI, or from its last turns when it only gives them there. Raises an exception
+        when they cannot be read: an empty list says that there is none."""
+
+    def add_limits(self, known: Any, told: dict[str, Any]) -> dict[str, Any]:
+        """What `usage` is given, for a CLI that tells its limits during its turns, once it has `told` more of them."""
+        return told
+
+    def family(self, model: str) -> str:
+        """The models that share their limits with this one, or "" when it is not sure."""
+        return ""
+
+    def limits(self, window: Window, model: str) -> bool:
+        """False only when this limit is surely that of other models."""
+        family = self.family(model)
+        return not family or window.scope in ("", family)
 
     async def context(self, session: str) -> Context | None:
         """Session measurement, when available independently of turn events."""

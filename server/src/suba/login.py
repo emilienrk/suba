@@ -4,6 +4,7 @@ The credentials stay between the CLI and its provider: only the link and a one-t
 
 import asyncio
 import re
+from collections.abc import Callable
 from typing import Any
 
 from .backends import Backend
@@ -20,8 +21,10 @@ _ONE_TIME_CODE = re.compile(r"\b[A-Z0-9]{4}-[A-Z0-9]{4,5}\b")
 class Login:
     """One attempt. `view` says where it is: starting, waiting, checking, done, failed or cancelled."""
 
-    def __init__(self, backend: Backend, account: str | None) -> None:
+    def __init__(self, backend: Backend, account: str | None, on_account: Callable[[], None]) -> None:
+        """`on_account`: the CLI has the credentials of an account, which may be another one."""
         self._backend = backend
+        self._on_account = on_account
         self._arguments = backend.logins[account or next(iter(backend.logins))]
         self._status, self._problem = "starting", ""
         self._link, self._code = "", ""
@@ -87,6 +90,7 @@ class Login:
                 return "nobody signed in within 15 minutes"
             if process.returncode:
                 return output.tail or "the login failed"
+            self._on_account()
             return await self._backend.login_problem()
         finally:
             await stop_group(process)
