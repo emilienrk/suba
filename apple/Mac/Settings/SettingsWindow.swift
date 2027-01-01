@@ -158,6 +158,7 @@ private struct SettingsView: View {
         case .application, .notifications, .permissions: ApplicationPage()
         case .usage: UsagePage()
         case .usageHistory: UsageHistoryPage()
+        case .providers(let engine): ProvidersPage(backend: engine)
         case .secrets: SecretsPage()
         case .secret(let name, let kind): SecretPage(name: name, kind: kind)
         case .models: ModelsPage()
@@ -181,7 +182,7 @@ extension SettingsPage {
         case .secret: .secrets
         case .tool: .tools
         case .memoryHistory: .memory
-        case .usageHistory: .usage
+        case .usageHistory, .providers: .usage
         case .notifications, .permissions: .application
         default: self
         }

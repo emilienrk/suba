@@ -48,6 +48,11 @@ struct UsagePage: View {
                 Text(subscription.at == nil ? "Pas encore de relevé" : "Aucune limite annoncée").foregroundStyle(Palette.muted)
             }
             state(of: backend)
+            if backend?.providers == true {
+                NavigationLink("Fournisseurs", value: SettingsPage.providers(subscription.name)).accessibilityIdentifier("providers \(subscription.name)")
+            } else if subscription.name == "opencode", backend != nil, backend?.providers == nil {
+                Text("Ton serveur est trop ancien pour gérer les clés.").foregroundStyle(Palette.muted)
+            }
         } header: {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline) { title(subscription); Spacer(); date(subscription) }

@@ -61,6 +61,12 @@
     "%@ n’a pas la dictée dans ta langue : enregistre un vocal." : {
 
     },
+    "%@ n’a pas répondu. Regarde la liste avant de recommencer : le changement est peut-être fait." : {
+
+    },
+    "%@ n’a pas répondu. S’il est ancien, mets-le à jour." : {
+
+    },
     "%@ n’est pas connecté" : {
 
     },
@@ -68,6 +74,9 @@
 
     },
     "%@ n’est plus sur le serveur." : {
+
+    },
+    "%@ ne connaît plus ce fournisseur." : {
 
     },
     "%@ prépare sa page de connexion…" : {
@@ -279,6 +288,9 @@
     "Ajouter" : {
 
     },
+    "Ajouter la clé" : {
+
+    },
     "Ajouter par son nom" : {
 
     },
@@ -289,6 +301,9 @@
 
     },
     "Ajouter un secret" : {
+
+    },
+    "Ajouter une clé" : {
 
     },
     "Aller au dernier message" : {
@@ -403,6 +418,12 @@
 
     },
     "Aucun fichier ne s’appelle « %@ »." : {
+
+    },
+    "Aucun fournisseur connecté" : {
+
+    },
+    "Aucun fournisseur de ce nom" : {
 
     },
     "Aucun message ne contient « %@ »." : {
@@ -537,6 +558,12 @@
     "Ce fichier n’est pas parti" : {
 
     },
+    "Ce fournisseur a déjà une clé. La nouvelle passera avant ; pour la remplacer, touche plutôt l’ancienne dans la liste." : {
+
+    },
+    "Ce fournisseur refuse la connexion" : {
+
+    },
     "Ce Mac" : {
 
     },
@@ -550,6 +577,9 @@
 
     },
     "Ce moteur est déconnecté" : {
+
+    },
+    "Ce n’est pas ce qui sert en ce moment : rien ne change pour tes agents." : {
 
     },
     "Ce n’est pas un lien de `suba pair`. Copie-le en entier, de `suba://` à la fin." : {
@@ -625,6 +655,9 @@
     "Chercher des failles dans les changements d’un projet" : {
 
     },
+    "Chercher un fournisseur" : {
+
+    },
     "Chercher un modèle" : {
 
     },
@@ -649,6 +682,12 @@
     "Clé" : {
 
     },
+    "Clé API" : {
+
+    },
+    "Clé enregistrée. Elle sera vérifiée à la première réponse." : {
+
+    },
     "Code" : {
 
     },
@@ -670,6 +709,12 @@
     "Comment il parle, ce qu’il sait, ce qu’il ne fait jamais…" : {
 
     },
+    "Compte" : {
+
+    },
+    "Compte %@" : {
+
+    },
     "Confier à un autre agent" : {
 
     },
@@ -680,6 +725,9 @@
 
     },
     "Connecter %@" : {
+
+    },
+    "Connectés" : {
 
     },
     "Connexion" : {
@@ -755,6 +803,15 @@
 
     },
     "Déconnecté" : {
+
+    },
+    "Déconnecter" : {
+
+    },
+    "Déconnecter le compte" : {
+
+    },
+    "Déconnecter le compte %@ ?" : {
 
     },
     "Délie-le d’abord dans Réglages, Serveur, pour le relier à un autre serveur." : {
@@ -878,6 +935,9 @@
 
     },
     "En pause" : {
+
+    },
+    "en réserve" : {
 
     },
     "Encore libre" : {
@@ -1026,6 +1086,9 @@
 
     },
     "Flamme" : {
+
+    },
+    "Fournisseurs" : {
 
     },
     "Garder cette discussion" : {
@@ -1248,6 +1311,12 @@
     "L’iPhone n’a pas pu garder sa clé. Déverrouille-le, puis réessaie." : {
 
     },
+    "La clé passera avant ton compte" : {
+
+    },
+    "La clé va droit au serveur. L’app ne la conserve pas, et personne ne peut la relire ici." : {
+
+    },
     "La clé reste sur ton iPhone." : {
 
     },
@@ -1261,6 +1330,12 @@
 
     },
     "La mise à jour a échoué" : {
+
+    },
+    "La nouvelle clé passera avant ce qui sert en ce moment, et sera facturée." : {
+
+    },
+    "La nouvelle clé sert, mais l’ancienne n’a pas pu être retirée : elle est encore dans la liste." : {
 
     },
     "La valeur va droit sur le serveur. Elle n’est ni gardée sur %@, ni affichée ensuite." : {
@@ -1375,6 +1450,9 @@
 
     },
     "Lecture seule" : {
+
+    },
+    "Les agents qui utilisent ses modèles ne pourront plus répondre." : {
 
     },
     "Les choix se lisent avec une connexion." : {
@@ -1822,6 +1900,9 @@
     "Quand" : {
 
     },
+    "Quel fournisseur ?" : {
+
+    },
     "Quelques minutes. Tu peux quitter cette page." : {
 
     },
@@ -1921,6 +2002,9 @@
     "Réglages" : {
 
     },
+    "Réglé sur le serveur" : {
+
+    },
     "Régler cet agent" : {
 
     },
@@ -1946,6 +2030,9 @@
 
     },
     "Remplacée" : {
+
+    },
+    "Remplacer la clé" : {
 
     },
     "Remplacer la valeur" : {
@@ -1991,6 +2078,12 @@
 
     },
     "Retirer %@" : {
+
+    },
+    "Retirer la clé" : {
+
+    },
+    "Retirer la clé de %@ ?" : {
 
     },
     "Retirer le filtre %@" : {
@@ -2245,6 +2338,12 @@
     "Toi" : {
 
     },
+    "Ton compte %@ reste connecté, mais c’est la clé qui servira, et chaque réponse sera facturée. Retire-la pour revenir au compte." : {
+
+    },
+    "Ton compte prendra sa place." : {
+
+    },
     "Ton message" : {
 
     },
@@ -2264,6 +2363,9 @@
 
     },
     "Ton serveur est trop ancien pour compter les jetons." : {
+
+    },
+    "Ton serveur est trop ancien pour gérer les clés." : {
 
     },
     "Ton serveur est trop ancien pour les lister." : {
@@ -2395,6 +2497,15 @@
     "Un VPN, sur l’iPhone ou sur le Mac, peut les séparer : coupe-le, sauf si cette adresse passe par lui." : {
 
     },
+    "Une autre clé de ce fournisseur prendra sa place, et chaque réponse sera facturée." : {
+
+    },
+    "Une clé API…" : {
+
+    },
+    "Une clé est facturée par son fournisseur, à part de tes abonnements. Elle sert à tous tes agents qui utilisent %@." : {
+
+    },
     "Une discussion sans message depuis ce délai quitte la liste, sauf si elle est épinglée. La recherche la trouve toujours, et elle revient dès que tu y écris.\n\nLes résumés automatiques sont les discussions nées d’une tâche ou d’un webhook." : {
 
     },
@@ -2416,6 +2527,9 @@
     "Une vibration légère marque la fin d’une réponse. La taille du texte suit celle de ton iPhone." : {
 
     },
+    "utilisé" : {
+
+    },
     "utilise %@" : {
 
     },
@@ -2426,6 +2540,9 @@
 
     },
     "Vérification de la connexion…" : {
+
+    },
+    "Vérifie la clé, et ce que le fournisseur demande avec elle." : {
 
     },
     "Verrouillée" : {

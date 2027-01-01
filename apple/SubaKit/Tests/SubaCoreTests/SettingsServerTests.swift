@@ -42,6 +42,29 @@ import Testing
         await #expect(throws: APIError.self) { try await api.login("codex") }
     }
 
+    /// A key that is added, replaced, then removed, and never comes back.
+    @Test func theKeysOfAProvider() async throws {
+        let (launched, api) = try await connect()
+        defer { withExtendedLifetime(launched) {} }
+        #expect(try await api.backends().map { $0.providers == true ? $0.name : "" }.contains("opencode"))
+        let empty = try await api.providers(of: "opencode"), acme = try #require(empty.available.first { $0.id == "acme" })
+        #expect(empty.connected.map(\.kind) == [.server] && !empty.hasKey("acme") && acme.fields.isEmpty)
+        #expect(empty.available.first { $0.id == "litellm" }?.fields.map(\.key) == ["baseURL"])
+
+        #expect(try await api.addKey("first", to: "acme", of: "opencode"))
+        let added = try await api.providers(of: "opencode"), first = try #require(added.connected.first { $0.provider == "acme" })
+        #expect(first.kind == .key && first.active && added.hasKey("acme") && added.isAlone(first) && added.next(after: first) == nil)
+        try launched.server.set(mode: "delete-fails", of: "opencode")
+        #expect(try await !api.addKey("second", to: "acme", of: "opencode", replacing: first.id))
+        try launched.server.set(mode: "ok", of: "opencode")
+        let both = try await api.providers(of: "opencode"), second = try #require(both.connected.first { $0.provider == "acme" && $0.active })
+        #expect(second.id != first.id && !both.isAlone(second) && both.next(after: second)?.id == first.id)
+        for connection in [first, second] { try await api.disconnect(connection.id, from: "opencode") }
+        #expect(try await api.providers(of: "opencode") == empty)
+        let refusal = await #expect(throws: APIError.self) { try await api.addKey("third", to: "nobody", of: "opencode") }
+        #expect(refusal?.code == .notFound)
+    }
+
     @Test func whatAnAnswerConsumed() async throws {
         let (launched, api) = try await connect()
         defer { withExtendedLifetime(launched) {} }

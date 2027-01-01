@@ -556,7 +556,8 @@ class Service:
         async def describe(name: str) -> dict[str, Any]:
             backend = self._engine.backends[name]
             view = {"name": name, "label": backend.label, "installed": name in self._engine.installed,
-                    "withholds": list(backend.withholds), "efforts": list(EFFORTS), "accounts": list(backend.logins)}
+                    "withholds": list(backend.withholds), "efforts": list(EFFORTS), "accounts": list(backend.logins),
+                    "providers": backend.has_providers}
             if not view["installed"]:
                 return {**view, "version": "", "problem": "not_installed", "models": []}
             version, outdated, problem, models = await asyncio.gather(

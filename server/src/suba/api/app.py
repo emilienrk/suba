@@ -169,6 +169,13 @@ class LoginCode:
 
 
 @dataclass
+class ProviderKey:
+    key: str = field(repr=False)
+    answers: dict[str, str] = field(default_factory=dict)
+    replaces: str = ""
+
+
+@dataclass
 class SettingChanges:
     archive_after_days: int | None = None
     model_choices: dict[str, ModelChoices] = field(default_factory=dict)
@@ -301,6 +308,9 @@ class Api:
             route("POST", "/backends/{name}/login", self.start_login),
             route("POST", "/backends/{name}/login/code", self.give_login_code),
             route("DELETE", "/backends/{name}/login", self.cancel_login),
+            route("GET", "/backends/{name}/providers", self.providers),
+            route("PUT", "/backends/{name}/providers/{provider}/key", self.set_provider_key),
+            route("DELETE", "/backends/{name}/connections/{connection}", self.disconnect_provider),
             route("GET", "/voices", self.voices),
             route("GET", "/messages/{id}/speech", self.speech),
             route("GET", "/status", self.status),
@@ -599,6 +609,21 @@ class Api:
 
     async def cancel_login(self, request: Request) -> Response:
         await self._admin.cancel_login(request.path_params["name"])
+        return _reply(request, {})
+
+    async def providers(self, request: Request) -> Response:
+        return _reply(request, await self._admin.providers(request.path_params["name"]))
+
+    async def set_provider_key(self, request: Request) -> Response:
+        try:
+            body = await _body(request, ProviderKey)
+        except ShapeError:  # it quotes what it was given
+            raise Refused("invalid", "expected a `key`, and maybe `answers` and `replaces`") from None
+        return _reply(request, await self._admin.set_provider_key(
+            request.path_params["name"], request.path_params["provider"], body.key, body.answers, body.replaces))
+
+    async def disconnect_provider(self, request: Request) -> Response:
+        await self._admin.disconnect_provider(request.path_params["name"], request.path_params["connection"])
         return _reply(request, {})
 
     async def voices(self, request: Request) -> Response:

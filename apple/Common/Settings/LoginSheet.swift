@@ -98,10 +98,20 @@ struct LoginSheet: View {
         .padding(.vertical, 8)
     }
 
-    private func choose(_ accounts: [String]) -> some View {
+    @ViewBuilder private func choose(_ accounts: [String]) -> some View {
         Section("Avec quel compte ?") {
             ForEach(accounts, id: \.self) { account in
                 Button { start(account) } label: { Text(account).frame(maxWidth: .infinity, alignment: .leading) }
+            }
+        }
+        if client.backends.first(where: { $0.name == backend })?.providers == true {
+            Section {
+                NavigationLink("Une clé API…") {
+                    ProvidersPage(backend: backend) {
+                        onDone()
+                        dismiss()
+                    }
+                }
             }
         }
     }

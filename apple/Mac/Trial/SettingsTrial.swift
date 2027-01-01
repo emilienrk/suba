@@ -147,7 +147,7 @@ private final class Road {
 enum SettingsTrial {
     static let scenarios: [String: Trial.Scenario] = [
         "pair-link": pairByLink, "pair-silent": pairWithASilentServer, "pair-removed": removedByTheServer, "pair-undo": unpair,
-        "settings-agent": agent, "settings-secret": secret, "settings-login": login, "settings-export": export, "settings-models": models, "settings-pages": pages, "settings-sheets": sheets,
+        "settings-agent": agent, "settings-secret": secret, "settings-login": login, "settings-providers": providers, "settings-export": export, "settings-models": models, "settings-pages": pages, "settings-sheets": sheets,
     ]
 
     private static let environment = ProcessInfo.processInfo.environment
@@ -521,6 +521,25 @@ enum SettingsTrial {
         try Data().write(to: approved)
         try await Trial.eventually("not signed in", 25) { screen.has("opencode est connecté") }
         try await screen.press("Terminé")
+    }
+
+    private static func providers(_ app: AppModel) async throws {
+        let client = try await Trial.pair(app), screen = try await settings(app)
+        func serving() async throws -> String? { try await client.api.providers(of: "opencode").connected.first { $0.provider == "acme" && $0.active }?.id }
+        app.router.open(.usage)
+        try await screen.press("providers opencode")
+        try await Trial.eventually("no providers", 25) { screen.has("Réglé sur le serveur") }
+        try await screen.press("Ajouter une clé")
+        try await screen.press("Acme")
+        _ = try await screen.find("value")
+        try await screen.type("pamplemousse", in: "value")
+        try await screen.shoot("sheet-provider-new")
+        try await screen.press("Ajouter la clé")
+        try await Trial.eventually("not saved", 25) { screen.has("Clé enregistrée. Elle sera vérifiée à la première réponse.") && screen.window.attachedSheet == nil }
+        let added = try await serving()
+        try Trial.check("no key serves", added != nil)
+        try await screen.shoot("providers")
+        try await client.api.disconnect(added ?? "", from: "opencode")
     }
 
     // MARK: The export

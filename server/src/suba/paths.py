@@ -7,6 +7,10 @@ from pathlib import Path
 from .db import copy_of
 
 
+def opencode_data() -> Path:
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "opencode"
+
+
 @dataclass(frozen=True)
 class Paths:
     home: Path
@@ -48,6 +52,13 @@ class Paths:
     @property
     def private(self) -> tuple[Path, ...]:
         return self.env, self.vault, self.vault_key, self.secret_files, self.trial
+
+    @property
+    def unreadable(self) -> tuple[Path, ...]:
+        """What no agent reads with the tools of its CLI. opencode keeps the keys of its providers in its database, and
+        had them in auth.json before."""
+        names = ("opencode.db", "opencode.db-wal", "opencode.db-shm", "auth.json")
+        return *self.private, *(opencode_data() / name for name in names)
 
     @property
     def database(self) -> Path:

@@ -252,6 +252,25 @@ extension API {
         _ = try await call(.delete, "/backends/\(backend)/login")
     }
 
+    public func providers(of backend: String) async throws -> Providers {
+        try await get("/backends/\(backend)/providers")
+    }
+
+    /// It serves at once. False: the key that it replaces is still there.
+    @discardableResult
+    public func addKey(
+        _ key: String, to provider: String, of backend: String, answers: [String: String] = [:], replacing former: String? = nil
+    ) async throws -> Bool {
+        struct Body: Encodable { var key: String, answers: [String: String], replaces: String? }
+        struct Answer: Decodable { var replaced: Bool }
+        let body = Body(key: key, answers: answers, replaces: former)
+        return try Wire.decode(Answer.self, from: await call(.put, "/backends/\(backend)/providers/\(provider.escaped)/key", body: body, timeout: 60)).replaced
+    }
+
+    public func disconnect(_ connection: String, from backend: String) async throws {
+        _ = try await call(.delete, "/backends/\(backend)/connections/\(connection.escaped)", timeout: 60)
+    }
+
     /// Null: a server that is too old to list them.
     public func mcpServers() async throws -> [MCPServer]? {
         struct Answer: Decodable { var servers: [MCPServer] }

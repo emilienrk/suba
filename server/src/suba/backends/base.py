@@ -44,6 +44,7 @@ class Backend(ABC):
     reads_blank_line: ClassVar[bool] = False  # after one, it takes a text that begins with / as it is
     forwarded: ClassVar[tuple[str, ...]] = ()  # the CLI's own commands that are work, not settings
     logins: ClassVar[dict[str, tuple[str, ...]]]  # account -> the CLI's login command, which prints a link
+    has_providers: ClassVar[bool] = False  # it also works with the API keys of several providers: see providers.py
     login_takes_code: ClassVar[bool] = False  # the page gives a code to write on the command's stdin
     installer: ClassVar[str]  # the official install script
     suggestions: ClassVar[dict[str, str]] = {}
@@ -112,11 +113,11 @@ class Backend(ABC):
         env = self.environment(agent_environment())
         return await capture([binary, *arguments], env=env, cwd=cwd, timeout=timeout, stdin=stdin)
 
-    async def start(self, *arguments: str) -> asyncio.subprocess.Process:
-        """A command of the CLI to talk with, through pipes."""
+    async def start(self, *arguments: str, **more: str) -> asyncio.subprocess.Process:
+        """A command of the CLI to talk with, through pipes, and with `more` in its environment."""
         return await asyncio.create_subprocess_exec(
             self.find_binary() or self.name, *arguments, cwd=self.paths.workspace, start_new_session=True,
-            env=self.environment(agent_environment()), stdin=asyncio.subprocess.PIPE,
+            env={**self.environment(agent_environment()), **more}, stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
 
     async def version(self) -> str:

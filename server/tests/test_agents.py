@@ -109,12 +109,13 @@ async def test_without_its_terminal(suba: Harness, agent: str) -> None:
         denied = {rule["action"] for rule in rules if rule == {**rule, "resource": "*", "effect": "deny"}}
         assert denied == {"shell", "edit", "subagent", "read", "glob", "grep", "skill", "external_directory"}
         more = json.loads(call["env"]["OPENCODE_CONFIG_CONTENT"])["permissions"]
+        assert {"action": "read", "resource": str(suba.home / ".local/share/opencode/opencode.db"), "effect": "deny"} in rules
         assert more[-1] == {"action": "read", "resource": f"{files}/note/b.txt", "effect": "allow"}
     else:
         settings = json.loads(call["args"][call["args"].index("--settings") + 1])["permissions"]
         assert "--dangerously-skip-permissions" not in arguments
         assert settings["allow"] == [f"read_file({folder}/conversations/main.txt)", f"read_file({files}/photo/a.png)", f"read_file({files}/note/b.txt)", "read_url(*)", "mcp(*)"]
-        assert settings["deny"] == ["command(*)", "write_file(*)", *[f"read_file({path})" for path in suba.paths.private]]
+        assert settings["deny"] == ["command(*)", "write_file(*)", *[f"read_file({path})" for path in suba.paths.unreadable]]
     text = (folder / "AGENTS.md").read_text()
     assert "You have no terminal" in text and "You cannot change them" in text and "MEDIA:" not in text
     assert not (folder / ".claude/skills").exists() and not (folder / ".agents/skills").exists()

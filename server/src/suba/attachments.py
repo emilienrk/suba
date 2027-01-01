@@ -62,7 +62,7 @@ class Attachments:
         """`private` is where the secrets and the database are, when it is somewhere else."""
         self._folder = paths.files
         private = private or paths
-        self._private = (*private.private, private.database, copy_of(private.database))
+        self._private = (*private.unreadable, private.database, copy_of(private.database))
 
     def path(self, identifier: str, name: str) -> Path:
         return self._folder / identifier / disk_name(name)

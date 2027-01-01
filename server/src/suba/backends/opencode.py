@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -11,7 +10,7 @@ from urllib.parse import quote
 
 from ..agents import opencode_rules
 from ..config import Config
-from ..paths import Paths
+from ..paths import Paths, opencode_data
 from ..run import Access, Failure, Run
 from ..usage import Context, Tokens, Window, count
 from .base import Backend, describe, rewrite_database, text_of
@@ -26,7 +25,8 @@ class OpenCode(Backend):
     can_fork = True
     installer = "https://opencode.ai/v2/install"
     oldest_version = 2
-    # Accounts that sign in with a link. API keys need opencode's own terminal.
+    has_providers = True
+    # Accounts that sign in with a link. For the API keys, see providers.py.
     logins: ClassVar = {
         "OpenCode": ("auth", "login", "--standalone", "opencode", "--method", "device"),
         "ChatGPT": ("auth", "login", "--standalone", "openai", "--method", "chatgpt-headless"),
@@ -140,8 +140,7 @@ class OpenCode(Backend):
         if code != 0 and "not found" not in output.lower():
             return False
         # Its database keeps the text of what it deletes until its pages are written again.
-        root = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-        return await asyncio.to_thread(rewrite_database, root / "opencode" / "opencode.db")
+        return await asyncio.to_thread(rewrite_database, opencode_data() / "opencode.db")
 
     async def usage(self, reported: Any) -> list[Window]:
         if (limits := await self.api("usage/limits")) is None:

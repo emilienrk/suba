@@ -89,6 +89,8 @@ public struct Backend: Codable, Identifiable, Equatable, Sendable {
     public var withholds: [String]
     /// The kinds of accounts that it can sign in with.
     public var accounts: [String]
+    /// It also works with the keys of several providers. Null: the server is too old to change them.
+    public var providers: Bool?
 
     public var id: String { name }
 
@@ -288,4 +290,72 @@ public struct Found: Codable, Identifiable, Equatable, Sendable {
     public var id: String { message ?? conversation }
     /// The same for a message and its copies.
     public var original: String { source ?? id }
+}
+
+/// What a CLI that works with several providers can use, such as opencode.
+public struct Providers: Codable, Equatable, Sendable {
+    public struct Connection: Codable, Hashable, Sendable {
+        /// `server`: chosen on the server itself, where it has to be changed.
+        public enum Kind: String, Word { case key, account, server, unknown }
+
+        /// Empty for `server`.
+        public var id: String
+        public var provider: String
+        public var name: String
+        public var kind: Kind
+        public var label: String
+        /// The one that serves, among those of its provider.
+        public var active: Bool
+    }
+
+    /// A provider that a key can be given to.
+    public struct Choice: Codable, Identifiable, Hashable, Sendable {
+        /// What its key has to come with.
+        public struct Field: Codable, Identifiable, Hashable, Sendable {
+            public var key: String
+            public var title: String
+            public var placeholder: String
+
+            public var id: String { key }
+        }
+
+        public var id: String
+        public var name: String
+        public var fields: [Field]
+
+        /// What people call it, when opencode does not.
+        public var alias: String? { id == "opencode" ? "Zen" : nil }
+
+        public func accepts(_ key: String, _ answers: [String: String]) -> Bool {
+            ([key] + fields.map { answers[$0.key] ?? "" }).allSatisfy { $0.contains { !$0.isWhitespace } }
+        }
+    }
+
+    public var connected: [Connection]
+    public var available: [Choice]
+
+    /// Those of this name, a whole word before a part of one: « go » is for OpenCode Go before Google.
+    public func search(_ text: String) -> [Choice] {
+        let text = text.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return available }
+        func rank(_ choice: Choice) -> Int? {
+            let names = [choice.name, choice.id, choice.alias ?? ""]
+            guard names.contains(where: { $0.localizedStandardContains(text) }) else { return nil }
+            let words = names.flatMap { $0.split { !$0.isLetter && !$0.isNumber } }
+            return words.contains { $0.localizedCaseInsensitiveCompare(text) == .orderedSame } ? 0 : 1
+        }
+        let found = available.map { ($0, rank($0)) }
+        return [0, 1].flatMap { level in found.filter { $0.1 == level }.map(\.0) }
+    }
+
+    private func all(of provider: String) -> [Connection] { connected.filter { $0.provider == provider } }
+
+    public func isAlone(_ connection: Connection) -> Bool { all(of: connection.provider).count == 1 }
+
+    public func hasKey(_ provider: String) -> Bool { all(of: provider).contains { $0.kind == .key } }
+
+    public func accountServes(_ provider: String) -> Bool { all(of: provider).contains { $0.kind == .account && $0.active } }
+
+    /// What serves once this one is gone: the server gives them in this order.
+    public func next(after connection: Connection) -> Connection? { all(of: connection.provider).first { $0.id != connection.id } }
 }

@@ -25,6 +25,7 @@ from .files import write_atomic
 from .login import Login
 from .memory import MemoryFull
 from .paths import Paths
+from .providers import Providers
 from .quotas import Quotas
 from .review import MemoryReview
 from .scheduler import Scheduler
@@ -57,6 +58,7 @@ class Admin:
         self._reader = reader
         self._quotas = Quotas(store, engine)
         self._logins: dict[str, Login] = {}
+        self._providers: dict[str, Providers] = {}
         self._events: set[asyncio.Task[None]] = set()
 
     # ── tasks ──
@@ -260,6 +262,34 @@ class Admin:
     async def cancel_login(self, name: str) -> None:
         if name in self._logins:
             await self._logins.pop(name).cancel()
+
+    def _providers_of(self, name: str) -> Providers:
+        backend = self._backend(name)
+        if not backend.has_providers:
+            raise Refused("not_found", f"{name} works with its own account only")
+        return self._providers.setdefault(name, Providers(backend))
+
+    async def providers(self, name: str) -> dict[str, Any]:
+        return await self._providers_of(name).view()
+
+    async def set_provider_key(self, name: str, provider: str, key: str, answers: dict[str, str],
+                               replaces: str) -> dict[str, Any]:
+        """`replaced` is false when the former key is still there, beside the new one that serves."""
+        providers, key = self._providers_of(name), key.strip()
+        if not key or not key.isprintable():
+            raise Refused("invalid", "key: expected a single line")
+        answers = {field: answer.strip() for field, answer in answers.items()}
+        replaced = await providers.set_key(provider, key, answers, replaces)
+        await self._providers_changed(name)
+        return {"replaced": replaced}
+
+    async def disconnect_provider(self, name: str, connection: str) -> None:
+        await self._providers_of(name).disconnect(connection)
+        await self._providers_changed(name)
+
+    async def _providers_changed(self, name: str) -> None:
+        self._quotas.forget(name)
+        await self._backend(name).models(fresh=True)
 
     # ── voice ──
 

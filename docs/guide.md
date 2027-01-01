@@ -50,6 +50,20 @@ For the other settings, write only what you change in `~/.suba/config.yaml`, the
 [`config.example.yaml`](../server/config.example.yaml) lists every setting with its default value. An unknown setting is an error.
 Secrets go in **Réglages › Secrets**, or by hand in `~/.suba/.env`, and need no restart.
 
+### The providers of opencode
+
+opencode also works with the API keys of some 340 providers. Open **Réglages › Quotas › Fournisseurs**, under opencode, to add, replace
+or remove one, and to sign out of an account. Suba hands the key to opencode, which keeps it in its own database, and has no copy of it.
+So it is for every agent that uses opencode, [neutral ones](#neutral-agents) included.
+
+- **Each answer is billed** by the provider, apart from any subscription. Its limits are not in **Quotas**.
+- **With a key and an account** for the same provider, the last one that you added serves, and the other one waits. Remove the one that
+  serves, and the other takes its place.
+- **Nothing checks a key when you add it.** If the provider refuses it, the first answer says so.
+- **Réglé sur le serveur** is a provider that the configuration of opencode itself sets. Change it there. That is also where a provider
+  with an address of your own goes: once it is there, its key can come from the app.
+- A key in the **Secrets** still works, for the agents that have it, when opencode has none of its own for this provider.
+
 ## Proxy and Cloudflare Access
 
 The app keeps one stream of events open, which nothing may hold back. With Caddy:
@@ -166,7 +180,7 @@ your server. It can suggest an answer, which only you can send.
 | **Application** | Theme, vibrations, the last message in the list, language of the dictation, speed of the reading, photos in full size. |
 | **Modèles** | For each CLI, the models to pin or to hide, and the usual effort. |
 | **Notifications**, **Autorisations** | What this iPhone rings for, and what iOS lets the app do. |
-| **Quotas** | What is left of each subscription, and the button that signs a CLI in. **Historique** shows the tokens that your agents consumed each day. `≈` means at least this: a CLI does not tell everything, such as what its own agents consume. |
+| **Quotas** | What is left of each subscription, and the button that signs a CLI in. **Fournisseurs**, under opencode, has [its keys and its accounts](#the-providers-of-opencode). **Historique** shows the tokens that your agents consumed each day. `≈` means at least this: a CLI does not tell everything, such as what its own agents consume. |
 | **Secrets** | Their names, and the agents that have each one: a variable, a text of several lines, or a file. |
 | **Outils** | The skills and the MCP servers, and who uses them. First of them, [Suba itself](#an-agent-that-runs-suba). |
 | **Mémoire** | [Each fact](#memory), and the history of the changes. |
@@ -428,6 +442,9 @@ that one. To go back, stop the server, put it in place of `data.db`, and delete 
   scripts that it runs: `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` for Claude, `CODEX_API_KEY` for Codex, and those that send them
   elsewhere, such as `ANTHROPIC_BASE_URL`. `suba doctor` lists yours. For a script, give the secret another name. The other keys go
   through, and opencode gets them all: it can work with the key of a provider.
+- **The keys of opencode** are in clear in its database, in `~/.local/share/opencode`, as opencode itself leaves them. An agent with a
+  terminal can read and change them, and Suba cannot mask them. The tools of Suba give no access to them, and without its terminal an
+  agent is kept from reading these files. This is why an incognito agent of opencode does not search in the content of files.
 - **A secret file** is written for the time of a turn, readable by your account only, and the agent's variable holds its path. It is
   deleted at the end of the turn, or when the server starts again after a crash.
 - **An agent with a terminal** can read the secrets that you give it, and could open the vault as well. They are masked in what the

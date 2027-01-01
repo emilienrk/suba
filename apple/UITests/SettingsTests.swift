@@ -716,6 +716,42 @@ final class SettingsTests: TrialCase {
         XCTAssert(app.staticTexts["opencode est connecté"].waitForExistence(timeout: 20))
     }
 
+    /// The key of a provider of opencode: added, replaced, then removed. It is nowhere in the folders of the app.
+    func testTheKeyOfAProvider() async throws {
+        try launchPaired()
+        let other = try await otherDevice(), (first, second) = ("pamplemousse\(unique)", "clementine\(unique)")
+        for left in try await other.providers(of: "opencode").connected where !left.id.isEmpty { try await other.disconnect(left.id, from: "opencode") }
+        func serving() async throws -> String? { try await other.providers(of: "opencode").connected.first { $0.provider == "acme" && $0.active }?.id }
+        open("usage")
+        tap(app.buttons["providers opencode"])
+        waitFor("Réglé sur le serveur")
+        tap(button("Ajouter une clé"))
+        tap(button("Acme"))
+        type(first, in: element("value"))
+        try shoot("provider-new")
+        tap(button("Ajouter la clé"))
+        waitFor("Clé enregistrée. Elle sera vérifiée à la première réponse.")
+        let added = try await serving()
+        XCTAssertNotNil(added)
+        try shoot("providers")
+
+        tap(button("Acme"))
+        type(second, in: element("value"))
+        try shoot("provider")
+        tap(button("Remplacer la clé"))
+        try await eventually("the former key still serves") { let now = try await serving(); return now != nil && now != added }
+        XCTAssert(button("Remplacer la clé").waitForNonExistence(timeout: 10))
+        XCUIDevice.shared.press(.home)
+        try await Task.sleep(for: .seconds(2))
+        for key in [first, second] { XCTAssertEqual(try filesOfTheApp(with: key), []) }
+        app.activate()
+
+        tap(button("Acme"))
+        tap(button("Retirer la clé"))
+        tap(app.buttons["Retirer"])
+        try await eventually("the key is still there") { try await serving() == nil }
+    }
+
     // MARK: The server and the iPhone
 
     func testTidying() async throws {

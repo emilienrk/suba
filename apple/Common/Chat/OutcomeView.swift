@@ -109,7 +109,7 @@ struct OutcomeView: View {
         default:
             switch row.message.failure {
             case .quota: "Limite de \(engine) atteinte"
-            case .login: "Ce moteur est déconnecté"
+            case .login: model.client.backends.first { $0.name == row.message.backend }?.providers == true ? "Ce fournisseur refuse la connexion" : "Ce moteur est déconnecté"
             case .timeout: "L’agent a mis trop de temps"
             default: "L’agent n’a pas pu répondre"
             }

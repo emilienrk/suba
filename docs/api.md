@@ -266,9 +266,12 @@ that opened it.
 | Route | |
 |---|---|
 | `POST /agents`, `GET`, `PATCH`, `DELETE /agents/{id}` | The fields above, and `instructions`. `position` is a place, from 0. |
-| `GET /backends` | The CLIs: `installed`, `version`, `problem` (`not_installed`, `outdated`, `login`: signed out, or signed in with an API key), `detail` in words, `models`, `efforts`, `withholds` (the rights that it can be deprived of), `accounts`. |
+| `GET /backends` | The CLIs: `installed`, `version`, `problem` (`not_installed`, `outdated`, `login`: signed out, or signed in with an API key), `detail` in words, `models`, `efforts`, `withholds` (the rights that it can be deprived of), `accounts`, `providers`: it also works with the keys of several providers, and has the routes below. |
 | `POST /backends/{name}/login` | `{"account"}` → `{status, link, code, takes_code, problem}`. `GET` to follow it, `DELETE` to give up. |
 | `POST /backends/{name}/login/code` | `{"code"}`, when it `takes_code`. |
+| `GET /backends/{name}/providers` | `{"connected": [{id, provider, name, kind, label, active}], "available": [{id, name, fields: [{key, title, placeholder}]}]}`. `kind`: `key`, `account`, or `server`, which is set there and has no `id`. Of one provider, the `active` one comes first, then the one that takes its place. Keys never come back. |
+| `PUT /backends/{name}/providers/{id}/key` | `{"key", "answers", "replaces"}` → `{"replaced"}`. It serves at once. `answers` has the `fields`, and `replaces` is the `id` of a former key: `replaced` is false when it is still there. `not_found`: an unknown provider. `unavailable`: the CLI did not answer. |
+| `DELETE /backends/{name}/connections/{id}` | Removes a key, or signs out of an account. |
 | `GET /mcp-servers` | `{"servers": [{name, backends}]}`, those of `config.yaml` and those that an agent added: the names that an agent's `mcp_servers` accepts, and the CLIs that each one is given to, installed or not. |
 | `GET /skills` | `{"skills": [{name, description}]}`: the names that an agent's `skills` accepts. |
 | `GET /secrets`, `PUT`, `DELETE /secrets/{name}` | `{"value", "kind", "agents"}`. `kind`: `variable` (a single line, the default), `text` (32 KiB at most) or `file` (base64, 512 KiB at most). It cannot change afterwards. Values never come back. |

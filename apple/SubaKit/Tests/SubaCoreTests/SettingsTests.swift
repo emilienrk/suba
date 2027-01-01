@@ -262,4 +262,36 @@ import Testing
     func voices(id: String, short: String) {
         #expect(ServerVoice.shortName(of: id) == short)
     }
+
+    @Test func theAccountAndTheKeyOfAProvider() throws {
+        let providers: Providers = try Wire.decode(from: Data("""
+        {"connected": [
+            {"id": "k", "provider": "openai", "name": "OpenAI", "kind": "key", "label": "OpenAI", "active": true},
+            {"id": "a", "provider": "openai", "name": "OpenAI", "kind": "account", "label": "me", "active": false},
+            {"id": "b", "provider": "xai", "name": "xAI", "kind": "account", "label": "me", "active": true},
+            {"id": "", "provider": "later", "name": "Later", "kind": "something", "label": "", "active": true}],
+         "available": [{"id": "litellm", "name": "LiteLLM", "fields": [{"key": "baseURL", "title": "URL", "placeholder": ""}]}]}
+        """.utf8))
+        let (key, account) = (providers.connected[0], providers.connected[1])
+        #expect(providers.next(after: key) == account && !providers.accountServes("openai") && providers.accountServes("xai"))
+        #expect(providers.hasKey("openai") && !providers.hasKey("xai") && providers.connected[3].kind == .unknown)
+        let choice = providers.available[0]
+        #expect(!choice.accepts("key", [:]) && !choice.accepts(" \n", ["baseURL": "http://a"]) && choice.accepts("key", ["baseURL": "http://a"]))
+    }
+
+    @Test(arguments: [("deepseek", ["DeepSeek"]), ("opencode", ["OpenCode", "OpenCode Go"]), (" Go ", ["OpenCode Go", "Gemini API key", "JoinGonka"]),
+                      ("zen", ["OpenCode", "ZenMux"]), ("opencode go", ["OpenCode Go"]), ("nobody", [])])
+    func searchingAProvider(text: String, names: [String]) {
+        let known = [("deepseek", "DeepSeek"), ("google", "Gemini API key"), ("joingonka", "JoinGonka"), ("opencode", "OpenCode"), ("opencode-go", "OpenCode Go"), ("zenmux", "ZenMux")]
+        let providers = Providers(connected: [], available: known.map { .init(id: $0.0, name: $0.1, fields: []) })
+        #expect(providers.search(text).map(\.name) == names && providers.search(" ").count == known.count)
+    }
+
+    /// A server that does not know of them.
+    @Test func anEngineOfAnOlderServer() throws {
+        let engine: Backend = try Wire.decode(from: Data("""
+        {"name": "opencode", "label": "opencode", "installed": true, "version": "2.6.0", "problem": "", "models": [], "efforts": [], "withholds": [], "accounts": []}
+        """.utf8))
+        #expect(engine.providers == nil)
+    }
 }

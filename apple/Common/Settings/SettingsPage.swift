@@ -5,7 +5,7 @@ import SwiftUI
 /// A page of the settings. Each one has its file in this folder.
 enum SettingsPage: Hashable {
     case agent(String), newAgent
-    case application, models, modelsOf(String), notifications, permissions, usage, usageHistory, secrets, memory, memoryHistory, tidying, devices, server
+    case application, models, modelsOf(String), notifications, permissions, usage, usageHistory, providers(String), secrets, memory, memoryHistory, tidying, devices, server
     case secret(String, SecretKind = .variable)
     case tools, tool(Tool)
 
