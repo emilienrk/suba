@@ -34,6 +34,7 @@ struct MessageField: UIViewRepresentable {
         field.accessibilityIdentifier = "field"
         field.delegate = context.coordinator
         field.text = text
+        if isAsking { field.focus() }  // as soon as it is on the screen: the task of `updateUIView` comes too late to keep the keyboard
         return field
     }
 

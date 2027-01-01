@@ -202,6 +202,9 @@ final class MessageListController: UIViewController {
         guard height != composerHeight.constant else { return }
         composerHeight.constant = height
         guard view.window != nil else { return }
+        // The first time it has no place yet, and would fly there from the top of the screen. It is still laid out now: its field
+        // takes the keyboard from the one that it replaces, which would otherwise close it on its way out.
+        guard !composer.view.frame.isEmpty else { return UIView.performWithoutAnimation { view.layoutIfNeeded() } }
         UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) {
             self.view.layoutIfNeeded()
         }
