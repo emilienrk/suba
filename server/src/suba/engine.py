@@ -337,21 +337,27 @@ class Engine:
                 answer = self.store.begin(new_id(), asked.conversation_id, kind, agent.backend, model,
                                           asked.opens)
                 on_start(answer)
-            prompt = asked.prompt
             recorder = Recorder(self.store, self.events, answer.id, self.vault.mask)
             sessions: set[tuple[str, str]] = set()
 
-            def attempt(name: str, model: str | None, prompt: str) -> Turn:
+            def prompt() -> str:
+                """A session that knows nothing of what was already done is told of it, after an error too."""
+                done = self.store.actions(answer.id)
+                if not done or (turn.session is not None and not turn.run.compacted):
+                    return asked.prompt
+                return prompts.FALLBACK.format(actions=context.actions(done), prompt=asked.prompt)
+
+            def attempt(name: str, model: str | None) -> Turn:
                 def on_session(cli_id: str | None) -> None:
                     if cli_id is not None:
                         sessions.add((name, cli_id))
 
-                return Turn(answer.id, self.backends[name], lambda: prompt, self.agents.folder(agent),
+                return Turn(answer.id, self.backends[name], prompt, self.agents.folder(agent),
                             {}, self.timeout_s, model,
                             agent.effort or self.usual_effort(name, model), observer=recorder,
                             access=self.agents.access(agent, []), on_session=on_session)
 
-            turn = attempt(agent.backend, model, prompt)
+            turn = attempt(agent.backend, model)
             with self.running(turn, recorder, agent.id, asked.conversation_id) as running:
                 files: dict[str, str] = {}
                 try:
@@ -360,10 +366,7 @@ class Engine:
                     if (fallback and fallback.backend in self.installed
                             and (fallback.backend, fallback.model) != (agent.backend, model)
                             and (turn.failure in UNAVAILABLE or agent.backend not in self.installed)):
-                        if turn.actions:
-                            done = [step for step in self.store.steps(answer.id) if step.kind != "text"]
-                            prompt = prompts.FALLBACK.format(actions=context.actions(done), prompt=prompt)
-                        turn = running.turn = attempt(fallback.backend, fallback.model, prompt)
+                        turn = running.turn = attempt(fallback.backend, fallback.model)
                         notice = "fallback"
                         files = await self._run_beside(turn, agent)
                     failure, error = await explain(turn)

@@ -98,6 +98,8 @@ def main() -> None:
         emit({"event": "step_update", "step_update": "hunter2"})
     work(current)
     step(2, "tool", **call)
+    if current == "saturated-after-action" and resumed:
+        return result(conversation, error=SATURATED)
     if current == "steer" and "while you were working" not in prompt:
         pause_for(20)  # more work after that action: a new message pauses it there
     server = json.loads(Path(".agents/mcp_config.json").read_text())["mcpServers"]["suba"]

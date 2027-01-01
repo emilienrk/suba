@@ -309,7 +309,7 @@ class Taken:
     answer: Message
     again: bool  # it is not for new messages: a failed turn runs again, or a cut one is resumed
     resumes: bool  # it goes on with an answer that was cut, instead of answering messages
-    earlier: list[Step]  # what a failed attempt had done
+    earlier: list[Step]  # what the failed attempts had done
 
 
 @dataclass(frozen=True)
@@ -1010,7 +1010,11 @@ class Store:
             else:
                 self._update(answer_id, status="running", position=self._next_position(conversation_id))
             self._update(answer_id, backend=backend, model=model, started_at=time.time())
-            earlier = [step for step in self.steps(answer_id) if step.kind != "text"]
+            self._db.execute(
+                "INSERT INTO earlier_steps SELECT message_id, n + (SELECT coalesce(max(n), 0) FROM earlier_steps "
+                "WHERE message_id = ?1), kind, label, detail, ok, started_at, ended_at FROM steps "
+                "WHERE message_id = ?1 AND kind != 'text'", (answer_id,))
+            earlier = self._all(Step, "SELECT * FROM earlier_steps WHERE message_id = ? ORDER BY n", answer_id)
             self._db.execute("DELETE FROM steps WHERE message_id = ?", (answer_id,))
             for message in messages:
                 self._update(message.id, status="done", finished=revision, turn_id=answer_id, held=0)
@@ -1172,6 +1176,8 @@ class Store:
                          notice=notice, anchor=anchor or None)
             self._db.execute("UPDATE steps SET ended_at = ? WHERE message_id = ? AND ended_at IS NULL",
                              (now, answer.id))
+            if status == "done":
+                self._db.execute("DELETE FROM earlier_steps WHERE message_id = ?", (answer.id,))
             self._db.execute("UPDATE conversations SET active_at = ?, archived = 0 WHERE id = ?",
                              (now, answer.conversation_id))
             self._touch("conversations", answer.conversation_id)
@@ -1220,6 +1226,9 @@ class Store:
 
     def steps(self, message_id: str) -> list[Step]:
         return self._all(Step, "SELECT * FROM steps WHERE message_id = ? ORDER BY n", message_id)
+
+    def actions(self, message_id: str) -> list[Step]:
+        return [step for step in self.steps(message_id) if step.kind != "text"]
 
     # ── the CLIs' sessions ──
 

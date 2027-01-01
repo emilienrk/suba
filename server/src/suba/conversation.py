@@ -322,6 +322,9 @@ class ChatTurn:
             self._given = session.given_through if session else 0
             self._told, self._worked, self._known = [], False, False
             return self._store.turn_messages(self._answer.id)[0].text
+        # After an error, a session that goes on holds its last prompt and what it did since, unless it was summarized.
+        knows = session is not None and self._known and not self._turn.run.compacted
+        done = [] if knows else [*self._taken.earlier, *self._store.actions(self._answer.id)]
         self._given, self._worked, self._known = self._store.revision, False, False
         missed = self._store.missed(self._answer, session)
         self._told = self._store.changed_blocks(self._conversation_id)
@@ -335,7 +338,8 @@ class ChatTurn:
             context.now(self._engine.config.tz),
             prompts.NAME_CONVERSATION if self._unnamed else "",
             prompts.RESUME if self._taken.resumes else "",
-            prompts.EARLIER_ACTIONS.format(actions=context.actions(self._taken.earlier)) if self._taken.earlier else "",
+            prompts.NOT_NEW if knows else "",
+            prompts.EARLIER_ACTIONS.format(actions=context.actions(done)) if done else "",
             self._compose(messages) if messages else "") if part)
 
     def _compose(self, messages: list[Message]) -> str:

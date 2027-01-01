@@ -108,6 +108,10 @@ def main() -> None:
         emit({"type": "assistant", "message": "hunter2"})
     work(mode("claude"))
     emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "x"}]}})
+    for current, error in (("full-after-action", "Prompt is too long"), ("overloaded-after-action", "API Error: 529 overloaded")):
+        if mode("claude") == current and once(current):
+            emit({"type": "result", "subtype": "success", "is_error": True, "result": error})
+            return
     text = answer(prompt, server)
     joined = read_joined() if mode("claude") == "steer" else []
     text += "".join(f" ALSO {message}" for message in joined)

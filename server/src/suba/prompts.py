@@ -155,6 +155,10 @@ actual effects before repeating any of them.)
 
 {actions}"""
 
+NOT_NEW = """\
+(An error cut your answer on the way. You are given again what it was for: this is not a new request. Go on from what
+you have already done, without repeating it.)"""
+
 ANSWER_ONLY = """\
 Your last message began with your internal reasoning. Send only your final answer, as you meant it, and nothing else."""
 

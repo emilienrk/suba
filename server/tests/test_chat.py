@@ -185,6 +185,75 @@ async def test_running_again_tells_what_was_already_done(suba: Harness) -> None:
     assert answer["actions"] == 1 and len(suba.store.steps(answer["id"])) == 2  # those of the new attempt only
 
 
+async def test_a_third_attempt_still_hears_of_the_first(suba: Harness) -> None:
+    suba.mode("codex", "quota-after-action")
+    await suba.start("codex")
+    suba.app.say("clean up")
+    failed = await suba.ends("failed")
+    suba.mode("claude", "crash")
+    suba.service.retry(failed["id"], "claude")
+    await suba.until(lambda: suba.calls("claude"))
+    await suba.ends("failed")
+    suba.mode("claude", "ok")
+    suba.service.retry(failed["id"])
+    await suba.ends()
+    assert suba.calls("claude")[-1]["prompt"].count("✓ shell: bash -lc 'ls projects'") == 1
+    assert not suba.store._db.execute("SELECT 1 FROM earlier_steps").fetchall()  # nothing is to be done again
+
+
+DONE = "✓ shell: ls projects"
+
+
+async def test_a_new_session_is_told_what_the_full_one_did(suba: Harness) -> None:
+    suba.mode("claude", "full-after-action")
+    await suba.start()
+    suba.app.say("clean up")
+    answer = await suba.ends()
+    assert (answer["text"], answer["notice"], answer["actions"]) == ("ECHO clean up", "new_session", 2)
+    first, second = suba.calls()
+    assert second["session"] is None and DONE not in first["prompt"]
+    assert second["prompt"].count(DONE) == 1 and "before repeating" in second["prompt"]
+    await suba.exchange("next")
+    assert DONE not in suba.calls()[-1]["prompt"]
+
+
+async def test_a_compacted_session_then_a_new_one_are_told_what_was_done(suba: Harness) -> None:
+    await suba.start("agy")
+    await suba.exchange("one")
+    suba.mode("agy", "saturated-after-action")
+    suba.app.say("two")
+    answer = await suba.ends()
+    assert (answer["text"], answer["notice"]) == ("ECHO two", "new_session")
+    _, first, compact, second, last = suba.calls()
+    assert compact["prompt"] == "/compact" and second["session"] and last["session"] is None
+    assert [call["prompt"].count(DONE) for call in (first, second, last)] == [0, 1, 2]  # it was done twice by then
+
+
+async def test_a_session_that_goes_on_after_an_error_knows_what_it_did(suba: Harness) -> None:
+    suba.mode("claude", "overloaded-after-action")
+    await suba.start()
+    suba.app.say("clean up")
+    assert (await suba.ends())["text"] == "ECHO clean up"
+    first, second = suba.calls()
+    assert second["session"] and DONE not in second["prompt"]
+    assert "not a new request" in second["prompt"] and "not a new request" not in first["prompt"]
+
+
+async def test_what_a_failed_turn_did_is_told_until_a_session_knows_it(suba: Harness) -> None:
+    """The user runs a turn again, and the first attempt with the other CLI fails too."""
+    suba.mode("codex", "quota-after-action")
+    await suba.start("codex")
+    suba.app.say("clean up")
+    failed = await suba.ends("failed")
+    suba.mode("claude", "full-after-action")
+    suba.service.retry(failed["id"], "claude")
+    await suba.ends()
+    first, second = suba.calls("claude")
+    codex = "✓ shell: bash -lc 'ls projects'"
+    assert [first["prompt"].count(did) for did in (codex, DONE)] == [1, 0]
+    assert [second["prompt"].count(did) for did in (codex, DONE)] == [1, 1]
+
+
 async def test_a_missing_cli_is_explained(suba: Harness) -> None:
     suba.configure(backends={"claude": {"path": "/nowhere/claude"}, "opencode": {"enabled": False}})
     await suba.start("claude")

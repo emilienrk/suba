@@ -76,6 +76,16 @@ async def test_only_the_configured_fallback_takes_over(suba: Harness, mode: str)
     assert (await suba.ends("failed"))["failure"] == "quota"  # the chat never changes by itself
 
 
+async def test_a_new_session_is_told_what_the_full_one_did(suba: Harness) -> None:
+    await suba.start()
+    await suba.exchange("hello")
+    suba.mode("claude", "full-after-action")
+    assert (await background(suba, "SAY the news")).text == "the news"
+    _, first, second = suba.calls()
+    assert second["session"] is None and "ls projects" not in first["prompt"]
+    assert second["prompt"].count("✓ shell: ls projects") == 1 and "before repeating" in second["prompt"]
+
+
 async def test_the_usual_effort_of_each_cli(suba: Harness) -> None:
     suba.configure(fallback={"backend": "opencode", "model": "test/two"})
     await suba.start("codex")

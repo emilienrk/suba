@@ -378,6 +378,19 @@ CREATE TABLE usage (
     estimated   INTEGER NOT NULL,               -- 1: at least this, as the CLI did not tell it all
     PRIMARY KEY (day, agent_id, backend, model)
 ) STRICT, WITHOUT ROWID;
+""", """\
+-- What the failed attempts at an answer did, for the next one not to do it again. It goes once the answer is there.
+CREATE TABLE earlier_steps (
+    message_id TEXT NOT NULL REFERENCES messages (id) ON DELETE CASCADE,
+    n          INTEGER NOT NULL,
+    kind       TEXT NOT NULL,
+    label      TEXT NOT NULL,
+    detail     TEXT NOT NULL,
+    ok         INTEGER,
+    started_at REAL NOT NULL,
+    ended_at   REAL,
+    PRIMARY KEY (message_id, n)
+) STRICT, WITHOUT ROWID;
 """)
 
 

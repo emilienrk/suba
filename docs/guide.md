@@ -143,8 +143,10 @@ Press one of your messages for a while, or touch **…** under an answer, whose 
   first one does not change, and each one then has its own life. From one of your questions, the copy ends at the answer before it,
   and your question waits in the field.
 
-Claude Code, Codex and opencode can go on from a copy of their own session. When there is no such copy, as with Antigravity, the agent
-gets the exchanges in words. Neither action is there in an incognito conversation.
+What the agent then remembers depends on its CLI. Claude Code goes on from a copy of its own session, which ends at that message, in both
+cases. Codex and opencode can only copy a whole session: they do it for a new discussion from the last answer, as long as the first one
+has not gone on before you write in the new one. Otherwise, and always with Antigravity, the agent starts a new session and gets the
+exchanges in words. Neither action is there in an incognito conversation.
 
 ### Tâches
 
