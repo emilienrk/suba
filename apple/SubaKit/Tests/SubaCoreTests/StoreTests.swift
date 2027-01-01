@@ -363,6 +363,14 @@ extension Store {
         let rewind = try #require(try rewind(to: "q2"))
         #expect(rewind.first == "q2" && rewind.gone.count == 6 && rewind.text == "Question q1\n\nQuestion q2")
     }
+
+    @Test func whatANeutralAgentBeginsWithStays() throws {
+        var opening = Self.question("o", 1, "a1")
+        (opening.text, opening.opening) = ("", true)
+        let shown = [opening] + shown.prefix(3).dropFirst()
+        let rewind = try #require(try rewind(to: "q2", in: shown))
+        #expect(rewind.first == "q2" && rewind.gone == ["q2", "a1"] && rewind.text == "Question q2")
+    }
 }
 
 @Suite struct TidyingTests {

@@ -82,8 +82,9 @@ struct SettingsScreen: View {
         var ids = group.map(\.id)
         guard let moved = from.first.map({ ids[$0] }) else { return }
         ids.move(fromOffsets: from, toOffset: to)
-        guard ids != group.map(\.id), let place = Agent.place(of: moved, in: ids, among: client.agents) else { return }
-        order = group.first?.isNeutral == true ? usual.map(\.id) + ids : ids + neutral.map(\.id)
+        let all = group.first?.isNeutral == true ? usual.map(\.id) + ids : ids + neutral.map(\.id)
+        guard let place = all.firstIndex(of: moved), ids != group.map(\.id) else { return }
+        order = all
         errand.run {
             var changes = AgentChanges()
             changes.position = place

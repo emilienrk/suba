@@ -32,6 +32,7 @@ class Claude(Backend):
     last_event = "result"
     can_fork = True
     expands_commands = True
+    reads_blank_line = True
     # CLAUDE_CODE_OAUTH_TOKEN is not one of them: it stands for a subscription.
     replacing = (
         "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS",

@@ -126,10 +126,12 @@ class Rewind:
 
 
 def _with_their_turns(messages: list[Message], first: int, through: int) -> list[Message]:
-    """The messages of this range, with the answers of its questions and the questions of its answers."""
+    """The messages of this range, with the answers of its questions and the questions of its answers. Never what a
+    neutral agent begins with: the user does not see it, and the next session needs it."""
     gone = {message.id for message in messages if first <= message.position <= through}
     turns = {message.turn_id or message.id for message in messages if message.id in gone}
-    return [message for message in messages if message.id in gone or (message.turn_id or message.id) in turns]
+    return [message for message in messages
+            if not message.opening and (message.id in gone or (message.turn_id or message.id) in turns)]
 
 
 def _known_at(session: Session, message: Message, answer: Message) -> bool:

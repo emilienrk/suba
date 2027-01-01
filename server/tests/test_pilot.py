@@ -360,6 +360,15 @@ async def test_a_message_in_another_conversation(suba: Harness) -> None:
     await suba.ends(conversation=opened)
 
 
+async def test_a_neutral_agent_is_only_given_what_the_user_says(suba: Harness) -> None:
+    client = await started(suba)
+    await client.call("POST", "/agents", {"name": "Rhymes", "neutral": True, "instructions": "SAY ready"})
+    conversation(suba, "cats", "rhymes")
+    for where in ({"ids": ["cats"]}, {"agent": "rhymes"}):
+        assert "is neutral" in await ask(suba, "conversations", action="write", text="x", **where)
+    assert "needs its first message" in await ask(suba, "agents", action="change", id="rhymes", instructions=" ")
+
+
 async def test_work_that_is_stopped_then_resumed(suba: Harness) -> None:
     client = await started(suba)
     suba.app.say("HOLD it", conversation="other")

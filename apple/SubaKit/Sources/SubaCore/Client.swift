@@ -316,7 +316,7 @@ public final class Client {
     // MARK: What it follows
 
     private func show(_ catalog: Store.Catalog) {
-        (agents, tasks, devices) = (Agent.ordered(catalog.agents), catalog.tasks, catalog.devices)
+        (agents, tasks, devices) = (catalog.agents, catalog.tasks, catalog.devices)
         settings = catalog.settings
     }
 

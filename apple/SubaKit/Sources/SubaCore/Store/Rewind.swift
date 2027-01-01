@@ -14,9 +14,9 @@ public struct Rewind: Equatable, Sendable {
         guard message.sender == nil else { return nil }  // a mission: the user did not write it
         let isQuestion = message.role == .user
         guard let last = shown.last, let first = isQuestion ? message : shown.first(where: { $0.position > message.position && !$0.isHidden }) else { return nil }
-        // Like the server's: an answer goes with all its questions, even those before the first message.
+        // Like the server's: an answer goes with all its questions, even those before the first message. What a neutral agent begins with stays.
         let turns = Set(shown.filter { $0.position >= first.position }.map { $0.turn ?? $0.id })
-        let gone = shown.filter { $0.position >= first.position || turns.contains($0.turn ?? $0.id) }
+        let gone = shown.filter { $0.opening != true && ($0.position >= first.position || turns.contains($0.turn ?? $0.id)) }
         guard isQuestion || !gone.contains(where: { $0.id == message.id }) else { return nil }
         (self.first, through, self.gone) = (first.id, last.id, Set(gone.map(\.id)))
         text = isQuestion ? gone.filter { $0.role == .user && $0.sender == nil && $0.position <= message.position && !$0.text.isEmpty }

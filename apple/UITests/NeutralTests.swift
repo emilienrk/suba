@@ -68,6 +68,8 @@ final class NeutralTests: TrialCase {
         reach(row)
         row.tap()
         XCTAssert(app.staticTexts["Premier message"].waitForExistence(timeout: 10))
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Agent neutre'")).firstMatch.exists)
+        XCTAssertFalse(app.switches["neutral"].exists, "it can still change")
         try shoot("neutral-long")
         try await other.deleteAgent(made.id)
     }

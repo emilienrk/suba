@@ -17,7 +17,7 @@ from .events import Event, Events
 from .run import Action, Failure, Observer
 from .store import Agent, Block, Message, Session, Step, Store, Taken
 from .turn import Turn
-from .visible import Mask, Visible, in_code, split_media, split_title
+from .visible import LINES, Mask, Visible, in_code, split_media, split_title
 
 if TYPE_CHECKING:
     from .engine import Choice, Engine
@@ -40,20 +40,22 @@ class Recorder(Observer):
     What it writes is its answer until it does something else: that text then becomes a step, like the actions."""
 
     def __init__(self, store: Store, events: Events, answer_id: str, mask: Mask | None = None,
-                 on_work: Callable[[], None] = lambda: None, titled: bool = False) -> None:
+                 on_work: Callable[[], None] = lambda: None, titled: bool = False,
+                 hidden: tuple[str, ...] = LINES) -> None:
         self._store = store
         self._events = events
         self._answer_id = answer_id
         self._mask = mask or Mask()
         self._on_work = on_work  # called when the agent first says or does something, each time it is started
         self._titled = titled  # its answer may end with a title, which is for the server
+        self._hidden = hidden  # the lines that are for the server: they are not shown live
         self.title = ""
         self.worked = False
         self._open: dict[str, Step] = {}
         self._n = 1  # the number of the next step, which is also the text being written
         self._step = 0  # the agent's own number for this text
         self._writing = ""
-        self._visible = Visible(self._mask)  # what was sent of it live
+        self._visible = Visible(self._mask, hidden)  # what was sent of it live
         self._answered = ""
         self._said: tuple[int, str] | None = None  # its last text that became a step
         self._rescued = False  # that text is the answer after all
@@ -144,7 +146,7 @@ class Recorder(Observer):
             self._start_text(self._n + 1)
 
     def _start_text(self, n: int) -> None:
-        self._n, self._writing, self._visible = n, "", Visible(self._mask)
+        self._n, self._writing, self._visible = n, "", Visible(self._mask, self._hidden)
 
     def _show(self, step: Step) -> None:
         self._live(step.n, action=step.view())
@@ -174,7 +176,10 @@ async def explain(turn: Turn) -> tuple[str | None, str]:
 async def take_files(engine: Engine, agent: Agent, text: str) -> tuple[str, list[NewFile]]:
     """An answer without its `MEDIA:` lines, and copies of their files.
 
-    Not for an agent without its terminal: it could then read the copy of a file that it has no right to."""
+    Not for an agent without its terminal: it could then read the copy of a file that it has no right to. To a neutral
+    agent without the tools of Suba, nobody said what these lines are: they are its own."""
+    if agent.neutral and not agent.suba_tools:
+        return text, []
     text, paths = split_media(text)
     if paths and not agent.terminal:
         return f"{text}\n\n✗ {agent.name} cannot send files without its terminal".strip(), []
@@ -242,7 +247,8 @@ class ChatTurn:
         self._own_command = first is not None and self._commands.is_own_message(first)
         self._unnamed = not conversation.titled and not self._own_command and not self._agent.neutral
         self._recorder = Recorder(self._store, engine.events, taken.answer.id, engine.vault.mask, self._on_work,
-                                  titled=not self._agent.neutral)
+                                  titled=not self._agent.neutral, hidden=LINES if not self._agent.neutral else
+                                  ("MEDIA:",) if self._agent.suba_tools else ())
         self._joining = asyncio.Lock()
         self._files: dict[str, str] = {}  # what the agent can read of the shared files, as they were at the start
         self._told: list[Block] = []  # what the last prompt says of the blocks that the user changed
@@ -327,31 +333,38 @@ class ChatTurn:
         done = [] if knows else [*self._taken.earlier, *self._store.actions(self._answer.id)]
         self._given, self._worked, self._known = self._store.revision, False, False
         missed = self._store.missed(self._answer, session)
+        opening = [message for message in missed if message.opening and self._agent.neutral]
+        missed = [message for message in missed if message not in opening]
         self._told = self._store.changed_blocks(self._conversation_id)
         messages = self._store.turn_messages(self._answer.id)
-        return "\n\n".join(part for part in (
+        return self._not_a_command("\n\n".join(part for part in (
+            *(message.text for message in opening),  # as it is, and whole: it is not one of the exchanges
             agents.changes(self._files, session.seen) if session else "",
             context.missed(self._store, missed, self._engine.agents.transcript(self._agent, self._conversation_id),
                            self._conversation.seed if session is None or not session.given_through else ""),
             prompts.SIDE if self._is_beside() else "",
             context.shown(self._told),
-            self._now(messages),
+            self._now(),
             prompts.NAME_CONVERSATION if self._unnamed else "",
             prompts.RESUME if self._taken.resumes else "",
             prompts.NOT_NEW if knows else "",
             prompts.EARLIER_ACTIONS.format(actions=context.actions(done)) if done else "",
-            self._compose(messages) if messages else "") if part)
+            self._compose(messages) if messages else "") if part))
 
     def _compose(self, messages: list[Message]) -> str:
         return context.compose(self._store, messages, self._commands.words, self._turn.backend.hears_audio,
                                plain=bool(self._agent.neutral))
 
-    def _now(self, messages: list[Message]) -> str:
-        """The time comes first for its own sake, and so that a CLI never takes a text such as /etc for a command. A
-        neutral agent only gets it for the latter."""
-        if self._agent.neutral and not (messages and messages[0].text.lstrip().startswith("/")):
-            return ""
-        return context.now(self._engine.config.tz)
+    def _now(self) -> str:
+        """The time comes first for its own sake, and so that a CLI never takes a text such as /etc for a command."""
+        return "" if self._agent.neutral else context.now(self._engine.config.tz)
+
+    def _not_a_command(self, prompt: str) -> str:
+        """Of a neutral agent, whose prompt begins with the user's own words."""
+        if not self._agent.neutral or not prompt.startswith("/") or not self._turn.backend.expands_commands:
+            return prompt
+        return "\n" + prompt if self._turn.backend.reads_blank_line else (
+            f"{context.now(self._engine.config.tz)}\n\n{prompt}")
 
     def _is_beside(self) -> bool:
         """This is the first turn after a branch, and the other conversation is still at work."""
@@ -447,8 +460,7 @@ class ChatTurn:
     def _join(self, messages: list[Message], changed: list[Block]) -> str:
         """Add messages to the turn, and return them as the agent reads them, with the blocks that the user changed."""
         self._store.join(self._answer, messages)
-        return "\n\n".join(part for part in (context.shown(changed), self._now(messages),
-                                             self._compose(messages)) if part)
+        return "\n\n".join(part for part in (context.shown(changed), self._now(), self._compose(messages)) if part)
 
     def _join_after_pause(self) -> str:
         """For an agent that is started again with these messages: it may refuse them, like any prompt."""
@@ -466,7 +478,7 @@ class ChatTurn:
                     return
                 sent, changed = str(uuid.uuid4()), self._store.changed_blocks(self._conversation_id)
                 self._unread[sent] = [message.id for message in messages], changed
-                if not await self._turn.send(self._join(messages, changed), sent):  # it just ended
+                if not await self._turn.send(self._not_a_command(self._join(messages, changed)), sent):  # it just ended
                     self._unread.pop(sent, None)
                     self._store.put_back(messages)  # they open the next turn
                     return

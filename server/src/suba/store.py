@@ -512,18 +512,19 @@ class Store:
         """Never a neutral one: it would start to work as soon as a conversation opens."""
         return self._one(Agent, "SELECT * FROM agents WHERE NOT neutral ORDER BY position LIMIT 1")
 
-    def add_agent(self, identifier: str, name: str, backend: str) -> None:
+    def add_agent(self, identifier: str, name: str, backend: str, neutral: bool = False) -> None:
         with self.write() as revision:
-            self._db.execute("INSERT INTO agents (id, rev, position, name, backend) VALUES (?, ?, "
-                             "(SELECT coalesce(max(position), 0) + 1 FROM agents), ?, ?)",
-                             (identifier, revision, name, backend))
+            self._db.execute("INSERT INTO agents (id, rev, position, name, backend, neutral) VALUES (?, ?, "
+                             "(SELECT coalesce(max(position), 0) + 1 FROM agents), ?, ?, ?)",
+                             (identifier, revision, name, backend, neutral))
             self._touch("agents", identifier)
+            self._order(self.agents())
 
     def agents(self) -> list[Agent]:
         return self._all(Agent, "SELECT * FROM agents ORDER BY position")
 
     def update_agent(self, identifier: str, values: dict[str, Any]) -> None:
-        """`position` is a place in the list, from 0. The first agent that is not neutral is the default one."""
+        """`position` is a place in the list, from 0. The first agent is the default one: see `_order`."""
         with self.write():
             place = values.pop("position", None)
             if "backend" in values:  # the conversations that follow it go to another session, with its own context
@@ -535,10 +536,17 @@ class Store:
             if values:
                 self._set("agents", identifier, values)
             if place is not None:
-                order = [agent.id for agent in self.agents() if agent.id != identifier]
-                order.insert(place, identifier)
-                for position, other in enumerate(order, 1):
-                    self._set("agents", other, {"position": position})
+                order = self.agents()
+                moved = next(agent for agent in order if agent.id == identifier)
+                order.remove(moved)
+                order.insert(place, moved)
+                self._order(order)
+
+    def _order(self, agents: list[Agent]) -> None:
+        """The neutral ones go last: an app that does not know of them takes the first agent for the default one."""
+        for position, agent in enumerate(sorted(agents, key=lambda agent: agent.neutral), 1):
+            if agent.position != position:
+                self._set("agents", agent.id, {"position": position})
 
     def delete_agent(self, identifier: str) -> None:
         """Its conversations and its tasks go to the default agent, whose sessions get the exchanges."""
@@ -1323,7 +1331,11 @@ class Store:
             self._db.execute("DELETE FROM sessions WHERE id = ?", (session.id,))
 
     def delete_messages(self, conversation_id: str, messages: list[Message]) -> None:
+        gone = {message.id for message in messages}
         with self.write():
+            for message in self.messages(conversation_id):
+                if message.opening and message.turn_id in gone:  # it stays, for the next turn
+                    self._update(message.id, turn_id=None)
             self._erase(messages)
             # The cut sessions forgot what the user did with the blocks that are left: they are told again.
             self._db.execute("UPDATE blocks SET told = '{}' WHERE message_id IN "

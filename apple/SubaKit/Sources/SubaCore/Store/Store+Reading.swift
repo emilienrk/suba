@@ -98,7 +98,7 @@ extension Store {
 
     @Sendable private static func catalog(_ db: Database) throws -> Catalog {
         Catalog(
-            agents: try objects(db, "SELECT json FROM agents ORDER BY position"),
+            agents: Agent.ordered(try objects(db, "SELECT json FROM agents ORDER BY position")),
             tasks: try objects(db, "SELECT json FROM tasks ORDER BY json ->> '$.name' COLLATE NOCASE"),
             devices: try objects(db, "SELECT json FROM devices ORDER BY json ->> '$.created_at'"),
             settings: try objects(db, "SELECT settings FROM sync").first)

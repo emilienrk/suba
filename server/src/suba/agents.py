@@ -361,11 +361,8 @@ def _write_opencode(folder: Path, servers: dict[str, McpServer], rules: list[dic
 
 def _write_opencode_plugin(folder: Path, agent: Agent) -> None:
     """opencode has no option to begin without its own system prompt."""
-    path = folder / ".opencode" / "plugin" / "suba-neutral.js"
     if agent.neutral:
-        write_if_changed(path, _NEUTRAL_PLUGIN)
-    else:
-        path.unlink(missing_ok=True)
+        write_if_changed(folder / ".opencode" / "plugin" / "suba-neutral.js", _NEUTRAL_PLUGIN)
 
 
 def _write_codex(folder: Path, servers: dict[str, McpServer], approved: bool) -> None:

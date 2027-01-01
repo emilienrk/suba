@@ -118,7 +118,7 @@ struct AgentPage: View {
         SettingsForm {
             let isNeutral = draft.wrappedValue.isNeutral
             Section { AgentHeader(draft: draft) }.listRowBackground(Color.clear)
-            if draft.wrappedValue.neutral != nil { neutral(draft) }
+            if isNeutral || (id == nil && draft.wrappedValue.neutral != nil) { neutral(draft) }
             Section {
                 if let instructions = Binding(draft.instructions) {
                     InstructionsField(prompt: isNeutral ? "Le prompt qui ouvre chaque discussion…" : "Comment il parle, ce qu’il sait, ce qu’il ne fait jamais…",
@@ -158,17 +158,19 @@ struct AgentPage: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
+    /// Chosen for a new agent only.
     private func neutral(_ draft: Binding<AgentDraft>) -> some View {
-        let isLast = id.flatMap(client.agent).map(client.isLastUsual) ?? false
+        let name = VStack(alignment: .leading, spacing: 2) {
+            Text("Agent neutre")
+            Text("Il ne reçoit que ton prompt : ni règles de Suba, ni mémoire, ni skills").font(.subheadline).foregroundStyle(Palette.muted)
+        }
         return Section {
-            Toggle(isOn: Binding { draft.wrappedValue.isNeutral } set: { isOn in withAnimation { draft.wrappedValue.become(neutral: isOn) } }) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Agent neutre")
-                    Text("Il ne reçoit que ton prompt : ni règles de Suba, ni mémoire, ni skills").font(.subheadline).foregroundStyle(Palette.muted)
-                }
+            if id == nil {
+                Toggle(isOn: Binding { draft.wrappedValue.isNeutral } set: { isOn in withAnimation { draft.wrappedValue.become(neutral: isOn) } }) { name }
+                    .accessibilityIdentifier("neutral")
+            } else {
+                name.accessibilityElement(children: .combine)
             }
-            .disabled(isLast)
-            .accessibilityIdentifier("neutral")
             if draft.wrappedValue.isNeutral {
                 Toggle(isOn: draft.subaTools) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -179,7 +181,7 @@ struct AgentPage: View {
                 .accessibilityIdentifier("suba-tools")
             }
         } footer: {
-            if isLast { Text("Il en faut au moins un qui ne soit pas neutre.").foregroundStyle(Palette.muted) }
+            if id == nil { Text("Ce choix est définitif.").foregroundStyle(Palette.muted) }
         }
     }
 

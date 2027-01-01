@@ -219,20 +219,25 @@ secrets, the skills and the MCP servers that it has. An agent without its termin
 
 ### Neutral agents
 
-Turn **Agent neutre** on, on the page of an agent, for a conversation where the CLI only knows your prompt. What you write under **Premier
-message** then opens each conversation with this agent, whatever its length. It leaves as soon as you choose the agent, and the
-conversation only shows the answer.
+Turn **Agent neutre** on when you create an agent, for conversations where the CLI only knows your prompt. An agent is neutral or not
+for good. What you write under **Premier message** opens each conversation with this agent, whatever its length. It leaves as soon as
+you choose the agent, and the conversation only shows the answer.
 
 - **It is given nothing of Suba**: no rules, no memory, no skills, no secrets, no MCP servers, and not even the date. If it needs
   something, say it in the prompt.
 - **It keeps the tools of its CLI**, with **Terminal et fichiers** and **Web**, which are on at first.
 - **Outils de Suba** lets it show cards, ask you a question and send you a file. It is off at first.
+- **Suba only adds words of its own to hand over work that was cut, or that goes on elsewhere**: after a stop, an error or a change of
+  CLI, when your message joins an answer, or when you branch from a conversation at work. They say what was said and done, so that nothing
+  is done twice. What you attach, share or dictate also comes with a line that says what it is.
+- **With Antigravity**, a message that begins with `/` comes after the date, or the CLI could take it for one of its commands.
 - **What its CLI adds** stays: its own system prompt, and what you wrote for that CLI yourself, such as an `AGENTS.md` for all your
   projects. With opencode, both are taken out.
-- A new prompt counts for the next conversations. Those that began keep theirs, even with another CLI.
+- A new prompt counts for the next conversations. Those that began keep theirs, even with another CLI, or after
+  **Revenir à ce message**.
 
-Neutral agents are apart in the lists. They run no task and have no incognito conversation. One agent at least is not neutral: it
-answers when you choose none.
+Neutral agents are apart in the lists, after the others. Another agent cannot write to them. They run no task and have no
+incognito conversation. One agent at least is not neutral: it answers when you choose none.
 
 ### An agent that runs Suba
 

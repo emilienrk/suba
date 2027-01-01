@@ -206,8 +206,11 @@ class Service:
         if self._store.conversation(conversation_id) is not None:
             return None
         agent = self._existing_agent(agent_id or self._agent(None))
-        text = self._engine.agents.instructions(agent).strip() if agent.neutral else ""
-        return (agent.name, text) if text else None
+        if not agent.neutral:
+            return None
+        if not (text := self._engine.agents.instructions(agent).strip()):
+            raise Refused("conflict", "this neutral agent has lost its first message")
+        return agent.name, text
 
     def _can_hold(self, conversation_id: str, text: str) -> bool:
         """Not for a sub-agent, whose mission the user corrects, nor for a command of the CLI, which never joins."""
@@ -263,7 +266,7 @@ class Service:
         """Take back a message that no agent has had yet."""
         message = self._message(message_id)
         if (message.status not in ("waiting", "queued", "stopped") or message.role != "user" or message.turn_id
-                or message.sender):
+                or message.sender or message.opening):
             raise Refused("conflict", "the agent already has this message")
         self._remove_message(message)
 
@@ -483,17 +486,17 @@ class Service:
         known = {agent.id for agent in self._store.agents()}
         names = (base, *(f"{base}-{number}" for number in range(2, 1000)))
         identifier = next(name for name in names if name not in known)
-        self.check_agent(values, reads=True)
-        if values.get("neutral") and not str(values.get("instructions") or "").strip():
-            raise Refused("invalid", "instructions: a neutral agent needs its first message")
+        neutral = bool(values.get("neutral"))
+        self.check_agent({"instructions": "", **values} if neutral else values, reads=True, neutral=neutral)
         installed = self._engine.installed
-        self._store.add_agent(identifier, name, values.get("backend") or (installed or ["claude"])[0])
+        self._store.add_agent(identifier, name, values.get("backend") or (installed or ["claude"])[0], neutral)
         return self.change_agent(identifier, values)
 
     def change_agent(self, identifier: str, values: dict[str, Any]) -> dict[str, Any]:
         agent = self._existing_agent(identifier)
-        self.check_agent(values, reads=bool(agent.memory))
-        self._check_neutral(agent, values)
+        if bool(values.get("neutral", agent.neutral)) != bool(agent.neutral):
+            raise Refused("conflict", "neutral: an agent is made so, or not, for good")
+        self.check_agent(values, reads=bool(agent.memory), neutral=bool(agent.neutral))
         values = dict(values)
         if "memory" in values:  # an older app only knows this one, for both
             values.setdefault("memory_write", values["memory"])
@@ -504,10 +507,12 @@ class Service:
             self._store.update_agent(identifier, values)
         return self.agent(identifier)
 
-    def check_agent(self, values: dict[str, Any], *, reads: bool) -> None:
+    def check_agent(self, values: dict[str, Any], *, reads: bool, neutral: bool = False) -> None:
         """Raises Refused for what an agent cannot be. `reads`: whether it has the general memory so far."""
         if "name" in values and not values["name"].strip():
             raise Refused("invalid", "name: it cannot be empty")
+        if neutral and "instructions" in values and not (values["instructions"] or "").strip():
+            raise Refused("invalid", "instructions: a neutral agent needs its first message")
         if "backend" in values and values["backend"] not in self._engine.backends:
             raise Refused("invalid", f"backend: unknown {values['backend']!r}")
         self.check_choice({"effort": values.get("effort")})
@@ -531,23 +536,11 @@ class Service:
         if folder is not None and not Path(folder).expanduser().is_dir():
             raise Refused("invalid", f"folder: {folder} is not a folder on the server")
 
-    def _check_neutral(self, agent: Agent, values: dict[str, Any]) -> None:
-        if not values.get("neutral", agent.neutral):
-            return
-        if not values.get("instructions", self._engine.agents.instructions(agent)).strip():
-            raise Refused("invalid", "instructions: a neutral agent needs its first message")
-        if not agent.neutral:
-            self._check_not_last(agent)
-
-    def _check_not_last(self, agent: Agent) -> None:
-        """The conversations and the tasks that ask for no agent need one that is not neutral."""
-        if not any(other.id != agent.id and not other.neutral for other in self._store.agents()):
-            raise Refused("conflict", "the last agent that is not neutral has to stay so")
-
     def check_deletion(self, identifier: str) -> Agent:
         """The agent, if it can be deleted now. Raises Refused."""
         agent = self._existing_agent(identifier)
-        self._check_not_last(agent)
+        if not any(other.id != identifier and not other.neutral for other in self._store.agents()):
+            raise Refused("conflict", "the last agent that is not neutral cannot be deleted")
         if self._engine.works(identifier):
             raise Refused("conflict", "this agent is at work")
         return agent

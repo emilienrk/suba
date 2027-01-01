@@ -179,7 +179,8 @@ that, once. Only `why` comes from the agent: show it as its words.
 
 **Agent**: `id`, `rev`, `position`, `name`, `description`, `avatar`, `backend`, `models`, `effort`, `folder`, `voice`,
 `terminal`, `web`, `memory`, `memory_write`, `own_memory`, `phone`, `autonomous`, `suba`, `delegate`, `secrets`, `mcp_servers`
-(null: all), `skills` (null: all), `neutral`, `suba_tools`. The first one that is not neutral is the default.
+(null: all), `skills` (null: all), `neutral`, `suba_tools`. The first one is the default: the neutral ones
+always come last, whatever `position` was asked for.
 
 - `memory`: it reads the general memory. `memory_write`: what it learns goes there, which needs `memory`. A change of `memory`
   without `memory_write` sets both.
@@ -188,10 +189,11 @@ that, once. Only `why` comes from the agent: show it as its words.
 - `suba`: it acts on Suba itself, with the tools `conversations`, `files`, `agents`, `memory` and `server`. False for all at
   first, and `mcp_servers: null` does not give it.
 - `delegate`: it gives missions to sub-agents, with the tool of this name. False for all at first.
-- `neutral`: it is given nothing of Suba. Its `instructions` are the first message of each of its conversations, as it is and of any
-  length: `invalid` without them. Of its rights, only `terminal` and `web` count, and it has no secret, skill nor MCP server.
-  `suba_tools` gives it `show`, `ask_user`, and `send` with its terminal. One agent at least is not neutral: `conflict` for the last one.
-  A neutral agent runs no task, has no incognito conversation, and is not given a conversation that another one began.
+- `neutral`: it is given nothing of Suba. It is chosen in `POST /agents`, for good: `conflict` for a change. Its `instructions` are the
+  first message of each of its conversations, as it is and of any length: `invalid` without them. Of its rights, only `terminal` and
+  `web` count, and it has no secret, skill nor MCP server. `suba_tools` gives it `show`, `ask_user`, and `send` with its terminal. One
+  agent at least is not neutral: `conflict` for the deletion of the last one. A neutral agent runs no task, has no incognito
+  conversation, and is not given a conversation that another one began.
 
 ### Sub-agents
 
@@ -224,8 +226,8 @@ conversation is like any other, and takes the same routes.
 | `POST /messages/{id}/retry` | A failed turn. `{"backend"}` changes the CLI of the conversation. |
 | `POST /messages/{id}/resume` | The last turn, stopped or interrupted, if nothing `fresh` came since. Returns the new answer. |
 | `POST /messages/{id}/join` | A `held` message joins the answer being written, with those held before it. If that answer has just ended, they open the next turn. Returns the message. Does nothing for one that is not held any more. |
-| `DELETE /messages/{id}` | A message that no agent has had yet. |
-| `DELETE /messages/{id}?through={last}` | This message and what follows, up to the last one shown. `conflict`: more has come since. |
+| `DELETE /messages/{id}` | A message that no agent has had yet. Never an `opening` one: `conflict`. |
+| `DELETE /messages/{id}?through={last}` | This message and what follows, up to the last one shown, but for the `opening` one. `conflict`: more has come since. |
 | `POST /messages/{id}/branch` | `{"conversation"}`: a new conversation with copies of all the messages up to this answer, their blocks as they were at its end. Returns the last 40, which are also those of the `change`: the others come by pages. |
 | `GET /messages/{id}/speech` | An MP3 of the whole answer. `too_large`: over 50,000 characters. `not_found` for an incognito one. |
 | `PUT /messages/{id}/activity` | `{"token"}` of a Live Activity, on the user's message or on the answer. |

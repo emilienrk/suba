@@ -61,8 +61,9 @@ import Testing
         (changes.name, changes.neutral, changes.position, changes.instructions) = ("Rimes", true, 0, "Réponds en vers.\nSAY prêt")
         let agent = try await client.api.addAgent(changes)
         try await until("the agent") { client.agents.count == 2 }
-        // The server has it first, the app last.
+        // Last, whatever place was asked for. What does not wait for `agents` has them in the same order.
         #expect(client.agents.map(\.id) == ["assistant", agent.id] && client.usualAgents.map(\.id) == ["assistant"])
+        #expect(try client.store.catalog().agents.map(\.id) == ["assistant", agent.id])
 
         proxy.close()
         try client.send(OutgoingMessage(openingWith: agent), to: conversation)

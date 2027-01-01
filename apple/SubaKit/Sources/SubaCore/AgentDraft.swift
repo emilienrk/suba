@@ -37,7 +37,10 @@ public struct AgentDraft: Equatable, Sendable {
     /// An older server knows no sub-agent.
     public let hasSubAgents: Bool
     /// Its instructions are the first message of each of its conversations, and it is given nothing of Suba. Null: the server is too old for it.
+    /// It is chosen for a new agent, for good.
     public private(set) var neutral: Bool?
+    /// What it had before it was made neutral, in case the user thinks again.
+    private var usualRights: Set<Right>?
     public var subaTools = false
     public var secrets: Set<String> = []
     /// Null: the server is too old for it.
@@ -89,9 +92,14 @@ public struct AgentDraft: Equatable, Sendable {
 
     /// A neutral one works with the tools of its CLI, and has nothing else: it gets them all, until the user says otherwise.
     public mutating func become(neutral isNeutral: Bool) {
-        guard neutral != nil else { return }
+        guard neutral != nil, isNeutral != self.isNeutral else { return }
         neutral = isNeutral
-        if isNeutral { rights.formUnion([.terminal, .web]) }
+        if isNeutral {
+            usualRights = rights
+            rights.formUnion([.terminal, .web])
+        } else if let usualRights {
+            (rights, self.usualRights) = (usualRights, nil)
+        }
     }
 
     /// A model belongs to its CLI: it is forgotten.
@@ -156,7 +164,7 @@ public struct AgentDraft: Equatable, Sendable {
         if !hasSubAgents { changes.delegate = nil }
         if differs(\.secrets) { changes.secrets = secrets.sorted() }
         if differs(\.suba) { changes.suba = suba }
-        if neutral != nil, differs(\.neutral) { changes.neutral = neutral }
+        if base == nil { changes.neutral = neutral }
         if neutral != nil, differs(\.subaTools) { changes.subaTools = subaTools }
         if differs(\.mcpServers) { changes.mcpServers = .some(mcpServers?.sorted()) }
         // An old server refuses a field that it does not know.

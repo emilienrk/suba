@@ -41,6 +41,7 @@ class Backend(ABC):
     last_event: ClassVar[str] = ""  # the type of its result, for a CLI that then waits for more instead of exiting
     hears_audio: ClassVar[bool] = False
     expands_commands: ClassVar[bool] = False  # runs /commands and /skills itself in unattended mode
+    reads_blank_line: ClassVar[bool] = False  # after one, it takes a text that begins with / as it is
     forwarded: ClassVar[tuple[str, ...]] = ()  # the CLI's own commands that are work, not settings
     logins: ClassVar[dict[str, tuple[str, ...]]]  # account -> the CLI's login command, which prints a link
     login_takes_code: ClassVar[bool] = False  # the page gives a code to write on the command's stdin

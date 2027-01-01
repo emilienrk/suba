@@ -28,6 +28,7 @@ enum NeutralTrial {
         try await Trial.eventually("not made") { client.neutralAgents.count == 1 }
         let agent = client.neutralAgents[0], made = try await client.api.agent(agent.id)
         try Trial.check("made otherwise: \(made)", made.instructions?.count ?? 0 > 15_000 && made.subaTools == true && made.terminal && made.web)
+        try await Trial.eventually("it can still change") { screen.has("Agent neutre") && !screen.has("Ce choix est définitif.") }
         try Trial.check("not last", client.agents.last?.id == agent.id)
         try await screen.shoot("neutral-made")
 

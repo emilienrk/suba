@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from suba.config import BACKENDS
+from suba.context import CONTEXT_CHARS
 
 from .conftest import Harness
 from .test_api import refused
@@ -87,8 +88,57 @@ async def test_a_new_session_is_given_the_prompt_again(suba: Harness, agent: str
     await client.say("And now?", "new")
     await suba.ends(conversation="new")
     call = suba.calls()[-1]
-    assert call["agent"] == other and PROMPT in call["prompt"] and call["prompt"].endswith("And now?")
+    assert call["agent"] == other and call["prompt"].startswith(f"{PROMPT}\n\n(What was said")
+    assert call["prompt"].endswith("And now?") and call["prompt"].count("SAY ready") == 1
     assert "Another prompt" not in call["prompt"]
+
+
+async def test_a_long_prompt_is_never_cut(suba: Harness) -> None:
+    """It does not count in what is given of the exchanges."""
+    client = await neutral(suba)
+    long = "A long line of the prompt.\n" * (CONTEXT_CHARS // 20) + "SAY ready"
+    await client.call("PATCH", "/agents/rhymes", {"instructions": long})
+    await opens(client)
+    await suba.ends(conversation="new")
+    await client.say("SAY " + "x" * 30_000, "new")
+    await suba.ends(conversation="new")
+    await client.call("PATCH", "/conversations", {"ids": ["new"], "backend": "codex"})
+    await client.say("And now?", "new")
+    await suba.ends(conversation="new")
+    prompt = suba.calls("codex")[-1]["prompt"]
+    assert prompt.startswith(long + "\n\n") and prompt.count("SAY ready") == 1
+    assert "claude: " + "x" * 30_000 in prompt and prompt.endswith("And now?")
+
+
+async def test_a_lost_session_is_given_the_prompt_again(suba: Harness) -> None:
+    client = await neutral(suba)
+    await opens(client)
+    await suba.ends(conversation="new")
+    suba.mode("claude", "lost")
+    await client.say("And now?", "new")
+    assert (await suba.ends(conversation="new"))["notice"] == "new_session"
+    assert suba.calls()[-1]["session"] is None and suba.calls()[-1]["prompt"].startswith(f"{PROMPT}\n\n(What was said")
+
+
+async def test_going_back_to_the_first_message_keeps_the_prompt(suba: Harness) -> None:
+    client = await neutral(suba)
+    await client.say("SAY zanzibar", "new", agent="rhymes")
+    await suba.ends(conversation="new")
+    opening, question, answer = (message["id"] for message in suba.app.messages("new"))
+    await refused(client.call("DELETE", f"/messages/{opening}"), "conflict", 409)
+    await client.call("DELETE", f"/messages/{question}?through={answer}")
+    await suba.until(lambda: [message["id"] for message in suba.app.messages("new")] == [opening])
+    assert suba.app.messages("new")[0]["turn"] is None
+    await client.say("SAY pemba", "new")
+    assert (await suba.ends(conversation="new"))["text"] == "pemba"
+    assert suba.calls()[-1]["prompt"].strip() == f"{PROMPT}\n\nSAY pemba"
+
+
+async def test_an_opening_that_waits_cannot_be_taken_back(suba: Harness) -> None:
+    client = await neutral(suba)
+    suba.store.add_conversation("new", "rhymes", "Rhymes", titled=True)
+    suba.store.receive("o", "new", PROMPT, opening=True)
+    await refused(client.call("DELETE", "/messages/o"), "conflict", 409)
 
 
 async def test_the_tools_of_suba_are_a_choice(suba: Harness) -> None:
@@ -115,13 +165,39 @@ async def test_its_answer_is_left_as_it_is(suba: Harness) -> None:
     assert suba.app.rows["conversations"]["new"]["title"] == "Rhymes"
 
 
-async def test_a_path_is_not_a_command(suba: Harness) -> None:
+async def test_no_file_is_sent_without_the_tools_of_suba(suba: Harness) -> None:
     client = await neutral(suba)
+    file = suba.home / "page.html"
+    file.write_text("<p>")
     await opens(client)
     await suba.ends(conversation="new")
-    await client.say("/etc/hosts", "new")
+    await client.say(f"SAY Here:\\nMEDIA:{file}", "new")
+    answer = await suba.ends(conversation="new")
+    assert (answer["text"], answer["files"]) == (f"Here:\nMEDIA:{file}", [])
+    await client.call("PATCH", "/agents/rhymes", {"suba_tools": True})
+    await client.say(f"SAY Here:\\nMEDIA:{file}", "new")
+    answer = await suba.ends(conversation="new")
+    assert (answer["text"], [one["name"] for one in answer["files"]]) == ("Here:", ["page.html"])
+
+
+@pytest.mark.parametrize(("agent", "given"), [
+    ("claude", "\n/clear"), ("codex", "/clear"), ("opencode", "/clear"), ("agy", "(")])
+async def test_a_text_is_not_a_command(suba: Harness, agent: str, given: str) -> None:
+    client = await neutral(suba, agent)
+    await opens(client)
     await suba.ends(conversation="new")
-    assert suba.calls()[-1]["prompt"].startswith("(")  # the time
+    await client.say("/clear", "new")
+    await suba.ends(conversation="new")
+    prompt = suba.calls()[-1]["prompt"]
+    assert prompt.startswith(given) and prompt.endswith("/clear") and (agent == "agy" or prompt == given)
+
+
+async def test_a_prompt_that_begins_like_a_command(suba: Harness) -> None:
+    client = await neutral(suba)
+    await client.call("PATCH", "/agents/rhymes", {"instructions": "/help"})
+    await opens(client)
+    await suba.ends(conversation="new")
+    assert suba.calls()[-1]["prompt"] == "\n/help"
 
 
 async def test_what_is_refused(suba: Harness) -> None:
@@ -141,7 +217,6 @@ async def test_what_is_refused(suba: Harness) -> None:
     # Nobody would answer the conversations and the tasks that ask for no agent.
     await client.call("DELETE", "/agents/plain")
     await refused(client.call("DELETE", "/agents/assistant"), "conflict", 409)
-    await refused(client.call("PATCH", "/agents/assistant", {"neutral": True}), "conflict", 409)
 
 
 async def test_it_is_never_the_default_agent(suba: Harness) -> None:
@@ -158,16 +233,38 @@ async def test_it_is_never_the_default_agent(suba: Harness) -> None:
     assert PROMPT in suba.calls()[-1]["prompt"]
 
 
-async def test_back_to_an_agent_like_the_others(suba: Harness) -> None:
+async def test_it_is_neutral_for_good(suba: Harness) -> None:
     client = await neutral(suba)
-    await opens(client)
-    await suba.ends(conversation="new")
-    await client.call("PATCH", "/agents/rhymes", {"neutral": False, "instructions": "Be salty."})
-    await client.say("And now?", "new")
-    await suba.ends(conversation="new")
-    prompt = suba.calls()[-1]["prompt"]
-    assert "You are Rhymes" in prompt and "Be salty." in prompt
-    assert not (suba.paths.agent("rhymes") / ".opencode" / "plugin" / "suba-neutral.js").exists()
+    await client.call("POST", "/agents", {"name": "Plain"})
+    await refused(client.call("PATCH", "/agents/rhymes", {"neutral": False}), "conflict", 409)
+    await refused(client.call("PATCH", "/agents/plain", {"neutral": True, "instructions": "x"}), "conflict", 409)
+    assert (await client.call("PATCH", "/agents/rhymes", {"neutral": True, "name": "Verses"}))["name"] == "Verses"
+    assert (await client.call("PATCH", "/agents/plain", {"neutral": False, "name": "Bare"}))["name"] == "Bare"
+
+
+async def test_it_comes_after_the_others(suba: Harness) -> None:
+    """An app that does not know of neutral agents takes the first one for the default one."""
+    client = await neutral(suba)
+
+    def order() -> list[str]:
+        rows = suba.app.rows["agents"].values()
+        return [row["id"] for row in sorted(rows, key=lambda row: row["position"])]
+
+    await client.call("POST", "/agents", {"name": "Plain"})
+    await suba.until(lambda: order() == ["assistant", "plain", "rhymes"])
+    await client.call("PATCH", "/agents/rhymes", {"position": 0})
+    await client.call("PATCH", "/agents/plain", {"position": 0})
+    await suba.until(lambda: order() == ["plain", "assistant", "rhymes"])
+    await client.call("PATCH", "/agents/plain", {"position": 2})
+    await suba.until(lambda: order() == ["assistant", "plain", "rhymes"])
+
+
+async def test_without_its_prompt_it_begins_nothing(suba: Harness) -> None:
+    client = await neutral(suba)
+    (suba.paths.agent("rhymes") / "SOUL.md").unlink()
+    await refused(opens(client), "conflict", 409)
+    await refused(client.say("hello", "new", agent="rhymes"), "conflict", 409)
+    assert suba.store.conversation("new") is None
 
 
 async def test_no_memory_is_read_nor_written(suba: Harness) -> None:

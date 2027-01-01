@@ -6,7 +6,7 @@ from typing import Any
 
 HIDDEN = "•••"
 _SHORTEST = 8  # characters: masking a shorter secret would spoil ordinary words
-_LINES = ("MEDIA:", "TITLE:")
+LINES = ("MEDIA:", "TITLE:")
 _MEDIA = re.compile(r"^[ \t]*(?:[-*][ \t]+)?[`*]*MEDIA:[ \t]*(.+?)[`*]*[ \t]*$", re.M)
 _TITLE = re.compile(r"\s*^\W*TITLE:\W*(.+?)[\s`*]*\Z", re.M)
 
@@ -49,8 +49,9 @@ class Mask:
 class Visible:
     """The part of a text being written that can be shown. It only ever grows."""
 
-    def __init__(self, mask: Mask) -> None:
+    def __init__(self, mask: Mask, hidden: tuple[str, ...] = LINES) -> None:
         self._mask = mask
+        self._hidden = hidden
         self._line = ""  # the last one, as written
         self._shown = 0  # how much of it was shown, once masked
         self._gap = ""  # blank lines, shown only when something follows them
@@ -70,20 +71,21 @@ class Visible:
         return self.text[before:]
 
     def _show(self, whole: bool) -> None:
-        if whole and _TITLE.match(self._line) and not in_code(self.text):  # it ends the text, unless something follows
+        if whole and "TITLE:" in self._hidden and _TITLE.match(self._line) and not in_code(self.text):
+            # It ends the text, unless something follows.
             self._gap += self._mask(self._line)
             return
-        if (_MEDIA.match(self._line) or not self._line.strip()) if whole else _may_be_ours(self._line):
+        if not self._line.strip() or ("MEDIA:" in self._hidden and _MEDIA.match(self._line) if whole else
+                                      self._may_be_ours(self._line)):
             return
         ready = (self._mask if whole else self._mask.beginning)(self._line)
         if len(ready) > self._shown:
             self.text += self._gap + ready[self._shown:]
             self._gap, self._shown, self._started = "", len(ready), True
 
-
-def _may_be_ours(line: str) -> bool:
-    beginning = re.sub(r"^\W+", "", line)[:len(_LINES[0])]
-    return any(name.startswith(beginning) for name in _LINES)
+    def _may_be_ours(self, line: str) -> bool:
+        beginning = re.sub(r"^\W+", "", line)[:len(LINES[0])]
+        return any(name.startswith(beginning) for name in self._hidden)
 
 
 def in_code(text: str) -> bool:

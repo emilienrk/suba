@@ -56,15 +56,6 @@ public struct Agent: Codable, Identifiable, Equatable, Sendable {
 
     /// The neutral ones last: they are apart in every list, and the first of all is the default agent.
     static func ordered(_ agents: [Agent]) -> [Agent] { agents.filter { !$0.isNeutral } + agents.filter(\.isNeutral) }
-
-    /// The place to ask of the server for `moved`, once it was dropped among those of its kind, whose order is now `group`: its own list
-    /// may have others in between. Null: it is alone.
-    public static func place(of moved: String, in group: [String], among agents: [Agent]) -> Int? {
-        let others = agents.sorted { $0.position < $1.position }.map(\.id).filter { $0 != moved }
-        guard let index = group.firstIndex(of: moved) else { return nil }
-        if index + 1 < group.count { return others.firstIndex(of: group[index + 1]) }
-        return index > 0 ? others.firstIndex(of: group[index - 1]).map { $0 + 1 } : nil
-    }
 }
 
 /// What `POST /agents` and `PATCH /agents/{id}` take. Only the fields that are set are sent; `.some(nil)` empties one.

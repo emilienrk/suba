@@ -117,33 +117,26 @@ import Testing
         var draft = AgentDraft(backend: "opencode", splitsMemory: true, neutral: false)
         draft.name = "Rimes"
         #expect(draft.isComplete && draft.changes(from: nil).neutral == false)
+        let new = draft
         draft.become(neutral: true)
         #expect(!draft.isComplete)  // without its first message
         draft.instructions = "Réponds en vers."
         let changes = draft.changes(from: nil)
         #expect(draft.isComplete && draft.visibleRights == [.terminal, .web])
         #expect(changes.neutral == true && changes.subaTools == false && changes.terminal == true && changes.web == true)
+        // The user thinks again: nothing of it is left.
+        draft = new
+        draft.rights.remove(.web)
+        let before = draft
+        draft.become(neutral: true)
+        #expect(draft.rights.isSuperset(of: [.terminal, .web]))
+        draft.become(neutral: false)
+        #expect(draft == before)
 
         let base = try AgentDraft(agent(#", "neutral": true, "suba_tools": false"#))
         draft = base
         draft.subaTools = true
         #expect(try json(draft.changes(from: base)) == #"{"suba_tools":true}"#)
-        draft.become(neutral: false)
-        #expect(draft.visibleRights.contains(.memory))
-    }
-
-    @Test func theOrderOfTheAgents() throws {
-        func agent(_ id: String, _ position: Int) throws -> Agent {
-            var agent = try self.agent()
-            (agent.id, agent.position) = (id, position)
-            return agent
-        }
-        let agents = try [agent("a", 1), agent("b", 3), agent("c", 5), agent("n", 2), agent("o", 4)]  // the server has a n b o c
-        #expect(Agent.place(of: "c", in: ["c", "a", "b"], among: agents) == 0)
-        #expect(Agent.place(of: "c", in: ["a", "c", "b"], among: agents) == 2)
-        #expect(Agent.place(of: "a", in: ["b", "c", "a"], among: agents) == 4)
-        #expect(Agent.place(of: "n", in: ["o", "n"], among: agents) == 3)
-        #expect(Agent.place(of: "a", in: ["a"], among: agents) == nil)
     }
 
     @Test func theInstructionsThatHaveNotComeAreNotErased() throws {

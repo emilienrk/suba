@@ -340,6 +340,8 @@ class Pilot:
         def plan(call: _Call) -> _Plan:
             conversation = self._the_one(call) if call.values.get("ids") else None
             agent = self._agent(conversation.agent_id if conversation else call.values["agent"])
+            if agent.neutral:  # it would have to be told who writes
+                raise ValueError(f"{agent.id} is neutral: only the user writes to it")
 
             async def do() -> str:
                 identifier = conversation.id if conversation else new_id()
@@ -553,7 +555,7 @@ class Pilot:
             if not changed:
                 raise ValueError("nothing changes: this agent is already so")
             values = self._stored(after, changed, agent.models, agent.avatar)
-            self._service.check_agent(values, reads=bool(agent.memory))
+            self._service.check_agent(values, reads=bool(agent.memory), neutral=bool(agent.neutral))
 
             async def do() -> str:
                 self._service.change_agent(agent.id, values)
