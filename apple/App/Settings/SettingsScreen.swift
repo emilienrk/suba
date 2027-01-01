@@ -21,29 +21,14 @@ struct SettingsScreen: View {
         NavigationStack(path: $router.settings) {
             SettingsForm {
                 Section {
-                    ForEach(agents) { agent in
-                        NavigationLink(value: SettingsPage.agent(agent.id)) {
-                            HStack(spacing: 12) {
-                                AvatarView(agent.avatar, size: 38)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(agent.name)
-                                    Text(Backend.name(agent.backend)).font(.subheadline).foregroundStyle(Palette.muted)
-                                }
-                            }
-                        }
-                        .swipeActions {
-                            // Neither `onDelete` nor a destructive role: the list would take the row away before the answer, and crash.
-                            if agents.count > 1 { Button("Supprimer", systemImage: "trash") { deleted = agent }.tint(.red) }
-                        }
-                        .deletion(of: Binding { deleted?.id == agent.id ? deleted : nil } set: { deleted = $0 }, errand)
-                    }
-                    .onMove(perform: move)
+                    lines(usual)
                     line("Nouvel agent", "plus", .newAgent)
                 } header: {
                     Text("Agents")
                 } footer: {
-                    if agents.count > 1 { Text("Le premier répond quand tu n’en choisis pas.").foregroundStyle(Palette.muted) }
+                    if usual.count > 1 { Text("Le premier répond quand tu n’en choisis pas.").foregroundStyle(Palette.muted) }
                 }
+                if !neutral.isEmpty { Section("Agents neutres") { lines(neutral) } }
                 Section("Cet iPhone") {
                     line("Application", "iphone", .application)
                     line("Modèles", "cpu", .models)
@@ -70,12 +55,35 @@ struct SettingsScreen: View {
         }
     }
 
-    private func move(_ from: IndexSet, _ to: Int) {
-        var ids = agents.map(\.id)
+    private var usual: [Agent] { agents.filter { !$0.isNeutral } }
+    private var neutral: [Agent] { agents.filter(\.isNeutral) }
+
+    private func lines(_ group: [Agent]) -> some View {
+        ForEach(group) { agent in
+            NavigationLink(value: SettingsPage.agent(agent.id)) {
+                HStack(spacing: 12) {
+                    AvatarView(agent.avatar, size: 38)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(agent.name)
+                        Text(Backend.name(agent.backend)).font(.subheadline).foregroundStyle(Palette.muted)
+                    }
+                }
+            }
+            .swipeActions {
+                // Neither `onDelete` nor a destructive role: the list would take the row away before the answer, and crash.
+                if !client.isLastUsual(agent) { Button("Supprimer", systemImage: "trash") { deleted = agent }.tint(.red) }
+            }
+            .deletion(of: Binding { deleted?.id == agent.id ? deleted : nil } set: { deleted = $0 }, errand)
+        }
+        .onMove { move(group, $0, $1) }
+    }
+
+    private func move(_ group: [Agent], _ from: IndexSet, _ to: Int) {
+        var ids = group.map(\.id)
         guard let moved = from.first.map({ ids[$0] }) else { return }
         ids.move(fromOffsets: from, toOffset: to)
-        guard let place = ids.firstIndex(of: moved), ids != agents.map(\.id) else { return }
-        order = ids
+        guard ids != group.map(\.id), let place = Agent.place(of: moved, in: ids, among: client.agents) else { return }
+        order = group.first?.isNeutral == true ? usual.map(\.id) + ids : ids + neutral.map(\.id)
         errand.run {
             var changes = AgentChanges()
             changes.position = place

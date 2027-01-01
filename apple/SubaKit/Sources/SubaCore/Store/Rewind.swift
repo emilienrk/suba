@@ -13,7 +13,7 @@ public struct Rewind: Equatable, Sendable {
     public init?(to message: Message, in shown: [Message]) {
         guard message.sender == nil else { return nil }  // a mission: the user did not write it
         let isQuestion = message.role == .user
-        guard let last = shown.last, let first = isQuestion ? message : shown.first(where: { $0.position > message.position && !$0.isReport }) else { return nil }
+        guard let last = shown.last, let first = isQuestion ? message : shown.first(where: { $0.position > message.position && !$0.isHidden }) else { return nil }
         // Like the server's: an answer goes with all its questions, even those before the first message.
         let turns = Set(shown.filter { $0.position >= first.position }.map { $0.turn ?? $0.id })
         let gone = shown.filter { $0.position >= first.position || turns.contains($0.turn ?? $0.id) }

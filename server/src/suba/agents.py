@@ -33,6 +33,20 @@ PILOT = ("conversations", "files", "agents", "memory", "server")  # the tools th
 _PRIVATE = 0o600  # the MCP servers' settings may hold secrets
 _AGY_RULE_BYTES = 23_000  # agy cuts each file of rules at 24,000
 _TOOL_TIMEOUT_S = 660  # longer than the 10 minutes left to the user to answer
+# Each request to the model goes through this hook of opencode v2. `execute` calls the MCP servers that the user
+# declared for opencode itself, and is useless without what the system prompt says of it.
+_NEUTRAL_PLUGIN = """\
+export default {
+  id: "suba.neutral",
+  setup: async (ctx) => {
+    await ctx.session.hook("context", (event) => {
+      event.system.length = 0
+      delete event.tools.execute
+      delete event.tools.skill
+    })
+  },
+}
+"""
 
 
 def claude_settings(folder: Path) -> Path:
@@ -84,6 +98,8 @@ class Agents:
 
     def tools(self, agent: Agent) -> list[str]:
         """Those of our MCP server that this agent may call."""
+        if agent.neutral:  # these need no rule: their descriptions say it all
+            return ["show", "ask_user", *(["send"] if agent.terminal else [])] if agent.suba_tools else []
         names = ["show", "ask_user", "task"]
         names += ["send"] if agent.terminal else []
         names += ["history"] if agent.memory or agent.has_own_memory else []
@@ -97,8 +113,8 @@ class Agents:
 
     def skills(self, agent: Agent) -> dict[str, Path]:
         """Those that it knows of. Without its terminal, it could not read them."""
-        return {name: file for name, file in self.all_skills().items()
-                if agent.terminal and (agent.skills is None or name in agent.skills)}
+        return {name: file for name, file in self.all_skills().items() if agent.terminal and not agent.neutral
+                and (agent.skills is None or name in agent.skills)}
 
     def take_skills(self, agent: Agent) -> list[str]:
         """Put the skills that an agent made in its own folder with the others. Returns their names."""
@@ -127,10 +143,10 @@ class Agents:
         return Access(bool(agent.terminal), bool(agent.web), readable=(*past, *(path for path, _ in found)),
                       images=tuple(path for path, kind in found if kind == "image"),
                       private=tuple(map(str, self._paths.private)),
-                      own_agents=own_command or not agent.delegate)
+                      own_agents=own_command or not agent.delegate or bool(agent.neutral))
 
     def secret_names(self, agent: Agent) -> list[str]:
-        return sorted(set(agent.secrets).intersection(self._vault.names))
+        return [] if agent.neutral else sorted(set(agent.secrets).intersection(self._vault.names))
 
     async def prepare(self, agent: Agent) -> dict[str, str]:
         """Write everything that the agent's CLI reads, before each turn, so that any hand edit is picked up.
@@ -140,7 +156,9 @@ class Agents:
             return await asyncio.to_thread(self._prepare, agent)
 
     def files(self, agent: Agent) -> dict[str, str]:
-        """The texts that an agent and the user edit, and the agent's settings."""
+        """The texts that an agent and the user edit, and the agent's settings. A neutral one has none to know."""
+        if agent.neutral:
+            return {}
         names = ["SOUL.md", *self.readable(agent)]
         return {CARD: self._rules(agent), **{name: read_text(self._source(agent, name)) or "" for name in names}}
 
@@ -152,7 +170,7 @@ class Agents:
 
     def readable(self, agent: Agent) -> dict[str, Path]:
         """The files of memory that it is given."""
-        return {**(self.general_memory() if agent.memory else {}), **self.own_memory(agent)}
+        return {**(self.general_memory() if agent.memory and not agent.neutral else {}), **self.own_memory(agent)}
 
     def writable(self, agent: Agent) -> dict[str, Path]:
         """Where what it learns goes."""
@@ -162,7 +180,8 @@ class Agents:
         return (self._paths.workspace if name in MEMORY_LIMITS else self.folder(agent)) / name
 
     def instructions(self, agent: Agent) -> str:
-        return read_text(self._source(agent, "SOUL.md")) or prompts.DEFAULT_SOUL
+        """Of a neutral agent, the first message of its conversations."""
+        return read_text(self._source(agent, "SOUL.md")) or ("" if agent.neutral else prompts.DEFAULT_SOUL)
 
     def set_instructions(self, agent: Agent, text: str) -> None:
         write_if_changed(self._source(agent, "SOUL.md"), text.strip() + "\n")
@@ -224,27 +243,31 @@ class Agents:
         for directory in (self._paths.skills, folder / "out"):
             directory.mkdir(parents=True, exist_ok=True)
         for name, default in {"SOUL.md": prompts.DEFAULT_SOUL, **prompts.DEFAULT_MEMORY}.items():
+            if name == "SOUL.md" and agent.neutral:
+                continue
             if not self._source(agent, name).exists() and (name != OWN_MEMORY or agent.has_own_memory):
                 write_if_changed(self._source(agent, name), default)
         files = self.files(agent)
-        parts = [files[CARD],
+        parts = [] if agent.neutral else [
+                 files[CARD],
                  f"SOUL.md, in {folder}/, says how you speak. This AGENTS.md is generated: never edit it.\n",
                  *(_block(name, text) for name, text in files.items() if name != CARD)]
         text = "\n".join(parts)
         write_if_changed(folder / "AGENTS.md", text)
         _write_agy_rules(folder / ".agents" / "rules", text)
-        if agent.skills is not None:
+        if agent.skills is not None or agent.neutral:
             own, usable = folder / "skills", self.skills(agent)
             own.mkdir(exist_ok=True)
             for name in {*usable, *(path.name for path in own.iterdir())}:
                 _link(own / name, usable[name].parent if name in usable else None)
         for directory in (folder / ".agents", folder / ".claude"):
-            _link(directory / "skills", self._skills_folder(agent) if agent.terminal else None)
+            _link(directory / "skills", self._skills_folder(agent) if agent.terminal and not agent.neutral else None)
         secrets = self._vault.variables  # read again for each turn: a new secret needs no restart
         _write_claude(folder, self._servers(agent, "claude", secrets))
         _write_agy(folder, self._servers(agent, "agy", secrets), self.tools(agent))
         _write_opencode(folder, self._servers(agent, "opencode", secrets), opencode_rules(self.access(agent, [])))
         _write_codex(folder, self._servers(agent, "codex", secrets), approved=not agent.terminal)
+        _write_opencode_plugin(folder, agent)
         return files
 
     def _own_server(self, name: str, agent: Agent) -> McpServer:
@@ -253,7 +276,9 @@ class Agents:
                                                        ",".join(self.tools(agent))])
 
     def _servers(self, agent: Agent, backend: str, secrets: dict[str, str]) -> dict[str, McpServer]:
-        servers = {"suba": self._own_server(agent.id, agent)}
+        servers = {"suba": self._own_server(agent.id, agent)} if self.tools(agent) else {}
+        if agent.neutral:
+            return servers
         for name, server in self._config.mcp_servers.items():
             if (server.backends is None or backend in server.backends) and (
                     agent.mcp_servers is None or name in agent.mcp_servers):
@@ -282,7 +307,8 @@ def _write_claude(folder: Path, servers: dict[str, McpServer]) -> None:
               {"command": server.command, "args": server.args, "env": server.env}
         for name, server in servers.items()}
     # Without alwaysLoad, Claude has to search for our tools before it can call them.
-    described["suba"] |= {"timeout": _TOOL_TIMEOUT_S * 1000, "alwaysLoad": True}
+    if "suba" in described:
+        described["suba"] |= {"timeout": _TOOL_TIMEOUT_S * 1000, "alwaysLoad": True}
     _write_json(claude_mcp_config(folder), {"mcpServers": described})
     _write_json(claude_settings(folder), {"attribution": {"commit": "", "pr": ""}})
 
@@ -292,7 +318,8 @@ def _write_agy(folder: Path, servers: dict[str, McpServer], names: list[str]) ->
         name: {"serverUrl": server.url, "headers": server.headers} if server.url else
               {"command": server.command, "args": server.args, "env": server.env}
         for name, server in servers.items()}
-    described["suba"] |= {"timeoutSeconds": _TOOL_TIMEOUT_S, "tools": {tool: {"eager": True} for tool in names}}
+    if "suba" in described:
+        described["suba"] |= {"timeoutSeconds": _TOOL_TIMEOUT_S, "tools": {tool: {"eager": True} for tool in names}}
     _write_json(folder / ".agents" / "mcp_config.json", {"mcpServers": described})
     if "delegate" in names:
         refusal = json.dumps({"decision": "deny", "reason": prompts.OWN_AGENTS_CLOSED})
@@ -325,10 +352,20 @@ def _write_opencode(folder: Path, servers: dict[str, McpServer], rules: list[dic
               {"type": "local", "command": [server.command, *server.args], "environment": server.env}
         for name, server in servers.items()}
     # codemode: false makes our tools direct calls instead of code to write for the `execute` tool.
-    described["suba"] |= {"codemode": False, "timeout": {"execution": _TOOL_TIMEOUT_S * 1000}}
+    if "suba" in described:
+        described["suba"] |= {"codemode": False, "timeout": {"execution": _TOOL_TIMEOUT_S * 1000}}
     _write_json(folder / ".opencode" / "opencode.json", {
         "$schema": "https://opencode.ai/config.json", "update": "disable", "share": "disabled", "automations": False,
         "mcp": {"servers": described}, "permissions": rules})
+
+
+def _write_opencode_plugin(folder: Path, agent: Agent) -> None:
+    """opencode has no option to begin without its own system prompt."""
+    path = folder / ".opencode" / "plugin" / "suba-neutral.js"
+    if agent.neutral:
+        write_if_changed(path, _NEUTRAL_PLUGIN)
+    else:
+        path.unlink(missing_ok=True)
 
 
 def _write_codex(folder: Path, servers: dict[str, McpServer], approved: bool) -> None:

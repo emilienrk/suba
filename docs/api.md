@@ -99,8 +99,9 @@ running answer moves after the messages that join it, and what still waits moves
   which cannot be run again nor resumed, and what a block asks of the iPhone there waits for the user, even what is only
   read.
 
-- Of the user: `shared`, `turn` (the answer), `sender`, `held`, and a status among `waiting` (for its files), `queued`, `done`, `stopped`.
+- Of the user: `shared`, `turn` (the answer), `sender`, `held`, `opening`, and a status among `waiting` (for its files), `queued`, `done`, `stopped`.
 - `held`: it waits for the end of the answer being written, instead of joining it. What is written after it waits behind it.
+- `opening`: the first message of a conversation with a `neutral` agent. Its `text` is always empty: do not show it.
 - `sender`: the conversation whose agent wrote this message, null when the user did. With the kind `chat`, it is a mission of the
   `chief`: show it under the name of the agent. With the kind `event`, it is what a sub-agent did, for its chief to read: do not
   show it.
@@ -178,7 +179,7 @@ that, once. Only `why` comes from the agent: show it as its words.
 
 **Agent**: `id`, `rev`, `position`, `name`, `description`, `avatar`, `backend`, `models`, `effort`, `folder`, `voice`,
 `terminal`, `web`, `memory`, `memory_write`, `own_memory`, `phone`, `autonomous`, `suba`, `delegate`, `secrets`, `mcp_servers`
-(null: all), `skills` (null: all). The first one is the default.
+(null: all), `skills` (null: all), `neutral`, `suba_tools`. The first one that is not neutral is the default.
 
 - `memory`: it reads the general memory. `memory_write`: what it learns goes there, which needs `memory`. A change of `memory`
   without `memory_write` sets both.
@@ -187,6 +188,10 @@ that, once. Only `why` comes from the agent: show it as its words.
 - `suba`: it acts on Suba itself, with the tools `conversations`, `files`, `agents`, `memory` and `server`. False for all at
   first, and `mcp_servers: null` does not give it.
 - `delegate`: it gives missions to sub-agents, with the tool of this name. False for all at first.
+- `neutral`: it is given nothing of Suba. Its `instructions` are the first message of each of its conversations, as it is and of any
+  length: `invalid` without them. Of its rights, only `terminal` and `web` count, and it has no secret, skill nor MCP server.
+  `suba_tools` gives it `show`, `ask_user`, and `send` with its terminal. One agent at least is not neutral: `conflict` for the last one.
+  A neutral agent runs no task, has no incognito conversation, and is not given a conversation that another one began.
 
 ### Sub-agents
 
@@ -208,7 +213,7 @@ conversation is like any other, and takes the same routes.
 
 | Route | |
 |---|---|
-| `POST /conversations/{id}/messages` | `{"id", "text", "shared", "files", "attach"}`. The first one creates the conversation, with `agent`, `backend`, `model` and `effort`. With `?hold=1`, the message is `held`, but for a command of the CLI, in a sub-agent, or when the agent waits for the user: it then joins the answer, with those that were held. |
+| `POST /conversations/{id}/messages` | `{"id", "text", "shared", "files", "attach"}`. The first one creates the conversation, with `agent`, `backend`, `model` and `effort`. `{"id", "agent", "opening": true}`, without anything else, begins one with a `neutral` agent. Before any other first message, the server adds the opening one itself. With `?hold=1`, the message is `held`, but for a command of the CLI, in a sub-agent, or when the agent waits for the user: it then joins the answer, with those that were held. |
 | `GET /conversations/{id}/messages` | The last 40, or those `before` a position, or `around` it. |
 | `POST /conversations/{id}/read` | `{"position"}` |
 | `POST /conversations/{id}/stop` | Returns once the turn is over, and those of its sub-agents. Also cancels every `retry_at`. |

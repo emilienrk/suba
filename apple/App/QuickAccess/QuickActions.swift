@@ -7,9 +7,9 @@ extension AppModel: QuickAccess {
     var agents: [AgentEntity] { client?.agents.map { AgentEntity(id: $0.id, name: $0.name) } ?? [] }
 
     func newConversation(with agent: String?) {
-        guard let agent = agent ?? client?.agents.first?.id else { return }
+        guard let client, let agent = agent ?? client.agents.first?.id else { return }
         Self.closeSheets()
-        router.newConversation(with: agent)
+        router.startConversation(with: agent, client)
     }
 
     func sendPhoto(to agent: String?) {

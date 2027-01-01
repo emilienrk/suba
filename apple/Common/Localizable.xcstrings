@@ -255,10 +255,16 @@
     "Agent" : {
 
     },
+    "Agent neutre" : {
+
+    },
     "Agents supprimés" : {
 
     },
     "Agents" : {
+
+    },
+    "Agents neutres" : {
 
     },
     "Agents qui le reçoivent" : {
@@ -1125,7 +1131,7 @@
         }
       }
     },
-    "Il en faut au moins un." : {
+    "Il en faut au moins un qui ne soit pas neutre." : {
 
     },
     "Il est copié quand tu ouvres la page." : {
@@ -1140,6 +1146,9 @@
     "Il lui faut « Terminal et fichiers »." : {
 
     },
+    "Il ne reçoit que ton prompt : ni règles de Suba, ni mémoire, ni skills" : {
+
+    },
     "Il n’est plus sur ton serveur." : {
 
     },
@@ -1147,6 +1156,9 @@
 
     },
     "Il n’y a plus de place sur ton Mac" : {
+
+    },
+    "Il part dès que tu ouvres une discussion, sans s’y afficher." : {
 
     },
     "Il perd l’accès tout de suite, et ses données s’effacent à sa prochaine connexion. Pour revenir, il faudra le relier à nouveau." : {
@@ -1225,6 +1237,9 @@
 
     },
     "L’appareil photo n’est pas disponible" : {
+
+    },
+    "Le prompt qui ouvre chaque discussion…" : {
 
     },
     "L’iPhone n’a pas pu garder sa clé. Déverrouille-le, puis réessaie." : {
@@ -1515,6 +1530,9 @@
     "Mon iPhone" : {
 
     },
+    "Montrer des cartes, te poser une question, t’envoyer un fichier" : {
+
+    },
     "Moteur" : {
 
     },
@@ -1598,6 +1616,9 @@
 
     },
     "Outils" : {
+
+    },
+    "Outils de Suba" : {
 
     },
     "Ouvre la discussion pour répondre à cette demande." : {
@@ -1778,6 +1799,9 @@
 
     },
     "Pour en créer une, demande-la dans une discussion : « tous les lundis à 9 h, liste mes rendez-vous »." : {
+
+    },
+    "Premier message" : {
 
     },
     "Préparation, %@" : {

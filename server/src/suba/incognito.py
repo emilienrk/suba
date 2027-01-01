@@ -142,6 +142,8 @@ class Incognito:
         agent = self._store.agent(agent_id) if agent_id else self._store.default_agent()
         if agent is None:
             raise Refused("not_found", f"there is no agent {agent_id!r}")
+        if agent.neutral:
+            raise Refused("invalid", "agent: a neutral one has no incognito conversation")
         folder = self._paths.incognito / conversation_id
         folder.mkdir(mode=0o700, parents=True)
         events = _Events(self._events)

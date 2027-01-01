@@ -60,7 +60,7 @@ struct HandOverMenu: View {
     @Environment(Client.self) private var client
 
     var body: some View {
-        let others = client.agents.filter { $0.id != agent }
+        let others = client.usualAgents.filter { $0.id != agent }
         if !others.isEmpty {
             Menu("Confier à un autre agent", systemImage: "person.2") {
                 ForEach(others) { other in Button(other.name) { onChoice(other.id) } }
@@ -169,6 +169,6 @@ struct ConversationPeek: View {
 
     private var last: [Message] {
         let ids = (try? client.store.thread(row.id))?.messages.suffix(8).map(\.id) ?? []
-        return ((try? client.store.messages(ids)) ?? []).filter { !$0.isReport }.suffix(2).filter { !$0.text.isEmpty }
+        return ((try? client.store.messages(ids)) ?? []).filter { !$0.isHidden }.suffix(2).filter { !$0.text.isEmpty }
     }
 }

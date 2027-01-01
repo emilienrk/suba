@@ -217,6 +217,23 @@ An agent has a name, instructions, a CLI, a model, an effort, a folder of the se
 The agent that the server creates has its terminal. One that you create in the app does not, until you turn it on. Then come the
 secrets, the skills and the MCP servers that it has. An agent without its terminal has no skill.
 
+### Neutral agents
+
+Turn **Agent neutre** on, on the page of an agent, for a conversation where the CLI only knows your prompt. What you write under **Premier
+message** then opens each conversation with this agent, whatever its length. It leaves as soon as you choose the agent, and the
+conversation only shows the answer.
+
+- **It is given nothing of Suba**: no rules, no memory, no skills, no secrets, no MCP servers, and not even the date. If it needs
+  something, say it in the prompt.
+- **It keeps the tools of its CLI**, with **Terminal et fichiers** and **Web**, which are on at first.
+- **Outils de Suba** lets it show cards, ask you a question and send you a file. It is off at first.
+- **What its CLI adds** stays: its own system prompt, and what you wrote for that CLI yourself, such as an `AGENTS.md` for all your
+  projects. With opencode, both are taken out.
+- A new prompt counts for the next conversations. Those that began keep theirs, even with another CLI.
+
+Neutral agents are apart in the lists. They run no task and have no incognito conversation. One agent at least is not neutral: it
+answers when you choose none.
+
 ### An agent that runs Suba
 
 **Réglages › Outils › Suba** lets an agent use the app in your place: "archive the conversations about the move", "make me an agent for

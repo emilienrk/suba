@@ -78,9 +78,9 @@ struct ToolsPage: View {
 
     /// And its engines, for an MCP server.
     private func users(_ tool: Tool) -> String {
-        let users = client.agents.filter(tool.isUsed)
+        let users = client.usualAgents.filter(tool.isUsed)
         let names = users.isEmpty ? String(localized: "Aucun agent")
-            : users.count == client.agents.count && users.count > 1 ? String(localized: "Tous les agents") : users.map(\.name).formatted(.list(type: .and))
+            : users.count == client.usualAgents.count && users.count > 1 ? String(localized: "Tous les agents") : users.map(\.name).formatted(.list(type: .and))
         guard case .server(let server) = tool else { return names }
         return "\(names) · \(server.backends?.map(Backend.name).formatted(.list(type: .and)) ?? String(localized: "Tous les moteurs"))"
     }
@@ -105,7 +105,7 @@ struct ToolPage: View {
                 }
             }
             Section("Agents qui s’en servent") {
-                ForEach(client.agents) { agent in
+                ForEach(client.usualAgents) { agent in
                     let obstacle = obstacle(for: agent)
                     ServerToggle(isOn: tool.isUsed(by: agent)) { try await give(to: agent, $0) } label: {
                         HStack(spacing: 12) {

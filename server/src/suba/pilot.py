@@ -38,7 +38,7 @@ _LINE_CHARS = 200
 _TEXT_CHARS = 4000
 _MOST_VOICES = 60
 _USAGE_WAIT_S = 10.0
-_RIGHTS = tuple(right for right in RIGHTS if right not in ("suba", "delegate"))
+_RIGHTS = tuple(right for right in RIGHTS if right not in ("suba", "delegate", "neutral", "suba_tools"))
 _ALL = "all"  # what the user reads instead of a null list: all the MCP servers or skills, and those to come
 
 Values = dict[str, Any]
@@ -453,11 +453,13 @@ class Pilot:
     async def _list_agents(self, call: _Call) -> str:
         lines = ["id | name | what it is for | engine | rights"]
         for agent in self._store.agents():
-            rights = [right for right in _RIGHTS if self._card(agent)[right]]
+            rights = [right for right in _RIGHTS if self._card(agent)[right]
+                      and (not agent.neutral or right in ("terminal", "web"))]
+            rights += ["neutral: its instructions are the first message of each of its conversations"] * agent.neutral
             engine = " ".join(part for part in (agent.backend, agent.models.get(agent.backend), agent.effort) if part)
             lines.append(" | ".join((agent.id + (" (you)" if agent.id == call.agent.id else ""), agent.name,
                                      agent.description, engine, ", ".join(rights))))
-        return "\n".join(lines) + "\nThe first one answers when the user chooses none."
+        return "\n".join(lines) + "\nThe first one that is not neutral answers when the user chooses none."
 
     async def _get_agent(self, call: _Call) -> str:
         return _json(self._card(self._agent(call.values.get("id", ""))))
@@ -570,7 +572,7 @@ class Pilot:
 
         def plan(call: _Call) -> _Plan:
             agent = self._service.check_deletion(identifier)
-            heir = next(one for one in self._store.agents() if one.id != identifier)
+            heir = next(one for one in self._store.agents() if one.id != identifier and not one.neutral)
 
             async def do() -> str:
                 self._service.delete_agent(identifier)

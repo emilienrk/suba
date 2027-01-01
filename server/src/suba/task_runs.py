@@ -82,7 +82,9 @@ class TaskRuns:
             self._store.update_task(task.id, {"last": {**present.last, **what}})
 
     def _agent(self, identifier: str | None) -> Agent:
-        agent = (self._store.agent(identifier) if identifier else None) or self._store.default_agent()
+        """The default one takes the tasks of an agent that became neutral, which is told nothing of what they are."""
+        chosen = self._store.agent(identifier) if identifier else None
+        agent = self._store.default_agent() if chosen is None or chosen.neutral else chosen
         assert agent is not None  # the last one cannot be deleted
         return agent
 

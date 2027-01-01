@@ -18,14 +18,16 @@ def now(tz: ZoneInfo) -> str:
     return f"({datetime.now(tz):%A %d %B %Y, %H:%M %Z})"
 
 
-def compose(store: Store, messages: list[Message], words: Callable[[str], str] = str, hears: bool = False) -> str:
+def compose(store: Store, messages: list[Message], words: Callable[[str], str] = str, hears: bool = False,
+            plain: bool = False) -> str:
     """The user's messages as one text, with the paths of their files, after what the sub-agents did.
 
-    `words` writes the commands in full. With `hears`, the agent listens to the voice notes itself."""
+    `words` writes the commands in full. With `hears`, the agent listens to the voice notes itself. `plain`: nothing is
+    said of how many messages there are."""
     reports = [message.text for message in messages if message.is_report]
     written = [message for message in messages if not message.is_report]
     texts = [_words(store, message, words, hears) for message in written]
-    if len(texts) > 1:
+    if len(texts) > 1 and not plain:
         several = prompts.SEVERAL_WRITERS if any(message.sender for message in written) else prompts.SEVERAL_MESSAGES
         texts = [several.format(messages="\n\n".join(f"{number}. {text}" for number, text in enumerate(texts, 1)))]
     if reports:
@@ -36,6 +38,8 @@ def compose(store: Store, messages: list[Message], words: Callable[[str], str] =
 def _words(store: Store, message: Message, words: Callable[[str], str] = str, hears: bool = False) -> str:
     if message.sender:
         return message.text if message.is_report else prompts.MISSION.format(text=message.text)
+    if message.opening:
+        return message.text
     files, spoken, typed = store.files(message.id), [], message.text
     for file in files:
         if file.kind == "voice":

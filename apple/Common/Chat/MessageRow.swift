@@ -195,8 +195,9 @@ final class MessageRow: Identifiable {
     /// Newest first, like the list: the end of an answer comes before its beginning.
     var ids: [RowID] {
         var parts: [RowID.Part] = []
-        if message.isReport {
-            return []
+        if message.isHidden {
+            guard case .refused = delivery else { return [] }
+            parts = [.refusal]
         } else if message.sender != nil {
             parts = [.mission]
         } else if message.kind == .event {

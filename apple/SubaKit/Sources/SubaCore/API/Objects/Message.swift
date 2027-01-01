@@ -31,6 +31,8 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
     public var sender: String?
     /// It waits for the end of the answer being written. Null: the server is older than that.
     public var held: Bool?
+    /// What a neutral agent begins with. Its text stays on the server, and it is never shown. Null: the server is older than that.
+    public var opening: Bool?
 
     // Of an agent
     public var backend: String?
@@ -56,6 +58,9 @@ public struct Message: Codable, Identifiable, Equatable, Sendable {
 
     /// What a sub-agent did, told to its chief. Never shown: the sub-agent is.
     public var isReport: Bool { sender != nil && kind == .event }
+
+    /// It has no place in the list.
+    public var isHidden: Bool { isReport || opening == true }
 
     /// No agent has had it: the user can still take it back.
     public var isUntouched: Bool {

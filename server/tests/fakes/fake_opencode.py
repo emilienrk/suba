@@ -86,7 +86,7 @@ def main() -> None:
     finish("tool-calls")
     if current == "steer" and "while you were working" not in prompt:
         pause_for(20)
-    server = json.loads(Path(".opencode/opencode.json").read_text())["mcp"]["servers"]["suba"]["command"]
+    server = json.loads(Path(".opencode/opencode.json").read_text())["mcp"]["servers"].get("suba", {}).get("command", [""])
     event("step_start", part={"type": "step-start"})
     text = answer(prompt, {"command": server[0], "args": server[1:]})
     event("text", part={"type": "text", "text": {"was": text} if current == "odd-end" else text})

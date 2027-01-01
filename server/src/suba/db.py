@@ -391,6 +391,15 @@ CREATE TABLE earlier_steps (
     ended_at   REAL,
     PRIMARY KEY (message_id, n)
 ) STRICT, WITHOUT ROWID;
+""", """\
+-- 1: it is given nothing of Suba. Its instructions are the first message of each of its conversations.
+ALTER TABLE agents ADD COLUMN neutral INTEGER NOT NULL DEFAULT 0;
+-- Of a neutral agent: it has the tools of Suba that talk to the user.
+ALTER TABLE agents ADD COLUMN suba_tools INTEGER NOT NULL DEFAULT 0;
+UPDATE clock SET rev = rev + 1;
+UPDATE agents SET rev = (SELECT rev FROM clock);
+-- 1: that first message. The app is not given its text.
+ALTER TABLE messages ADD COLUMN opening INTEGER NOT NULL DEFAULT 0;
 """)
 
 

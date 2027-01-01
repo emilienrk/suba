@@ -49,6 +49,34 @@ import Testing
         await client.close()
     }
 
+    /// It begins by itself, without a network too, and nothing of its prompt comes to the app.
+    @Test func aNeutralAgentBegins() async throws {
+        let launched = try await launch(), proxy = try await Proxy(to: launched.server.port)
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), conversation = newID()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let client = try client(await pair(launched.server, port: proxy.port), folder: folder)
+        client.resume()
+        try await until("the first connection") { client.isConnected }
+        var changes = AgentChanges()
+        (changes.name, changes.neutral, changes.position, changes.instructions) = ("Rimes", true, 0, "Réponds en vers.\nSAY prêt")
+        let agent = try await client.api.addAgent(changes)
+        try await until("the agent") { client.agents.count == 2 }
+        // The server has it first, the app last.
+        #expect(client.agents.map(\.id) == ["assistant", agent.id] && client.usualAgents.map(\.id) == ["assistant"])
+
+        proxy.close()
+        try client.send(OutgoingMessage(openingWith: agent), to: conversation)
+        #expect(try client.store.thread(conversation).conversation?.title == "Rimes")
+        #expect(try client.store.thread(conversation).pending.map(\.message.opening) == [true])
+        try await proxy.open()
+        func messages() throws -> [Message] { try client.store.messages(client.store.thread(conversation).messages.map(\.id)) }
+        try await until("the answer", seconds: 45) { try messages().count == 2 && messages().last?.status == .done }
+        let found = try messages()
+        #expect(found.map(\.text) == ["", "prêt"] && found.map(\.isHidden) == [true, false])
+        #expect(try client.store.thread(conversation).conversation?.preview == "prêt")
+        await client.close()
+    }
+
     /// What is written while an agent works, with or without a network, waits for the end, unless the user wants it now.
     @Test func whatWaitsForTheEndOfAnAnswer() async throws {
         let launched = try await launch(), server = launched.server, proxy = try await Proxy(to: server.port)

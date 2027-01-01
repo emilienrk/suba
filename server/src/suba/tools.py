@@ -61,6 +61,8 @@ class Tools:
         data = blocks.check(kind, arguments)
         if kind == "secret" and self._scheduler is None:
             raise ValueError("this conversation is private: it has no secrets")
+        if kind == "secret" and agent.neutral:
+            raise ValueError("you are not given any secret")
         if kind == "secret" and not self._engine.vault.accepts(data["name"]):
             raise ValueError(f"{data['name']!r} cannot be the name of a secret: use capital letters, digits and _")
         if kind == "secret" and data["name"] in self._engine.vault.names:
@@ -109,9 +111,12 @@ class Tools:
         words = ("name", "schedule", "prompt", "command", "text", "runs")
         given: dict[str, Any] = {key: str(arguments[key]) for key in words if arguments.get(key)}
         other = arguments.get("agent")
-        if other is not None and self._store.agent(str(other)) is None:
+        chosen = self._store.agent(str(other)) if other is not None else None
+        if other is not None and chosen is None:
             known = ", ".join(one.id for one in self._store.agents())
             raise ValueError(f"there is no agent {other!r} (known: {known})")
+        if chosen is not None and chosen.neutral:
+            raise ValueError(f"the agent {other!r} is neutral: it runs no task")
         for key, value in flags.items():
             if not isinstance(value, bool):
                 raise ValueError(f"{key}: expected true or false")

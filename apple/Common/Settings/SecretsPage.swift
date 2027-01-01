@@ -42,7 +42,7 @@ struct SecretsPage: View {
     private func load() async { await secrets.load(client.api.secrets) }
 
     private func owners(_ name: String) -> String {
-        let owners = client.agents.filter { $0.secrets.contains(name) }.map(\.name)
+        let owners = client.usualAgents.filter { $0.secrets.contains(name) }.map(\.name)
         return owners.isEmpty ? String(localized: "Aucun agent") : owners.formatted(.list(type: .and))
     }
 }
@@ -61,7 +61,7 @@ struct SecretPage: View {
     var body: some View {
         SettingsForm {
             Section("Agents qui le reçoivent") {
-                ForEach(client.agents) { agent in
+                ForEach(client.usualAgents) { agent in
                     ServerToggle(isOn: agent.secrets.contains(name)) { try await give(to: agent.id, $0) } label: {
                         HStack(spacing: 12) { AvatarView(agent.avatar, size: 32); Text(agent.name) }
                     }
@@ -154,7 +154,7 @@ private struct NewSecretSheet: View {
                     }
                 }
                 Section("Agents qui le reçoivent") {
-                    ForEach(client.agents) { agent in
+                    ForEach(client.usualAgents) { agent in
                         Toggle(isOn: Binding { owners.contains(agent.id) } set: { if $0 { owners.insert(agent.id) } else { owners.remove(agent.id) } }) {
                             HStack(spacing: 12) { AvatarView(agent.avatar, size: 32); Text(agent.name) }
                         }

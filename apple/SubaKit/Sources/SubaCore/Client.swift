@@ -14,6 +14,7 @@ public final class Client {
     public let files: Files
 
     /// The first one is the default agent.
+    /// The default one first, and the neutral ones last.
     public private(set) var agents: [Agent] = []
     public private(set) var tasks: [ScheduledTask] = []
     public private(set) var devices: [Device] = []
@@ -282,6 +283,9 @@ public final class Client {
         agents.first { $0.id == id }
     }
 
+    public var usualAgents: [Agent] { agents.filter { !$0.isNeutral } }
+    public var neutralAgents: [Agent] { agents.filter(\.isNeutral) }
+
     public func changeSettings(archiveAfterDays days: Int?) async throws {
         try await keep(api.archive(afterDays: days))
     }
@@ -312,7 +316,7 @@ public final class Client {
     // MARK: What it follows
 
     private func show(_ catalog: Store.Catalog) {
-        (agents, tasks, devices) = (catalog.agents, catalog.tasks, catalog.devices)
+        (agents, tasks, devices) = (Agent.ordered(catalog.agents), catalog.tasks, catalog.devices)
         settings = catalog.settings
     }
 

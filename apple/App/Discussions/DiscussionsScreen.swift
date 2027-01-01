@@ -44,7 +44,7 @@ struct DiscussionsScreen: View {
             .navigationDestination(for: Router.Chat.self) { $0.screen }
         }
         .tabs(isHidden: selected != nil || router.discussions.last?.isTask == false)
-        .sheet(isPresented: $isChoosing) { AgentSheet { router.newConversation(with: $0) } }
+        .sheet(isPresented: $isChoosing) { AgentSheet { router.startConversation(with: $0, client) } }
         .asksForLostVoice()
     }
 
@@ -211,23 +211,11 @@ private struct AgentSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Parler à qui ?").font(.title2.bold()).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
-                ForEach(client.agents) { agent in
-                    Button {
-                        dismiss()
-                        onChoice(agent.id)
-                    } label: {
-                        HStack(spacing: 14) {
-                            AvatarView(agent.avatar)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(agent.name).font(.headline)
-                                if !agent.description.isEmpty { Text(agent.description).font(.subheadline).foregroundStyle(Palette.muted) }
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .frame(minHeight: 60)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
+                ForEach(client.usualAgents, content: line)
+                if !client.neutralAgents.isEmpty {
+                    Text("Agents neutres").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.muted)
+                        .padding(.top, 12).accessibilityAddTraits(.isHeader)
+                    ForEach(client.neutralAgents, content: line)
                 }
             }
             .padding(.horizontal, 20)
@@ -236,5 +224,24 @@ private struct AgentSheet: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .presentationDetents([.height(height)])
+    }
+
+    private func line(_ agent: Agent) -> some View {
+        Button {
+            dismiss()
+            onChoice(agent.id)
+        } label: {
+            HStack(spacing: 14) {
+                AvatarView(agent.avatar)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(agent.name).font(.headline)
+                    if !agent.description.isEmpty { Text(agent.description).font(.subheadline).foregroundStyle(Palette.muted) }
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 60)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 }

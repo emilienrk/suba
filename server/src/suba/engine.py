@@ -281,7 +281,7 @@ class Engine:
         """An agent that has only some of the skills also has those that it makes."""
         agent = self.store.agent(agent_id)
         try:
-            made = self.agents.take_skills(agent) if agent and agent.terminal else []
+            made = self.agents.take_skills(agent) if agent and agent.terminal and not agent.neutral else []
         except OSError:
             logger.exception("the new skills of %s stay in its folder", agent_id)
             return

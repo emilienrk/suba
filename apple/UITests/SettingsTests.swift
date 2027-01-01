@@ -106,7 +106,7 @@ final class SettingsTests: TrialCase {
         // Another engine forgets the model, and this one cannot do without the web.
         choose("Moteur", "Antigravity")
         XCTAssert(button("Modèle, Par défaut").waitForExistence(timeout: 5))
-        app.swipeUp()
+        reach(toggle("web"), file: #filePath, line: #line)
         XCTAssertEqual(toggle("web").value as? String, "1")
         XCTAssertFalse(toggle("web").isEnabled)
         XCTAssert(app.staticTexts["Toujours actif avec Antigravity"].exists || toggle("web").label.contains("Toujours actif"))

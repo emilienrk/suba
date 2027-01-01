@@ -42,7 +42,7 @@ struct Sidebar: View {
                     .popover(isPresented: $window.isChoosing, arrowEdge: .bottom) {
                         AgentPicker(agents: client.agents) { agent in
                             window.isChoosing = false
-                            router.newConversation(with: agent)
+                            router.startConversation(with: agent, client)
                         }
                     }
             }
@@ -290,23 +290,11 @@ private struct AgentPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Parler à qui ?").font(.headline).padding(.horizontal, 8).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
-            ForEach(agents) { agent in
-                Button { choose(agent.id) } label: {
-                    HStack(spacing: 10) {
-                        AvatarView(agent.avatar, size: 28)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(verbatim: agent.name)
-                            if !agent.description.isEmpty { Text(verbatim: agent.description).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(chosen == agent.id ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .onHover { if $0 { chosen = agent.id } }
+            ForEach(agents.filter { !$0.isNeutral }, content: line)
+            if agents.contains(where: \.isNeutral) {
+                Text("Agents neutres").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
+                ForEach(agents.filter(\.isNeutral), content: line)
             }
         }
         .padding(10)
@@ -321,6 +309,25 @@ private struct AgentPicker: View {
             chosen.map(choose)
             return .handled
         }
+    }
+
+    private func line(_ agent: Agent) -> some View {
+        Button { choose(agent.id) } label: {
+            HStack(spacing: 10) {
+                AvatarView(agent.avatar, size: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: agent.name)
+                    if !agent.description.isEmpty { Text(verbatim: agent.description).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(chosen == agent.id ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 8))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { if $0 { chosen = agent.id } }
     }
 
     private func move(_ step: Int) -> KeyPress.Result {

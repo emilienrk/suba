@@ -50,7 +50,7 @@ class Commands:
 
     def is_own_message(self, message: Message) -> bool:
         """Never what an agent wrote: only the user gives commands."""
-        return message.sender is None and self.is_own(message.text)
+        return message.sender is None and not message.opening and self.is_own(message.text)
 
     def words(self, text: str) -> str:
         """The same request in words, for the commands that no CLI runs itself."""

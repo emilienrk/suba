@@ -97,16 +97,10 @@ private struct SettingsView: View {
     private var sidebar: some View {
         List(selection: Binding { section } set: { if let page = $0, page != section { router.settings = [page] } }) {
             Section("Agents") {
-                ForEach(agents) { agent in
-                    Label { Text(agent.name) } icon: { AvatarView(agent.avatar, size: 20) }
-                        .badge(edits[.agent(agent.id)].isChanged ? Text("Modifié") : nil)
-                        .tag(SettingsPage.agent(agent.id))
-                        .contextMenu { Button("Supprimer…", systemImage: "trash", role: .destructive) { deleted = agent }.disabled(agents.count < 2) }
-                        .deletion(of: Binding { deleted?.id == agent.id ? deleted : nil } set: { deleted = $0 }, errand)
-                }
-                .onMove(perform: move)
+                lines(usual)
                 line("Nouvel agent", "plus", .newAgent)
             }
+            if !neutral.isEmpty { Section("Agents neutres") { lines(neutral) } }
             Section("Ce Mac") {
                 line("Application", "macbook", .application)
                 line("Modèles", "cpu", .models)
@@ -125,12 +119,26 @@ private struct SettingsView: View {
 
     private func line(_ name: LocalizedStringKey, _ symbol: String, _ page: SettingsPage) -> some View { Label(name, systemImage: symbol).tag(page) }
 
-    private func move(_ from: IndexSet, _ to: Int) {
-        var ids = agents.map(\.id)
+    private var usual: [Agent] { agents.filter { !$0.isNeutral } }
+    private var neutral: [Agent] { agents.filter(\.isNeutral) }
+
+    private func lines(_ group: [Agent]) -> some View {
+        ForEach(group) { agent in
+            Label { Text(agent.name) } icon: { AvatarView(agent.avatar, size: 20) }
+                .badge(edits[.agent(agent.id)].isChanged ? Text("Modifié") : nil)
+                .tag(SettingsPage.agent(agent.id))
+                .contextMenu { Button("Supprimer…", systemImage: "trash", role: .destructive) { deleted = agent }.disabled(client.isLastUsual(agent)) }
+                .deletion(of: Binding { deleted?.id == agent.id ? deleted : nil } set: { deleted = $0 }, errand)
+        }
+        .onMove { move(group, $0, $1) }
+    }
+
+    private func move(_ group: [Agent], _ from: IndexSet, _ to: Int) {
+        var ids = group.map(\.id)
         guard let moved = from.first.map({ ids[$0] }) else { return }
         ids.move(fromOffsets: from, toOffset: to)
-        guard let place = ids.firstIndex(of: moved), ids != agents.map(\.id) else { return }
-        order = ids
+        guard ids != group.map(\.id), let place = Agent.place(of: moved, in: ids, among: client.agents) else { return }
+        order = group.first?.isNeutral == true ? usual.map(\.id) + ids : ids + neutral.map(\.id)
         errand.run {
             var changes = AgentChanges()
             changes.position = place

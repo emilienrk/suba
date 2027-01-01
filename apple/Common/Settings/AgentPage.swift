@@ -116,39 +116,71 @@ struct AgentPage: View {
 
     private func form(_ draft: Binding<AgentDraft>) -> some View {
         SettingsForm {
+            let isNeutral = draft.wrappedValue.isNeutral
             Section { AgentHeader(draft: draft) }.listRowBackground(Color.clear)
+            if draft.wrappedValue.neutral != nil { neutral(draft) }
             Section {
                 if let instructions = Binding(draft.instructions) {
-                    InstructionsField(prompt: "Comment il parle, ce qu’il sait, ce qu’il ne fait jamais…", text: instructions)
+                    InstructionsField(prompt: isNeutral ? "Le prompt qui ouvre chaque discussion…" : "Comment il parle, ce qu’il sait, ce qu’il ne fait jamais…",
+                                      text: instructions, isLong: isNeutral)
                         .accessibilityIdentifier("instructions")
                 } else {
                     Text(client.isOffline ? "Elles viendront avec la connexion." : "Un instant…").foregroundStyle(Palette.muted)
                 }
             } header: {
-                Text("Consignes")
+                Text(isNeutral ? "Premier message" : "Consignes")
             } footer: {
-                if let count = draft.wrappedValue.instructions?.count, count > Self.mostInstructions {
+                if isNeutral {
+                    Text("Il part dès que tu ouvres une discussion, sans s’y afficher.").foregroundStyle(Palette.muted)
+                } else if let count = draft.wrappedValue.instructions?.count, count > Self.mostInstructions {
                     Text("\(count) caractères : l’agent ne lit que les \(Self.mostInstructions) premiers.").foregroundStyle(Palette.danger)
                 }
             }
             engine(draft)
             rights(draft)
-            secretNames(draft)
-            if skills.value != .some(nil) { skillNames(draft) }
-            mcpServers(draft)
+            if !isNeutral {
+                secretNames(draft)
+                if skills.value != .some(nil) { skillNames(draft) }
+                mcpServers(draft)
+            }
             if let agent = id.flatMap(client.agent) {
                 Section {
                     Button("Supprimer cet agent", role: .destructive) { deleted = agent }
                         .foregroundStyle(Palette.danger)
-                        .disabled(client.agents.count < 2)
+                        .disabled(client.isLastUsual(agent))
                         .deletion(of: $deleted, errand) { leave(nil) }
                 } footer: {
-                    if client.agents.count < 2 { Text("Il en faut au moins un.").foregroundStyle(Palette.muted) }
+                    if client.isLastUsual(agent) { Text("Il en faut au moins un qui ne soit pas neutre.").foregroundStyle(Palette.muted) }
                 }
             }
         }
         .contentMargins(.top, 8, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    private func neutral(_ draft: Binding<AgentDraft>) -> some View {
+        let isLast = id.flatMap(client.agent).map(client.isLastUsual) ?? false
+        return Section {
+            Toggle(isOn: Binding { draft.wrappedValue.isNeutral } set: { isOn in withAnimation { draft.wrappedValue.become(neutral: isOn) } }) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Agent neutre")
+                    Text("Il ne reçoit que ton prompt : ni règles de Suba, ni mémoire, ni skills").font(.subheadline).foregroundStyle(Palette.muted)
+                }
+            }
+            .disabled(isLast)
+            .accessibilityIdentifier("neutral")
+            if draft.wrappedValue.isNeutral {
+                Toggle(isOn: draft.subaTools) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Outils de Suba")
+                        Text("Montrer des cartes, te poser une question, t’envoyer un fichier").font(.subheadline).foregroundStyle(Palette.muted)
+                    }
+                }
+                .accessibilityIdentifier("suba-tools")
+            }
+        } footer: {
+            if isLast { Text("Il en faut au moins un qui ne soit pas neutre.").foregroundStyle(Palette.muted) }
+        }
     }
 
     // MARK: Its engine
@@ -172,8 +204,12 @@ struct AgentPage: View {
                 if let effort = draft.wrappedValue.effort, backend?.efforts.contains(effort) != true { Text(Backend.effortName(effort)).tag(String?(effort)) }
                 ForEach(backend?.efforts ?? [], id: \.self) { Text(Backend.effortName($0)).tag(String?($0)) }
             }
-            LabeledContent("Dossier") {
-                TextField("Dossier", text: draft.folder, prompt: Text("Aucun")).labelsHidden().multilineTextAlignment(.trailing).typing(.address).accessibilityIdentifier("folder")
+            // Only the rules of Suba tell an agent of its folder.
+            if !draft.wrappedValue.isNeutral {
+                LabeledContent("Dossier") {
+                    TextField("Dossier", text: draft.folder, prompt: Text("Aucun")).labelsHidden().multilineTextAlignment(.trailing).typing(.address)
+                        .accessibilityIdentifier("folder")
+                }
             }
             Button { sheet = .voice } label: {
                 LabeledContent("Voix") {
@@ -210,8 +246,10 @@ struct AgentPage: View {
 
     @ViewBuilder private func rights(_ draft: Binding<AgentDraft>) -> some View {
         rightsSection("Accès", [.terminal, .web, .phone], draft)
-        rightsSection("Mémoire", [.memory, .memoryWrite, .ownMemory], draft)
-        rightsSection("Autonomie", [.autonomous, .delegate], draft)
+        if !draft.wrappedValue.isNeutral {
+            rightsSection("Mémoire", [.memory, .memoryWrite, .ownMemory], draft)
+            rightsSection("Autonomie", [.autonomous, .delegate], draft)
+        }
     }
 
     private func rightsSection(_ title: LocalizedStringKey, _ rights: [Right], _ draft: Binding<AgentDraft>) -> some View {
@@ -341,7 +379,7 @@ struct AgentPage: View {
         } else {
             let first = client.agents.first
             base = AgentDraft(backend: first?.backend ?? "claude", splitsMemory: first?.memoryWrite != nil, hasSubAgents: first?.delegate != nil,
-                              suba: first?.suba.map { _ in false })
+                              suba: first?.suba.map { _ in false }, neutral: first?.neutral.map { _ in false })
         }
         draft = base
     }
@@ -382,6 +420,11 @@ struct AgentPage: View {
         guard !causes.isEmpty else { return String(localized: "Le serveur a refusé ces réglages.") }
         return String(localized: "Le serveur a refusé ces réglages. Vérifie que \(causes.formatted(.list(type: .and))).")
     }
+}
+
+extension Client {
+    /// The conversations and the tasks that ask for no agent need one that is not neutral.
+    func isLastUsual(_ agent: Agent) -> Bool { !usualAgents.contains { $0.id != agent.id } }
 }
 
 extension Right {
@@ -437,7 +480,7 @@ private struct AgentDeletion: ViewModifier {
                 }
             }
         } message: { agent in
-            if let heir = client.agents.first(where: { $0.id != agent.id }) {
+            if let heir = client.usualAgents.first(where: { $0.id != agent.id }) {
                 Text("Ses consignes sont effacées. Ses discussions et ses tâches passent à \(heir.name).")
             }
         }

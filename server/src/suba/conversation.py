@@ -240,9 +240,9 @@ class ChatTurn:
         self._conversation = conversation
         first = next(iter(self._store.turn_messages(taken.answer.id)), None)
         self._own_command = first is not None and self._commands.is_own_message(first)
-        self._unnamed = not conversation.titled and not self._own_command
+        self._unnamed = not conversation.titled and not self._own_command and not self._agent.neutral
         self._recorder = Recorder(self._store, engine.events, taken.answer.id, engine.vault.mask, self._on_work,
-                                  titled=True)
+                                  titled=not self._agent.neutral)
         self._joining = asyncio.Lock()
         self._files: dict[str, str] = {}  # what the agent can read of the shared files, as they were at the start
         self._told: list[Block] = []  # what the last prompt says of the blocks that the user changed
@@ -335,7 +335,7 @@ class ChatTurn:
                            self._conversation.seed if session is None or not session.given_through else ""),
             prompts.SIDE if self._is_beside() else "",
             context.shown(self._told),
-            context.now(self._engine.config.tz),
+            self._now(messages),
             prompts.NAME_CONVERSATION if self._unnamed else "",
             prompts.RESUME if self._taken.resumes else "",
             prompts.NOT_NEW if knows else "",
@@ -343,7 +343,15 @@ class ChatTurn:
             self._compose(messages) if messages else "") if part)
 
     def _compose(self, messages: list[Message]) -> str:
-        return context.compose(self._store, messages, self._commands.words, self._turn.backend.hears_audio)
+        return context.compose(self._store, messages, self._commands.words, self._turn.backend.hears_audio,
+                               plain=bool(self._agent.neutral))
+
+    def _now(self, messages: list[Message]) -> str:
+        """The time comes first for its own sake, and so that a CLI never takes a text such as /etc for a command. A
+        neutral agent only gets it for the latter."""
+        if self._agent.neutral and not (messages and messages[0].text.lstrip().startswith("/")):
+            return ""
+        return context.now(self._engine.config.tz)
 
     def _is_beside(self) -> bool:
         """This is the first turn after a branch, and the other conversation is still at work."""
@@ -408,6 +416,8 @@ class ChatTurn:
 
     def _take_title(self, text: str) -> str:
         """The answer, without the title that may end it. Some models go on giving one after the first answer."""
+        if self._agent.neutral:  # nobody asked it for one
+            return text
         text, title = split_title(text)
         if self._turn.ok and self._unnamed:
             self._store.name(self._conversation_id, title or self._recorder.title)
@@ -437,8 +447,7 @@ class ChatTurn:
     def _join(self, messages: list[Message], changed: list[Block]) -> str:
         """Add messages to the turn, and return them as the agent reads them, with the blocks that the user changed."""
         self._store.join(self._answer, messages)
-        # The time comes first for its own sake, and so that a CLI never takes a text such as /etc for a command.
-        return "\n\n".join(part for part in (context.shown(changed), context.now(self._engine.config.tz),
+        return "\n\n".join(part for part in (context.shown(changed), self._now(messages),
                                              self._compose(messages)) if part)
 
     def _join_after_pause(self) -> str:

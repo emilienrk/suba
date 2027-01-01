@@ -112,7 +112,7 @@ struct ChatView: View {
     }
 
     @ViewBuilder private var tools: some View {
-        if model.isNew {
+        if model.offersIncognito {
             Toggle(isOn: Binding { model.isIncognito } set: { _ in turn() }) { Label { Text("Discussion privée") } icon: { Icon.ghost.sized(18) } }
                 .disabled(!model.canTurn)
                 .help("Incognito")

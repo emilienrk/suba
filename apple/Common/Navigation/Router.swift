@@ -105,6 +105,14 @@ final class Router {
         discussions = [Chat(id: newID(), agent: agent)]
     }
 
+    /// The user chose this agent, and brings nothing: a neutral one begins at once.
+    func startConversation(with agent: String, _ client: Client) {
+        let chat = Chat(id: newID(), agent: agent)
+        if let agent = client.agent(agent) { client.begin(chat.id, with: agent) }
+        tab = .discussions
+        discussions = [chat]
+    }
+
     func open(_ page: SettingsPage) { openSettings([page]) }
 
     private func openSettings(_ pages: [SettingsPage]) {
@@ -130,5 +138,14 @@ final class Router {
             if tab == .discussions { discussions = [] }  // the list, and not the conversation that the app opens on
         }
         return true
+    }
+}
+
+extension Client {
+    /// Sends the first message of a neutral agent. Nothing to do for another one, which waits for the user. If it cannot be written here, the
+    /// server puts it before the first words of the user.
+    func begin(_ conversation: String, with agent: Agent) {
+        guard agent.isNeutral else { return }
+        try? send(OutgoingMessage(openingWith: agent), to: conversation)
     }
 }

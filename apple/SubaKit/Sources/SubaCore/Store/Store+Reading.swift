@@ -310,7 +310,7 @@ extension Store {
                 ORDER BY active_at DESC LIMIT 10
                 """)
             return SharedFolder.Snapshot(
-                agents: agents.map { .init(id: $0.id, name: $0.name, description: $0.description, avatar: $0.avatar) },
+                agents: Agent.ordered(agents).map { .init(id: $0.id, name: $0.name, description: $0.description, avatar: $0.avatar) },
                 conversations: recent.map { .init(id: $0["id"], title: ($0["title"] as String).inUserWords, agent: $0["agent_id"]) })
         }.removeDuplicates().values(in: database)
     }

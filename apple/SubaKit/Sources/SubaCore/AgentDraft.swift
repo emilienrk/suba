@@ -36,6 +36,9 @@ public struct AgentDraft: Equatable, Sendable {
     public let splitsMemory: Bool
     /// An older server knows no sub-agent.
     public let hasSubAgents: Bool
+    /// Its instructions are the first message of each of its conversations, and it is given nothing of Suba. Null: the server is too old for it.
+    public private(set) var neutral: Bool?
+    public var subaTools = false
     public var secrets: Set<String> = []
     /// Null: the server is too old for it.
     public var suba: Bool?
@@ -45,11 +48,12 @@ public struct AgentDraft: Equatable, Sendable {
     public var skills: Set<String>?
 
     /// A new one.
-    public init(backend: String, splitsMemory: Bool, hasSubAgents: Bool = false, suba: Bool? = nil) {
+    public init(backend: String, splitsMemory: Bool, hasSubAgents: Bool = false, suba: Bool? = nil, neutral: Bool? = nil) {
         self.backend = backend
         self.splitsMemory = splitsMemory
         self.hasSubAgents = hasSubAgents
         self.suba = suba
+        self.neutral = neutral
         instructions = ""
     }
 
@@ -69,6 +73,8 @@ public struct AgentDraft: Equatable, Sendable {
         hasSubAgents = agent.delegate != nil
         secrets = Set(agent.secrets)
         suba = agent.suba
+        neutral = agent.neutral
+        subaTools = agent.subaTools ?? false
         mcpServers = agent.mcpServers.map(Set.init)
         skills = agent.skills.map(Set.init)
     }
@@ -77,6 +83,15 @@ public struct AgentDraft: Equatable, Sendable {
     public var model: String? {
         get { models[backend] }
         set { models[backend] = newValue }
+    }
+
+    public var isNeutral: Bool { neutral == true }
+
+    /// A neutral one works with the tools of its CLI, and has nothing else: it gets them all, until the user says otherwise.
+    public mutating func become(neutral isNeutral: Bool) {
+        guard neutral != nil else { return }
+        neutral = isNeutral
+        if isNeutral { rights.formUnion([.terminal, .web]) }
     }
 
     /// A model belongs to its CLI: it is forgotten.
@@ -89,7 +104,8 @@ public struct AgentDraft: Equatable, Sendable {
 
     /// It writes in one memory at most, and only in what it reads. A choice that is out of sight is kept, to come back with it.
     public var visibleRights: [Right] {
-        Right.allCases.filter { right in
+        guard !isNeutral else { return [.terminal, .web] }
+        return Right.allCases.filter { right in
             switch right {
             case .memoryWrite: splitsMemory && rights.contains(.memory)
             case .ownMemory: splitsMemory && !writesMemory
@@ -113,7 +129,8 @@ public struct AgentDraft: Equatable, Sendable {
         return chosen == nil || listed.map(names.isSuperset) == true ? nil : names
     }
 
-    public var isComplete: Bool { !name.trimmed.isEmpty }
+    /// A neutral one cannot begin without its first message. Null: it is still to come from the server, which has one.
+    public var isComplete: Bool { !name.trimmed.isEmpty && !(isNeutral && instructions?.trimmed.isEmpty == true) }
 
     /// What differs from `base`, or everything for a new agent. `listed`: the skills of the server, which refuses the name of
     /// one that is gone.
@@ -139,6 +156,8 @@ public struct AgentDraft: Equatable, Sendable {
         if !hasSubAgents { changes.delegate = nil }
         if differs(\.secrets) { changes.secrets = secrets.sorted() }
         if differs(\.suba) { changes.suba = suba }
+        if neutral != nil, differs(\.neutral) { changes.neutral = neutral }
+        if neutral != nil, differs(\.subaTools) { changes.subaTools = subaTools }
         if differs(\.mcpServers) { changes.mcpServers = .some(mcpServers?.sorted()) }
         // An old server refuses a field that it does not know.
         if differs(\.skills), base != nil || skills != nil {

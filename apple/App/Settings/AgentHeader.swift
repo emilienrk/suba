@@ -55,6 +55,8 @@ private struct AvatarSheet: View {
 struct InstructionsField: View {
     let prompt: LocalizedStringKey
     @Binding var text: String
+    /// It may have hundreds of lines.
+    var isLong = false
 
-    var body: some View { TextField(prompt, text: $text, axis: .vertical).lineLimit(3...16) }
+    var body: some View { TextField(prompt, text: $text, axis: .vertical).lineLimit(3...(isLong ? 12 : 16)) }
 }

@@ -15,7 +15,7 @@ public struct Agent: Codable, Identifiable, Equatable, Sendable {
 
     public var id: String
     public var rev: Int
-    /// The first one is the default agent.
+    /// The first one that is not neutral is the default agent.
     public var position: Int
     public var name: String
     public var description: String
@@ -40,6 +40,10 @@ public struct Agent: Codable, Identifiable, Equatable, Sendable {
     public var suba: Bool?
     /// It gives missions to sub-agents. Null: the server is too old for that.
     public var delegate: Bool?
+    /// It is given nothing of Suba. Its instructions are the first message of each of its conversations. Null: the server is too old for that.
+    public var neutral: Bool?
+    /// Of a neutral one: it has the tools of Suba that talk to the user.
+    public var subaTools: Bool?
     public var secrets: [String]
     /// Null: all those of the server.
     public var mcpServers: [String]?
@@ -47,6 +51,20 @@ public struct Agent: Codable, Identifiable, Equatable, Sendable {
     public var skills: [String]?
     /// Only from `GET /agents/{id}`.
     public var instructions: String?
+
+    public var isNeutral: Bool { neutral == true }
+
+    /// The neutral ones last: they are apart in every list, and the first of all is the default agent.
+    static func ordered(_ agents: [Agent]) -> [Agent] { agents.filter { !$0.isNeutral } + agents.filter(\.isNeutral) }
+
+    /// The place to ask of the server for `moved`, once it was dropped among those of its kind, whose order is now `group`: its own list
+    /// may have others in between. Null: it is alone.
+    public static func place(of moved: String, in group: [String], among agents: [Agent]) -> Int? {
+        let others = agents.sorted { $0.position < $1.position }.map(\.id).filter { $0 != moved }
+        guard let index = group.firstIndex(of: moved) else { return nil }
+        if index + 1 < group.count { return others.firstIndex(of: group[index + 1]) }
+        return index > 0 ? others.firstIndex(of: group[index - 1]).map { $0 + 1 } : nil
+    }
 }
 
 /// What `POST /agents` and `PATCH /agents/{id}` take. Only the fields that are set are sent; `.some(nil)` empties one.
@@ -68,6 +86,8 @@ public struct AgentChanges: Encodable, Equatable, Sendable {
     public var autonomous: Bool?
     public var suba: Bool?
     public var delegate: Bool?
+    public var neutral: Bool?
+    public var subaTools: Bool?
     public var secrets: [String]?
     public var mcpServers: [String]??
     /// Only names that `GET /skills` gives: the server refuses the others.

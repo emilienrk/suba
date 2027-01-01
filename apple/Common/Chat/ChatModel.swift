@@ -458,7 +458,10 @@ final class ChatModel {
     /// Nothing was said yet: it can still become private, or stop being.
     var isNew: Bool { isEmpty && (isIncognito || conversation == nil) }
 
-    var canTurn: Bool { isNew && !errand.isRunning && !attachments.isPreparing && voice.isIdle }
+    /// A neutral agent has no private conversation.
+    var offersIncognito: Bool { isNew && agent?.isNeutral != true }
+
+    var canTurn: Bool { offersIncognito && !errand.isRunning && !attachments.isPreparing && voice.isIdle }
 
     /// What takes its place, private or not any more, with what was being written. Under another id, so that nothing on this
     /// iPhone leads to a private one. Null when it did not work, and this one goes on.
@@ -542,7 +545,9 @@ final class ChatModel {
     /// `/new`: with the same agent, and as private as this one.
     func startAnother() {
         draft.text = ""
-        next = Router.Chat(id: newID(), agent: choice.agent, isIncognito: isIncognito)
+        let chat = Router.Chat(id: newID(), agent: choice.agent, isIncognito: isIncognito)
+        if let agent { client.begin(chat.id, with: agent) }
+        next = chat
     }
 
     // MARK: Files
@@ -820,7 +825,7 @@ final class ChatModel {
     func row(_ id: String) -> MessageRow? { byID[id] }
 
     /// The last message on the screen: what a sub-agent did is not.
-    var newest: String? { rows.first { !$0.message.isReport }?.id }
+    var newest: String? { rows.first { !$0.message.isHidden }?.id }
 
     /// What the user wrote here, newest first.
     var sent: [String] { rows.map(\.message).filter { $0.role == .user && $0.sender == nil && [.chat, .copy].contains($0.kind) }.map(\.text) }
@@ -884,6 +889,7 @@ extension Message {
         self.init(id: pending.message.id, position: .max, role: .user, status: .waiting, text: pending.message.text)
         createdAt = pending.createdAt
         shared = pending.message.shared
+        opening = pending.message.opening
         files = (pending.message.files ?? []).map { File($0, at: pending.createdAt) }
     }
 }

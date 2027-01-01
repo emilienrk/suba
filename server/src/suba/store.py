@@ -28,7 +28,8 @@ _DONE_DAYS = 30
 _DAY_S = 86400
 
 
-RIGHTS = ("terminal", "web", "memory", "memory_write", "own_memory", "phone", "autonomous", "suba", "delegate")
+RIGHTS = ("terminal", "web", "memory", "memory_write", "own_memory", "phone", "autonomous", "suba", "delegate",
+          "neutral", "suba_tools")
 
 
 @dataclass(frozen=True)
@@ -56,15 +57,19 @@ class Agent:
     skills: list[str] | None
     suba: int  # acts on Suba itself, see pilot.py
     delegate: int  # gives missions to sub-agents, see delegation.py
+    # It is given nothing of Suba. Of the rights above, only `terminal` and `web` count: the others are kept for the day
+    # when it is not neutral any more. Its instructions are the first message of each of its conversations.
+    neutral: int
+    suba_tools: int  # when it is neutral: it has those that talk to the user
 
     @property
     def writes_memory(self) -> bool:
-        return bool(self.memory and self.memory_write)
+        return bool(self.memory and self.memory_write and not self.neutral)
 
     @property
     def has_own_memory(self) -> bool:
         """There is one place to write at most: the general memory goes first."""
-        return bool(self.own_memory and not self.writes_memory)
+        return bool(self.own_memory and not self.writes_memory and not self.neutral)
 
     def view(self) -> dict[str, Any]:
         """Without its instructions, which are a file."""
@@ -134,6 +139,7 @@ class Message:
     sender: str | None  # the conversation of the agent that wrote it, None for the user
     mission: int  # it goes on with one without a word of the chief: a resumed answer, or the user's to a block
     held: int  # it waits for the end of the answer being written, instead of joining it
+    opening: int  # the first one of a neutral agent, that the server wrote: the app does not show it
 
     @property
     def is_report(self) -> bool:
@@ -142,11 +148,12 @@ class Message:
 
     def view(self) -> dict[str, Any]:
         view = {"id": self.id, "rev": max(self.rev, 0), "conversation": self.conversation_id, "position": self.position,
-                "role": self.role, "kind": self.kind, "status": self.status, "text": self.text,
-                "fresh": bool(self.fresh), "source": self.source, "created_at": self.created_at}
+                "role": self.role, "kind": self.kind, "status": self.status,
+                "text": "" if self.opening else self.text, "fresh": bool(self.fresh), "source": self.source,
+                "created_at": self.created_at}
         if self.role == "user":
             return {**view, "shared": self.shared, "turn": self.turn_id, "sender": self.sender,
-                    "held": bool(self.held)}
+                    "held": bool(self.held), "opening": bool(self.opening)}
         return {**view, "backend": self.backend, "model": self.model, "started_at": self.started_at,
                 "ended_at": self.ended_at, "actions": self.actions, "failure": self.failure, "error": self.error,
                 "notice": self.notice, "retry_at": self.retry_at}
@@ -426,7 +433,7 @@ class Store:
                     "blocks": [block.view() for block in self.blocks(row.id)]}
         if not isinstance(row, Conversation):
             return row.view()
-        last = self._db.execute("SELECT text FROM messages WHERE conversation_id = ? AND text != '' "
+        last = self._db.execute("SELECT text FROM messages WHERE conversation_id = ? AND text != '' AND NOT opening "
                                 "AND (sender IS NULL OR kind != 'event') ORDER BY position DESC LIMIT 1",
                                 (row.id,)).fetchone()
         unread = self._db.execute("SELECT count(*) FROM messages WHERE conversation_id = ? AND position > ? "
@@ -502,7 +509,8 @@ class Store:
         return self._one(Agent, "SELECT * FROM agents WHERE id = ?", identifier)
 
     def default_agent(self) -> Agent | None:
-        return self._one(Agent, "SELECT * FROM agents ORDER BY position LIMIT 1")
+        """Never a neutral one: it would start to work as soon as a conversation opens."""
+        return self._one(Agent, "SELECT * FROM agents WHERE NOT neutral ORDER BY position LIMIT 1")
 
     def add_agent(self, identifier: str, name: str, backend: str) -> None:
         with self.write() as revision:
@@ -515,7 +523,7 @@ class Store:
         return self._all(Agent, "SELECT * FROM agents ORDER BY position")
 
     def update_agent(self, identifier: str, values: dict[str, Any]) -> None:
-        """`position` is a place in the list, from 0. The first agent is the default one."""
+        """`position` is a place in the list, from 0. The first agent that is not neutral is the default one."""
         with self.write():
             place = values.pop("position", None)
             if "backend" in values:  # the conversations that follow it go to another session, with its own context
@@ -535,7 +543,7 @@ class Store:
     def delete_agent(self, identifier: str) -> None:
         """Its conversations and its tasks go to the default agent, whose sessions get the exchanges."""
         with self.write():
-            heir = next(agent for agent in self.agents() if agent.id != identifier)
+            heir = next(agent for agent in self.agents() if agent.id != identifier and not agent.neutral)
             for session in self._all(Session, "SELECT * FROM sessions WHERE agent_id = ?", identifier):
                 self.lose_session(session)
             for table in ("conversations", "tasks"):
@@ -724,14 +732,14 @@ class Store:
 
     def receive(self, identifier: str, conversation_id: str, text: str, *, shared: str = "", kind: str = "chat",
                 files: list[NewFile] | None = None, complete: list[NewFile] | None = None, key: str = "",
-                sender: str | None = None, mission: bool = False, held: bool = False) -> None:
+                sender: str | None = None, mission: bool = False, held: bool = False, opening: bool = False) -> None:
         """A message of the user, which waits for its files if some are still to come, then for a turn.
 
         `shared` comes from elsewhere: it is not the user's words. Nor is it with a `sender`, the conversation of the
-        agent that wrote it. `mission` and `held`: see Message."""
+        agent that wrote it. `mission`, `held` and `opening`: see Message."""
         with self.write() as revision:
             self._insert(identifier, revision, conversation_id, "user", kind, "waiting", text, shared, sender)
-            self._update(identifier, mission=mission, held=held)
+            self._update(identifier, mission=mission, held=held, opening=opening)
             self.add_files(identifier, complete or [])
             self.add_files(identifier, files or [], key)
             self.release(conversation_id)
@@ -1472,10 +1480,10 @@ class Store:
         Not the locked ones: what they say must not show up in the memory."""
         return [(row["id"], json.loads(row["review"])) for row in self._db.execute(
             "SELECT c.id, c.review FROM conversations c JOIN agents a ON a.id = c.agent_id WHERE c.active_at > ? "
-            "AND c.active_at < ? AND NOT c.locked AND (a.memory AND a.memory_write OR a.own_memory) "
+            "AND c.active_at < ? AND NOT c.locked AND NOT a.neutral AND (a.memory AND a.memory_write OR a.own_memory) "
             "AND c.origin = 'app' AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id "
-            "AND m.role = 'user' AND m.kind = 'chat' AND (m.position > coalesce(c.review ->> 'through', 0) "
-            "OR m.created_at > c.review ->> 'at')) "
+            "AND m.role = 'user' AND m.kind = 'chat' AND NOT m.opening "
+            "AND (m.position > coalesce(c.review ->> 'through', 0) OR m.created_at > c.review ->> 'at')) "
             "ORDER BY c.active_at", (after, before))]
 
     def own_words(self, conversation_id: str) -> dict[int, tuple[float, str]]:
@@ -1484,7 +1492,8 @@ class Store:
         for row in self._db.execute(
                 "SELECT position, created_at, text, (SELECT json_group_array(info ->> 'transcript') FROM files "
                 "WHERE message_id = m.id AND kind = 'voice') AS spoken FROM messages m WHERE conversation_id = ? "
-                "AND role = 'user' AND kind = 'chat' AND shared = '' ORDER BY position", (conversation_id,)):
+                "AND role = 'user' AND kind = 'chat' AND NOT opening AND shared = '' ORDER BY position",
+                (conversation_id,)):
             # The text of a voice note without any other text is its transcript.
             words = dict.fromkeys(text for text in (row["text"], *json.loads(row["spoken"])) if text)
             if words:
@@ -1612,7 +1621,8 @@ class Store:
                 "snippet(messages_fts, 0, '', '', '…', 24) AS extract FROM messages_fts "
                 "JOIN messages m ON m.n = messages_fts.rowid JOIN conversations c ON c.id = m.conversation_id "
                 f"WHERE messages_fts MATCH ? {among} AND messages_fts.rowid < ? "
-                "AND (m.sender IS NULL OR m.kind != 'event') AND NOT EXISTS ("  # it is found where it was said
+                "AND NOT m.opening AND (m.sender IS NULL OR m.kind != 'event') "
+                "AND NOT EXISTS ("  # it is found where it was said
                 # Of a message and its copies, one is enough: the oldest that is not locked.
                 "SELECT 1 FROM messages o JOIN conversations oc ON oc.id = o.conversation_id "
                 "WHERE (o.id = coalesce(m.source, m.id) OR o.source = coalesce(m.source, m.id)) "

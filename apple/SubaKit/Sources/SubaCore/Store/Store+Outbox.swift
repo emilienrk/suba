@@ -114,7 +114,10 @@ extension Store {
             """)
         for row in orphans {
             let message = try Wire.decode(OutgoingMessage.self, from: Data((row["body"] as String).utf8))
-            let id: String = row["conversation_id"], words = [message.text, message.shared ?? "", message.files?.first?.name ?? ""]
+            // The server gives it the name of its neutral agent too.
+            let agent = message.opening != true ? nil : try String.fetchOne(
+                db, sql: "SELECT json ->> '$.name' FROM agents WHERE id = ?", arguments: [message.agent])
+            let id: String = row["conversation_id"], words = [agent ?? "", message.text, message.shared ?? "", message.files?.first?.name ?? ""]
             let conversation = Conversation(
                 id: id, choice: .init(agent: message.agent ?? "", backend: message.backend, model: message.model, effort: message.effort),
                 title: ConversationChanges.tidy(words.first { !$0.isEmpty } ?? ""),

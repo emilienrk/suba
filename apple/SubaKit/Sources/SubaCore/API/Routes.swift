@@ -20,6 +20,14 @@ public struct OutgoingMessage: Codable, Equatable, Sendable {
     public var backend: String?
     public var model: String?
     public var effort: String?
+    /// What a neutral agent begins with: the server has its text.
+    public var opening: Bool?
+
+    /// Begins a conversation with a neutral agent.
+    public init(openingWith agent: Agent) {
+        self.init(text: "")
+        (self.agent, opening) = (agent.id, true)
+    }
 
     public init(id: String = newID(), text: String, shared: String? = nil, files: [NewFile]? = nil, attach: [String]? = nil) {
         self.id = id

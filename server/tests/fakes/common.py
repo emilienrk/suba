@@ -143,6 +143,8 @@ def option(name: str) -> str | None:
 
 
 def toml_server(text: str) -> dict:
+    if "[mcp_servers.suba]" not in text:  # a neutral agent
+        return {}
     section = text.split("[mcp_servers.suba]")[1]
     return {"command": json.loads(re.search(r"^command = (.*)$", section, re.M)[1]),
             "args": json.loads(re.search(r"^args = (.*)$", section, re.M)[1])}

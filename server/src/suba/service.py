@@ -58,6 +58,8 @@ class AgentChanges:
     secrets: list[str] = field(default_factory=list)
     mcp_servers: list[str] | None = None
     skills: list[str] | None = None
+    neutral: bool = False
+    suba_tools: bool = False
     instructions: str = ""
     position: int = 0
 
@@ -147,12 +149,15 @@ class Service:
 
     def send(self, conversation_id: str, message_id: str, text: str, *, agent: str | None = None, shared: str = "",
              files: list[NewFile] | None = None, attach: list[str] | None = None,
-             choice: dict[str, Any] | None = None, hold: bool = False) -> dict[str, Any]:
+             choice: dict[str, Any] | None = None, hold: bool = False, opening: bool = False) -> dict[str, Any]:
         """A message of the user. Sent twice, it is received once. `hold`: it waits for the end of the answer.
 
         The first one creates the conversation, with this agent, and this `choice` of a backend, a model and an effort.
 
-        `files` are still to come, in parts, and `attach` are already on the server."""
+        `files` are still to come, in parts, and `attach` are already on the server.
+
+        With a neutral agent, a conversation begins with what the user wrote for it once and for all: `opening` asks for
+        that message alone, and any other first message comes after it."""
         files = files or []
         self.check_choice(choice or {})
         for identifier in (conversation_id, message_id, *(file.id for file in files)):
@@ -162,7 +167,11 @@ class Service:
             if known.conversation_id != conversation_id:
                 raise Refused("conflict", "this message is in another conversation")
             return {**self._store.view(known), "uploads": self._uploads(known.id)}
-        if not (text.strip() or shared.strip() or files or attach):
+        first = self._opening(conversation_id, agent)
+        if opening:
+            if first is None or text.strip() or shared.strip() or files or attach:
+                raise Refused("invalid", "opening: alone, for a new conversation with a neutral agent")
+        elif not (text.strip() or shared.strip() or files or attach):
             raise Refused("invalid", "the message is empty")
         for file in files:
             file.name = clean_name(file.name)
@@ -176,18 +185,29 @@ class Service:
         asked = self._asking.asks(conversation_id)
         with self._store.write():
             if self._store.conversation(conversation_id) is None:
-                title = text.strip() or shared.strip() or (files or again)[0].name
-                self._store.add_conversation(conversation_id, self._agent(agent), title=title)
+                title = first[0] if first else text.strip() or shared.strip() or (files or again)[0].name
+                self._store.add_conversation(conversation_id, self._agent(agent), title, titled=first is not None)
                 if choice:
                     self._store.update_conversations([conversation_id], choice)
+            if first:
+                self._store.receive(message_id if opening else new_id(), conversation_id, first[1], opening=True)
             if asked:
                 self._store.let_join(conversation_id)
             held = not asked and (hold or self._store.holds(conversation_id)) and self._can_hold(conversation_id, text)
-            self._store.receive(message_id, conversation_id, text, shared=shared, files=files, complete=again,
-                                key=secrets.token_urlsafe(24), held=held)
+            if not opening:
+                self._store.receive(message_id, conversation_id, text, shared=shared, files=files, complete=again,
+                                    key=secrets.token_urlsafe(24), held=held)
         self._asking.wrote_instead(conversation_id)
         self._engine.wake(conversation_id)
         return {**self._view(message_id), "uploads": self._uploads(message_id)}
+
+    def _opening(self, conversation_id: str, agent_id: str | None) -> tuple[str, str] | None:
+        """The title and the first message of a conversation about to begin, when a neutral agent has it."""
+        if self._store.conversation(conversation_id) is not None:
+            return None
+        agent = self._existing_agent(agent_id or self._agent(None))
+        text = self._engine.agents.instructions(agent).strip() if agent.neutral else ""
+        return (agent.name, text) if text else None
 
     def _can_hold(self, conversation_id: str, text: str) -> bool:
         """Not for a sub-agent, whose mission the user corrects, nor for a command of the CLI, which never joins."""
@@ -464,6 +484,8 @@ class Service:
         names = (base, *(f"{base}-{number}" for number in range(2, 1000)))
         identifier = next(name for name in names if name not in known)
         self.check_agent(values, reads=True)
+        if values.get("neutral") and not str(values.get("instructions") or "").strip():
+            raise Refused("invalid", "instructions: a neutral agent needs its first message")
         installed = self._engine.installed
         self._store.add_agent(identifier, name, values.get("backend") or (installed or ["claude"])[0])
         return self.change_agent(identifier, values)
@@ -471,6 +493,7 @@ class Service:
     def change_agent(self, identifier: str, values: dict[str, Any]) -> dict[str, Any]:
         agent = self._existing_agent(identifier)
         self.check_agent(values, reads=bool(agent.memory))
+        self._check_neutral(agent, values)
         values = dict(values)
         if "memory" in values:  # an older app only knows this one, for both
             values.setdefault("memory_write", values["memory"])
@@ -508,11 +531,23 @@ class Service:
         if folder is not None and not Path(folder).expanduser().is_dir():
             raise Refused("invalid", f"folder: {folder} is not a folder on the server")
 
+    def _check_neutral(self, agent: Agent, values: dict[str, Any]) -> None:
+        if not values.get("neutral", agent.neutral):
+            return
+        if not values.get("instructions", self._engine.agents.instructions(agent)).strip():
+            raise Refused("invalid", "instructions: a neutral agent needs its first message")
+        if not agent.neutral:
+            self._check_not_last(agent)
+
+    def _check_not_last(self, agent: Agent) -> None:
+        """The conversations and the tasks that ask for no agent need one that is not neutral."""
+        if not any(other.id != agent.id and not other.neutral for other in self._store.agents()):
+            raise Refused("conflict", "the last agent that is not neutral has to stay so")
+
     def check_deletion(self, identifier: str) -> Agent:
         """The agent, if it can be deleted now. Raises Refused."""
         agent = self._existing_agent(identifier)
-        if len(self._store.agents()) == 1:
-            raise Refused("conflict", "the last agent cannot be deleted")
+        self._check_not_last(agent)
         if self._engine.works(identifier):
             raise Refused("conflict", "this agent is at work")
         return agent
@@ -624,6 +659,8 @@ class Service:
         if "agent" in values:
             # What was chosen for the other agent goes with it.
             agent = self._agent(values.pop("agent"))
+            if self._existing_agent(agent).neutral:
+                raise Refused("invalid", "agent: a neutral one only has the conversations that it began")
             values = {"backend": None, "effort": None, **values, "agent_id": agent}
         if "backend" in values:
             values = {"model": None, **values}  # a model belongs to its CLI

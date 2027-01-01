@@ -69,6 +69,7 @@ class SentMessage:
     backend: str | None = None  # with the first message of a conversation, as `agent`
     model: str | None = None
     effort: str | None = None
+    opening: bool = False  # what a neutral agent begins with: the server has its text
 
 
 @dataclass
@@ -369,7 +370,8 @@ class Api:
         choice = {key: value for key in ("backend", "model", "effort") if (value := getattr(body, key)) is not None}
         return _reply(request, service.send(
             identifier, body.id, body.text, agent=body.agent, shared=body.shared, files=body.files,
-            attach=body.attach, choice=choice, hold=request.query_params.get("hold") == "1"), 201)
+            attach=body.attach, choice=choice, hold=request.query_params.get("hold") == "1",
+            opening=body.opening), 201)
 
     async def read(self, request: Request) -> Response:
         service, identifier = self._of(request, "conversation")

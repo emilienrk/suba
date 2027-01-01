@@ -88,7 +88,7 @@ def main() -> None:
     if current == "thought-glued" and "internal reasoning" not in prompt:
         return result(conversation, text="thought\nLet me think. The answer.")
     if current == "parts":  # its own agent ended after its answer: it goes on, and glues both
-        first = answer(prompt, json.loads(Path(".agents/mcp_config.json").read_text())["mcpServers"]["suba"])
+        first = answer(prompt, json.loads(Path(".agents/mcp_config.json").read_text())["mcpServers"].get("suba", {}))
         step(1, "agent_response", text_delta=first + "\n")
         step(2, "system_message")
         step(3, "agent_response", text_delta="It has ended.\n")
@@ -104,7 +104,7 @@ def main() -> None:
         return result(conversation, error=SATURATED)
     if current == "steer" and "while you were working" not in prompt:
         pause_for(20)  # more work after that action: a new message pauses it there
-    server = json.loads(Path(".agents/mcp_config.json").read_text())["mcpServers"]["suba"]
+    server = json.loads(Path(".agents/mcp_config.json").read_text())["mcpServers"].get("suba", {})
     text = answer(prompt, server)
     step(3, "agent_response", text_delta=text, usage={"input_tokens": 3000, "output_tokens": 500, "cache_read_tokens": 2000})
     result(conversation, {"was": text} if current == "odd-end" else text)

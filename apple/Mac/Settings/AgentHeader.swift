@@ -42,14 +42,16 @@ struct AgentHeader: View {
 struct InstructionsField: View {
     let prompt: LocalizedStringKey
     @Binding var text: String
+    /// It may have hundreds of lines: they scroll in the field, or the settings under it would be out of reach.
+    var isLong = false
 
     var body: some View {
         TextEditor(text: $text)
             .font(.body)
             .scrollContentBackground(.hidden)
-            .scrollDisabled(true)
+            .scrollDisabled(!isLong)
             .padding(.horizontal, -5)  // that of its lines
-            .frame(minHeight: 84, alignment: .top)
+            .frame(minHeight: 84, maxHeight: isLong ? 240 : nil, alignment: .top)
             .fixedSize(horizontal: false, vertical: true)
             .overlay(alignment: .topLeading) { if text.isEmpty { Text(prompt).foregroundStyle(.placeholder).allowsHitTesting(false).accessibilityHidden(true) } }
             .accessibilityLabel(Text(prompt))
