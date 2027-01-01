@@ -400,3 +400,41 @@ async def test_every_agent_has_it(suba: Harness, models: Models) -> None:
     await suba.until(lambda: len(suba.calls()) == 2)
     for call in suba.calls():
         assert list(json.loads(call["env"]["OPENCODE_CONFIG_CONTENT"])["providers"]) == [home]
+
+
+# ── where each model comes from ──
+
+
+async def listed(client: Client) -> dict[str, dict[str, str]]:
+    engine = next(one for one in (await client.call("GET", "/backends"))["backends"] if one["name"] == "opencode")
+    return {one.pop("id"): one for one in engine["models"]}
+
+
+async def test_how_each_model_is_paid(suba: Harness) -> None:
+    suba.mode("opencode", "catalog")
+    client = await ready(suba)
+    found = await listed(client)
+    assert found["opencode/big-pickle"] == {"label": "opencode/big-pickle", "name": "Big Pickle", "provider": "OpenCode", "payment": "free"}
+    assert {one["payment"] for one in found.values()} == {"free"}
+    for provider in ("opencode", "opencode-go", "deepseek", "zai-coding-plan"):
+        await add(client, provider)
+    for provider in ("openai", "github-copilot"):
+        with closing(sqlite3.connect(suba.home / ".local/share/opencode/opencode.db")) as database, database:
+            database.execute("INSERT INTO credential (id, provider, label, method, active) VALUES (?, ?, 'me', 'oauth', 1)", (provider, provider))
+    home = (await client.call("POST", ROUTE, {"name": "Maison", "url": "http://127.0.0.1:9/v1", "models": ["llama3:8b"]}))["id"]
+    found = await listed(client)
+    assert {name: one.get("payment") for name, one in found.items()} == {
+        "opencode/big-pickle": "free", "opencode/deepseek-v4.1-flash-free": "free", "opencode/hy4-flash-free": "free",
+        "opencode/nemotron-3.5-super-vl-free": "free",
+        "opencode/deepseek-v4.1-flash": "key", "opencode/claude-sonnet-5-6": "key",
+        "opencode-go/glm-5.4": "subscription", "opencode-go/iceman-contributor-free": "subscription",
+        "deepseek/deepseek-flash": "key", "deepseek/deepseek-v4-pro": "key",
+        "zai-coding-plan/glm-5.4": "key",  # its tokens have no price, but its plan does
+        "openai/gpt-6.3-astra": "subscription", "github-copilot/claude-sonnet-5-6": "account", f"{home}/llama3:8b": None}
+    assert found[f"{home}/llama3:8b"] == {"label": f"{home}/llama3:8b", "provider": "Maison"}
+    assert list(found) == sorted(found, key=lambda one: one.split("/", 1)) and not still_running(suba)
+
+
+async def test_an_older_opencode_still_gives_its_models(suba: Harness) -> None:
+    suba.mode("opencode", "no-details")
+    assert await listed(await ready(suba)) == {"test/one": {"label": "test/one"}, "test/two": {"label": "test/two"}}

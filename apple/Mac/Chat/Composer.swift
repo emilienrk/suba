@@ -197,17 +197,19 @@ extension NSImage {
 /// « Sonnet 5.6 », who answers the next message.
 private struct EngineChoice: View {
     let model: ChatModel
+    @State private var isSearching = false
 
     var body: some View {
-        Menu { EnginePickers(model: model, isInMenu: true) } label: { Text(verbatim: model.modelName) }
+        Menu { EnginePickers(model: model) { isSearching = true } } label: { Text(verbatim: model.answering?.fullName ?? model.modelName) }
             .menuStyle(.button)
             .buttonStyle(.plain)
             .foregroundStyle(Palette.muted)
             .fixedSize()
             .help("Moteur, modèle et effort")
             .accessibilityLabel("Moteur, modèle et effort")
-            .accessibilityValue(model.modelName)
+            .accessibilityValue(model.answering?.fullName ?? model.modelName)
             .accessibilityIdentifier("engine")
+            .searchingModels(of: model, $isSearching)
     }
 }
 

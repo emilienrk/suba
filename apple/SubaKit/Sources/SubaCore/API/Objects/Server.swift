@@ -72,8 +72,17 @@ public struct Backend: Codable, Identifiable, Equatable, Sendable {
     }
 
     public struct Model: Codable, Identifiable, Equatable, Sendable {
+        public enum Payment: String, Word { case key, account, subscription, free, unknown }
+
         public var id: String
+        /// Alone, it may not be enough to tell it from another one: see `fullName`.
         public var label: String
+        // Only from an engine that works with several providers. Null: it does not say it, or the server is too old.
+        /// As its provider calls it.
+        public var name: String?
+        /// The name of its provider.
+        public var provider: String?
+        public var payment: Payment?
     }
 
     public var name: String

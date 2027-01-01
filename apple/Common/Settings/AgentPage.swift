@@ -158,20 +158,24 @@ struct AgentPage: View {
         .scrollDismissesKeyboard(.interactively)
     }
 
-    /// Chosen for a new agent only.
-    private func neutral(_ draft: Binding<AgentDraft>) -> some View {
+    /// Chosen for a new agent only. What it has of Suba can change, hence the two sections.
+    @ViewBuilder private func neutral(_ draft: Binding<AgentDraft>) -> some View {
         let name = VStack(alignment: .leading, spacing: 2) {
             Text("Agent neutre")
             Text("Il ne reçoit que ton prompt : ni règles de Suba, ni mémoire, ni skills").font(.subheadline).foregroundStyle(Palette.muted)
         }
-        return Section {
+        Section {
             if id == nil {
                 Toggle(isOn: Binding { draft.wrappedValue.isNeutral } set: { isOn in withAnimation { draft.wrappedValue.become(neutral: isOn) } }) { name }
                     .accessibilityIdentifier("neutral")
             } else {
                 name.accessibilityElement(children: .combine)
             }
-            if draft.wrappedValue.isNeutral {
+        } footer: {
+            if id == nil { Text("Ce choix est définitif.").foregroundStyle(Palette.muted) }
+        }
+        if draft.wrappedValue.isNeutral {
+            Section {
                 Toggle(isOn: draft.subaTools) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Outils de Suba")
@@ -180,8 +184,6 @@ struct AgentPage: View {
                 }
                 .accessibilityIdentifier("suba-tools")
             }
-        } footer: {
-            if id == nil { Text("Ce choix est définitif.").foregroundStyle(Palette.muted) }
         }
     }
 
@@ -194,13 +196,9 @@ struct AgentPage: View {
                 if installed.isEmpty { Text(backendName).tag(draft.wrappedValue.backend) }
                 ForEach(installed) { Text($0.label).tag($0.name) }
             }
-            Picker("Modèle", selection: draft.model) {
-                Text("Par défaut").tag(String?.none)
-                if let model = draft.wrappedValue.model, backend?.models.contains(where: { $0.id == model }) != true {
-                    Text(backend?.modelName(model) ?? client.modelName(model, of: draft.wrappedValue.backend)).tag(String?(model))
-                }
-                if let backend { ModelRows(engine: backend, chosen: draft.wrappedValue.model, choices: client.modelChoices) }
-            }
+            ModelPicker(choice: ModelChoice(engine: backend, selection: draft.model, chosen: draft.wrappedValue.model.map { model in
+                backend?.model(model) ?? client.model(model, of: draft.wrappedValue.backend)
+            }, choices: client.modelChoices))
             Picker("Effort", selection: draft.effort) {
                 Text("Par défaut").tag(String?.none)
                 if let effort = draft.wrappedValue.effort, backend?.efforts.contains(effort) != true { Text(Backend.effortName(effort)).tag(String?(effort)) }

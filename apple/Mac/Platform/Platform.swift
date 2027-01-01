@@ -18,6 +18,16 @@ extension View {
     func typing(_ typing: Typing) -> some View { autocorrectionDisabled() }
     func menuShape(_ shape: some Shape) -> some View { self }
 
+    /// What is chosen, in the row of a form, as the pickers of macOS show theirs.
+    func pickerValue() -> some View {
+        HStack(spacing: 10) {
+            self
+            Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).frame(width: 20, height: 20).background(.quaternary, in: .circle)
+                .padding(.trailing, 3)
+                .accessibilityHidden(true)
+        }
+    }
+
     func covers<Item: Identifiable>(item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> some View) -> some View {
         sheet(item: item, content: content)
     }

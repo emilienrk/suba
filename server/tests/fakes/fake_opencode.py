@@ -21,6 +21,24 @@ INTEGRATIONS = {
     "github-copilot": ("GitHub Copilot", [ACCOUNT]),
     "local": ("Local", [{"type": "key"}]),
 }
+if mode("opencode") in ("catalog", "many"):
+    INTEGRATIONS |= {"opencode": ("OpenCode", [{"type": "key"}, ACCOUNT]), "opencode-go": ("OpenCode Go", [{"type": "key"}]),
+                     "deepseek": ("DeepSeek", [{"type": "key"}]), "zai-coding-plan": ("Z.AI Coding Plan", [{"type": "key"}]), "openrouter": ("OpenRouter", [{"type": "key"}])}
+
+# What they are called and what their tokens cost, as recorded from 2.6.7. Only with the mode `catalog`, or `many` for a long list.
+CATALOG = {
+    "opencode": [("big-pickle", "Big Pickle", 0), ("deepseek-v4.1-flash", "DeepSeek V4.1 Flash 1214", 0.3),
+                 ("deepseek-v4.1-flash-free", "DeepSeek V4.1 Flash 1214 Free", 0), ("hy4-flash-free", "Hy4 flash Free", 0),
+                 ("nemotron-3.5-super-vl-free", "Nemotron 3.5 Super VL Free", 0), ("claude-sonnet-5-6", "Claude Sonnet 5.6", 3)],
+    "opencode-go": [("glm-5.4", "GLM-5.4", 1), ("iceman-contributor-free", "Iceman Contributor Free", 0)],
+    "deepseek": [("deepseek-flash", "DeepSeek V4.1 Flash 1214", 0.15), ("deepseek-v4-pro", "DeepSeek V4 Pro", 0.66)],
+    "openai": [("gpt-6.3-astra", "GPT-6.3 Astra", 2)],
+    "zai-coding-plan": [("glm-5.4", "GLM-5.4", 0)],
+    "github-copilot": [("claude-sonnet-5-6", "Claude Sonnet 5.6", 3)],
+}
+
+if mode("opencode") == "many":
+    CATALOG["openrouter"] = [(f"maker-{n % 9}/model-{n}{':free' * (n % 20 == 0)}", f"Model {n}{' (free)' * (n % 20 == 0)}", n % 20) for n in range(1, 300)]
 
 INLINE = json.loads(os.environ.get("OPENCODE_CONFIG_CONTENT", "{}")).get("providers", {})
 INTEGRATIONS |= {one: (what["name"], [{"type": "key"}]) for one, what in INLINE.items()}
@@ -33,6 +51,21 @@ def open_database() -> sqlite3.Connection:
     database.execute("CREATE TABLE IF NOT EXISTS said (session, text)")
     database.execute("CREATE TABLE IF NOT EXISTS credential (at INTEGER PRIMARY KEY AUTOINCREMENT, id, provider, label, method, secret, active)")
     return database
+
+
+def listed() -> list[tuple[str, str, str, float | None]]:
+    """The provider, the id, the name and the price of each model that can be used now."""
+    found = [("test", "one", "one", None), ("test", "two", "two", None)]
+    serving = dict(open_database().execute("SELECT provider, method FROM credential ORDER BY active, at"))
+    if mode("opencode") in ("catalog", "many"):
+        found = [("opencode", *one) for one in CATALOG["opencode"] if one[2] == 0 or "opencode" in serving]
+        for provider, method in serving.items():
+            if provider != "opencode":  # its own account pays for those of OpenAI, which then have no price
+                found += [(provider, model, name, None if (provider, method) == ("openai", "oauth") else price)
+                          for model, name, price in CATALOG.get(provider, ())]
+    else:
+        found += [(provider, "large", "large", None) for provider in serving if provider not in INLINE]
+    return found + [(provider, model, model, None) for provider, what in INLINE.items() for model in what["models"]]
 
 
 class Server(BaseHTTPRequestHandler):
@@ -67,12 +100,20 @@ class Server(BaseHTTPRequestHandler):
         match (self.command, *parts):
             case ("GET", "plugin"):
                 self.reply(200, {"data": [] if mode("opencode") == "no-plugins" else [{"id": "x"}]})
+            case ("GET", "model") if mode("opencode") == "no-details":
+                self.reply(404)
+            case ("GET", "model"):
+                models = [] if mode("opencode") == "logged-out" else listed()
+                self.reply(200, {"data": [
+                    {"id": model, "providerID": provider, "name": name, "enabled": True,
+                     "cost": [] if price is None else [{"input": price, "output": price * 4, "cache": {"read": 0, "write": 0}}]}
+                    for provider, model, name, price in models]})
             case ("GET", "integration"):
                 mcp = {"id": "mcp_mail", "name": "mail", "metadata": {"source": "mcp"}, "methods": [ACCOUNT],
                        "connections": [{"type": "credential", "id": "cred_mcp", "label": "mail", "method": "oauth"}]}
                 self.reply(200, {"data": [*map(info, INTEGRATIONS), mcp]})
             case ("GET", "provider"):
-                self.reply(200, {"data": [{"id": one, "name": one} for one in INTEGRATIONS if one == "local" or one in INLINE or connections(one)]
+                self.reply(200, {"data": [{"id": one, "name": INTEGRATIONS[one][0]} for one in INTEGRATIONS if one == "local" or one in INLINE or connections(one)]
                                  + [{"id": "opencode", "name": "OpenCode"}]})
             case (_, "integration", provider, *_) if provider not in INTEGRATIONS:
                 self.reply(404, {"_tag": "IntegrationNotFoundError"})
@@ -125,13 +166,8 @@ def main() -> None:
     if arguments[0] == "models":
         if mode("opencode") == "logged-out":
             return
-        print("test/one\ntest/two")
-        for provider, in open_database().execute("SELECT DISTINCT provider FROM credential"):
-            if provider not in INLINE:
-                print(f"{provider}/large")
-        for provider, what in INLINE.items():
-            for model in what["models"]:
-                print(f"{provider}/{model}")
+        for provider, model, *_ in listed():
+            print(f"{provider}/{model}")
         return
     if arguments == ["upgrade"]:
         return

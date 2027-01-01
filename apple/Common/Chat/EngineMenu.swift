@@ -5,13 +5,22 @@ import SwiftUI
 /// Above the field: « Sonnet 5.6 », who answers the next message.
 struct EngineMenu: View {
     let model: ChatModel
+    @State private var isSearching = false
 
     var body: some View {
         Menu {
-            EnginePickers(model: model, isInMenu: true)
+            EnginePickers(model: model) { isSearching = true }
         } label: {
             HStack(spacing: 5) {
-                Text(model.modelName).lineLimit(1)
+                if let source = model.answering?.source {
+                    // Both always show: two models may have the same name.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 4) { names(Text(verbatim: "· \(source.title)")) }
+                        VStack(alignment: .leading, spacing: 0) { names(Text(source.title)) }.padding(.vertical, 5)
+                    }
+                } else {
+                    Text(model.modelName).lineLimit(1)
+                }
                 Image(systemName: "chevron.up.chevron.down").imageScale(.small).foregroundStyle(Palette.muted)
             }
             .font(.footnote.weight(.semibold))
@@ -24,29 +33,56 @@ struct EngineMenu: View {
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .capsule)
         .accessibilityLabel("Moteur, modèle et effort")
-        .accessibilityValue(model.modelName)
+        .accessibilityValue(model.answering?.fullName ?? model.modelName)
         .accessibilityIdentifier("engine")
+        .searchingModels(of: model, $isSearching)
+    }
+
+    @ViewBuilder private func names(_ source: Text) -> some View {
+        Text(model.modelName).lineLimit(1)
+        source.fontWeight(.regular).foregroundStyle(Palette.muted).lineLimit(1)
+    }
+}
+
+extension View {
+    /// What the menu of a long list opens: nothing in a menu can show it.
+    func searchingModels(of model: ChatModel, _ isSearching: Binding<Bool>) -> some View {
+        sheet(isPresented: isSearching) { if let engine = model.engine { ModelSheet(choice: model.modelChoice(of: engine)) } }
+    }
+}
+
+extension ChatModel {
+    var engine: Backend? { client.backends.first { $0.name == backend } }
+
+    func modelChoice(of engine: Backend) -> ModelChoice {
+        let id = choice.model ?? agentModel
+        // Over the model of the agent, only `default` can say it.
+        let usual: String?? = agentModel == nil ? .some(nil) : engine.models.contains { $0.id == "default" } ? "default" : .none
+        return ModelChoice(engine: engine, selection: Binding { id } set: { self.change(ConversationChanges(model: .some($0))) }, chosen: id.map(engine.model),
+                           choices: client.modelChoices, usual: usual)
     }
 }
 
 /// The model, the effort and the engine: in the menu, or in « Détails ».
 struct EnginePickers: View {
     let model: ChatModel
-    var isInMenu = false
+    /// In a menu: opens all the models, when there are too many for it.
+    var onSearch: (() -> Void)?
 
     private var client: Client { model.client }
     private var choice: Conversation.Choice { model.choice }
     private var isAgents: Bool { choice.backend == nil && choice.model == nil && choice.effort == nil }
 
     var body: some View {
-        if let engine = client.backends.first(where: { $0.name == model.backend }) {
-            if isInMenu {
-                Section("Modèle") { models(engine).pickerStyle(.inline) }
+        if let engine = model.engine {
+            let choice = model.modelChoice(of: engine)
+            if let onSearch {
+                ModelMenu(choice: choice, onSearch: onSearch)
                 efforts(engine).pickerStyle(.menu)
                 engines.pickerStyle(.menu)
             } else {
                 engines
-                models(engine)
+                ModelPicker(choice: choice)
                 efforts(engine)
             }
             if !isAgents {
@@ -56,19 +92,6 @@ struct EnginePickers: View {
             }
         } else {
             Text(client.isOffline ? "Les choix se lisent avec une connexion." : "Un instant…")
-        }
-    }
-
-    private func models(_ engine: Backend) -> some View {
-        Picker("Modèle", selection: Binding { choice.model ?? model.agentModel } set: { model.change(ConversationChanges(model: .some($0))) }) {
-            // Over the model of the agent, only `default` can say it.
-            if model.agentModel == nil {
-                Text("Par défaut").tag(String?.none)
-            } else if engine.models.contains(where: { $0.id == "default" }) {
-                Text("Par défaut").tag(String?("default"))
-            }
-            if let id = choice.model ?? model.agentModel, !engine.models.contains(where: { $0.id == id }) { Text(engine.modelName(id)).tag(String?(id)) }
-            ModelRows(engine: engine, chosen: choice.model ?? model.agentModel, choices: client.modelChoices)
         }
     }
 

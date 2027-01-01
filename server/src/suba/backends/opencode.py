@@ -3,21 +3,31 @@
 import asyncio
 import json
 import re
+import secrets
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any, ClassVar
 from urllib.parse import quote
 
+import httpx
+
 from ..agents import opencode_rules
 from ..config import Config
 from ..paths import Paths, opencode_data
+from ..process import stop_group
 from ..run import Access, Failure, Run
 from ..usage import Context, Tokens, Window, count
 from .base import Backend, describe, rewrite_database, text_of
 
+UNANSWERED = (TimeoutError, OSError, httpx.HTTPError, ValueError, LookupError)  # what goes wrong within `served`
+
 _CONFIG = "OPENCODE_CONFIG_CONTENT"
 _COMPATIBLE = "@opencode/ai/providers/openai-compatible"
 _GO = "opencode-go"  # the provider of the models that this subscription pays for
+_ZEN = "opencode"  # the one that has free models without any account
+_ADDRESS = re.compile(rb'"url":\s*"(http://127\.0\.0\.1:\d+)"')
 _NO_VARIANT = re.compile(r"Variant unavailable for (\S+): (\S+)")
 
 
@@ -189,9 +199,83 @@ class OpenCode(Backend):
         return Context(name, measured or estimated, count(window.get("limit")), estimated=not measured)
 
     async def list_models(self) -> dict[str, str]:
+        """From its server: the command only has the ids, and takes as long."""
+        try:
+            async with served(self) as http:
+                models, providers, integrations = [
+                    (await http.get(f"/api/{what}")).raise_for_status().json()["data"]
+                    for what in ("model", "provider", "integration")]
+            self.details = _details([one for one in models if one.get("enabled", True)], providers, integrations)
+            return {name: name for name in self.details}
+        except UNANSWERED:  # an older one has no such server
+            self.details = {}
         code, output = await self.query("models", "--standalone")
         lines = [line.strip() for line in output.splitlines()] if code == 0 else []
         return {line: line for line in lines if re.fullmatch(r"\S+/\S+", line)}
+
+
+@asynccontextmanager
+async def served(backend: Backend, limit: float = 20) -> AsyncIterator[httpx.AsyncClient]:
+    """The local server that opencode runs for its own apps, for as long as this lasts. Raises one of UNANSWERED."""
+    password = secrets.token_urlsafe(24)
+    process = await backend.start("serve", "--stdio", "--port", "0", OPENCODE_PASSWORD=password)
+    try:
+        async with asyncio.timeout(limit), httpx.AsyncClient(
+                base_url=await _address(process), auth=("opencode", password), timeout=limit, trust_env=False) as http:
+            # Until then, it knows no provider.
+            while not (await http.get("/api/plugin")).raise_for_status().json()["data"]:
+                await asyncio.sleep(0.05)
+            yield http
+    finally:
+        if process.stdin is not None:
+            process.stdin.close()  # what ends it, even if suba is killed here
+        await stop_group(process)
+
+
+async def _address(process: asyncio.subprocess.Process) -> str:
+    assert process.stdout is not None
+    while line := await process.stdout.readline():
+        if found := _ADDRESS.search(line):
+            return found[1].decode()
+    raise OSError("it ended")
+
+
+def _details(models: list[dict[str, Any]], providers: list[dict[str, Any]],
+             integrations: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
+    """By model: its `name`, that of its `provider`, and its `payment`, each one only when opencode says it."""
+    names = {one["id"]: one["name"] for one in providers}
+    # The first connection of a provider is the one that serves.
+    serving = {one["id"]: one["connections"][0] for one in integrations if one["connections"]}
+    sellers = {one["providerID"] for one in models if _price(one)}
+    found = {}
+    for one in sorted(models, key=lambda one: (one["providerID"], one["id"])):
+        provider = one["providerID"]
+        what = {"name": "" if one.get("name") == one["id"] else one.get("name"), "provider": names.get(provider),
+                "payment": _payment(provider, _price(one), serving.get(provider), provider in sellers)}
+        found[f"{provider}/{one['id']}"] = {key: value for key, value in what.items() if value}
+    return found
+
+
+def _price(model: dict[str, Any]) -> float | None:
+    """Of its tokens, added up: only zero means something. None when opencode gives none."""
+    costs = model.get("cost") or []
+    return sum(cost["input"] + cost["output"] for cost in costs) if costs else None
+
+
+def _payment(provider: str, price: float | None, connection: dict[str, Any] | None, sells: bool) -> str:
+    """`free`, `subscription`, `key`, `account`, or "" when nothing says it."""
+    if provider == _GO:
+        return "subscription"
+    kind = ""
+    if connection and connection["type"] == "env":  # some hold something else, such as the name of an account
+        kind = "key" if str(connection.get("name")).endswith("_API_KEY") else ""
+    elif connection:
+        kind = "key" if connection["method"] == "key" else "account"
+    # Zero alone is not enough: the models of a plan that is paid by the month have that price too.
+    if price == 0 and (provider == _ZEN or (sells and kind == "key")):
+        return "free"
+    # opencode takes the prices away when it is the plan of an account that pays.
+    return "subscription" if kind == "account" and price is None else kind
 
 
 def _tokens(step: dict[str, Any]) -> Tokens:

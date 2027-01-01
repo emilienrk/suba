@@ -179,7 +179,7 @@ extension Block.Approval {
     private static func word(_ text: String, of field: String) -> String {
         switch field {
         case "backend", "backends": Backend.name(text)
-        case "model": Backend.modelName(text)
+        case "model": Backend.Model(id: text, label: Backend.modelName(text)).fullName
         case "effort": Backend.effortName(text)
         case "voice": ServerVoice.shortName(of: text)
         case "mcp_servers" where text == "all", "skills" where text == "all": String(localized: "Tous", bundle: .module)

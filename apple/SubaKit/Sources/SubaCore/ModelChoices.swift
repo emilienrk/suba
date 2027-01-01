@@ -44,6 +44,23 @@ public struct ModelChoices: Codable, Equatable, Sendable {
         return models(of: engine) { !known.pinned.contains($0) && (!known.hidden.contains($0) || $0 == chosen) }
     }
 
+    /// Those of one source.
+    public struct Group: Identifiable, Equatable, Sendable {
+        public let source: ModelSource?
+        public var models: [Backend.Model]
+
+        public var id: ModelSource? { source }
+    }
+
+    /// The same as `others`, by source: what the user pays first, and the free ones last.
+    public func groups(of engine: Backend, chosen: String? = nil) -> [Group] {
+        Dictionary(grouping: others(of: engine, chosen: chosen), by: \.source).map { Group(source: $0, models: $1) }.sorted {
+            guard let first = $0.source, let second = $1.source else { return $0.source == nil && $1.source != nil }
+            let isFree = (first.payment == .free, second.payment == .free)
+            return isFree.0 == isFree.1 ? first.title.localizedStandardCompare(second.title) == .orderedAscending : isFree.1
+        }
+    }
+
     public mutating func pin(_ model: String, of engine: Backend, _ isPinned: Bool = true) { move([model], of: engine, pinned: isPinned, hidden: false) }
     public mutating func hide(_ model: String, of engine: Backend, _ isHidden: Bool = true) { move([model], of: engine, pinned: false, hidden: isHidden) }
 

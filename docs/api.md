@@ -267,7 +267,7 @@ that opened it.
 | Route | |
 |---|---|
 | `POST /agents`, `GET`, `PATCH`, `DELETE /agents/{id}` | The fields above, and `instructions`. `position` is a place, from 0. |
-| `GET /backends` | The CLIs: `installed`, `version`, `problem` (`not_installed`, `outdated`, `login`: signed out, or signed in with an API key), `detail` in words, `models`, `efforts`, `withholds` (the rights that it can be deprived of), `accounts`, `providers`: it also works with the keys of several providers, and has the routes below. |
+| `GET /backends` | The CLIs: `installed`, `version`, `problem` (`not_installed`, `outdated`, `login`: signed out, or signed in with an API key), `detail` in words, `models`, `efforts`, `withholds` (the rights that it can be deprived of), `accounts`, `providers`: it also works with the keys of several providers, and has the routes below. Of each model, `id` and `label`, and only when the CLI says it: `name`, `provider`, which is a name too, and `payment`: `free`, `key`, `subscription`, or `account` when nothing says whether it is a subscription. |
 | `POST /backends/{name}/login` | `{"account"}` → `{status, link, code, takes_code, problem}`. `GET` to follow it, `DELETE` to give up. |
 | `POST /backends/{name}/login/code` | `{"code"}`, when it `takes_code`. |
 | `GET /backends/{name}/providers` | `{"connected": [{id, provider, name, kind, label, active}], "available": [{id, name, fields: [{key, title, placeholder}]}], "added": [{id, name, url, models, has_key}]}`. `kind`: `key`, `account`, or `server`, which is set there and has no `id`. Of one provider, the `active` one comes first, then the one that takes its place. Keys never come back. |

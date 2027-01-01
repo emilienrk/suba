@@ -859,13 +859,10 @@ final class ChatModel {
         return model == "default" ? nil : model
     }
 
-    /// Of the model that answers the next message, or of its engine as long as no answer has said it.
-    var modelName: String {
-        guard let id = chosenModel ?? usualModels[backend] else {
-            return client.backends.first { $0.name == backend }?.label ?? Backend.name(backend)
-        }
-        return client.modelName(id, of: backend)
-    }
+    /// The model that answers the next message. Null as long as no answer has said it.
+    var answering: Backend.Model? { (chosenModel ?? usualModels[backend]).map { client.model($0, of: backend) } }
+    /// Or that of its engine.
+    var modelName: String { answering?.label ?? client.backends.first { $0.name == backend }?.label ?? Backend.name(backend) }
 
     /// `<synthetic>`: Claude wrote the answer without any model, and an older server says so as it is.
     private static func isNoModel(_ name: String) -> Bool { name.hasPrefix("<") }

@@ -60,6 +60,8 @@ So it is for every agent that uses opencode, [neutral ones](#neutral-agents) inc
 - **With a key and an account** for the same provider, the last one that you added serves, and the other one waits. Remove the one that
   serves, and the other takes its place.
 - **Nothing checks a key when you add it.** If the provider refuses it, the first answer says so.
+- **Each model shows where it comes from, and how it is paid**: **Clé API**, **Abonnement**, **Compte** or **Gratuit**. It is what opencode
+  says of the prices and of what is connected. Without a word, it does not say. An older opencode only gives the providers.
 - **Réglé sur le serveur** is a provider that the configuration of opencode itself sets. Change it there.
 - A key in the **Secrets** still works, for the agents that have it, when opencode has none of its own for this provider.
 
@@ -197,6 +199,9 @@ your server. It can suggest an answer, which only you can send.
 | **Rangement** | Archives, room used on the server, and the export. |
 | **Appareils** | The paired devices. You can remove one at once. |
 | **Serveur** | The address, the update, the checks of `suba doctor`, and the end of the pairing. |
+
+The models of opencode are in groups, by provider and by how each one is paid: the free ones come last. Beyond 30, the menu only has the pinned
+ones and the one in use, and **Tous les modèles…** opens the others, with a search.
 
 Pinned models come first wherever you choose one. Hidden ones are only in **Modèles**, except the one in use. A new model shows until
 you hide it. An effort is that of the conversation, else of its agent, of the model (touch its name), of the CLI. The server keeps these choices

@@ -60,8 +60,8 @@ extension Client {
     // MARK: Their names
 
     /// As the user reads it, whatever says it: a choice, an answer or an older device.
-    public func modelName(_ id: String, of engine: String) -> String {
-        backends.first { $0.name == engine }?.modelName(id) ?? Backend.modelName(id)
+    public func model(_ id: String, of engine: String) -> Backend.Model {
+        backends.first { $0.name == engine }?.model(id) ?? Backend.Model(id: id, label: Backend.modelName(id))
     }
 
     /// The last list, for the names to be there from the start. Not when it would say that no engine can answer: it may be over.

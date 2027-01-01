@@ -564,7 +564,8 @@ class Service:
                 backend.version(), backend.version_problem(), backend.login_problem(), backend.models())
             return {**view, "version": version, "detail": outdated or problem,
                     "problem": "outdated" if outdated else "login" if problem else "",
-                    "models": [{"id": model, "label": label} for model, label in backend.model_choices(models).items()]}
+                    "models": [{"id": model, "label": label, **backend.details.get(model, {})}
+                               for model, label in backend.model_choices(models).items()]}
 
         return await asyncio.gather(*map(describe, self._engine.backends))
 

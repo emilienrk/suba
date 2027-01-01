@@ -93,7 +93,8 @@ final class SettingsTests: TrialCase {
         XCTAssert(element("instructions").waitForExistence(timeout: 10))
         try await Task.sleep(for: .seconds(2))  // the engines take a moment to answer
         try shoot("agent")
-        reach(button("Opus 5.5"), file: #filePath, line: #line)
+        reach(app.buttons["model"], file: #filePath, line: #line)
+        XCTAssertEqual(app.buttons["model"].value as? String, "Opus 5.5")
 
         choose("Effort", "Élevé")
         flip("terminal")
@@ -105,7 +106,7 @@ final class SettingsTests: TrialCase {
 
         // Another engine forgets the model, and this one cannot do without the web.
         choose("Moteur", "Antigravity")
-        XCTAssert(button("Modèle, Par défaut").waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["model"].value as? String, "Par défaut")
         reach(toggle("web"), file: #filePath, line: #line)
         XCTAssertEqual(toggle("web").value as? String, "1")
         XCTAssertFalse(toggle("web").isEnabled)

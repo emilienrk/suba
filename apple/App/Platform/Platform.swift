@@ -1,5 +1,6 @@
 import SafariServices
 import SubaCore
+import SubaUI
 import SwiftUI
 import UIKit
 
@@ -30,6 +31,15 @@ extension View {
         case .symbols: keyboardType(.numbersAndPunctuation).autocorrectionDisabled().textInputAutocapitalization(.never)
         case .capitals: textInputAutocapitalization(.characters)
         }
+    }
+
+    /// What is chosen, in the row of a form, as the pickers of iOS show theirs.
+    func pickerValue() -> some View {
+        HStack(spacing: 6) {
+            self
+            Image(systemName: "chevron.up.chevron.down").imageScale(.small).accessibilityHidden(true)
+        }
+        .foregroundStyle(Palette.link)
     }
 
     /// What a long press lifts.

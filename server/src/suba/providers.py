@@ -17,12 +17,11 @@ from urllib.parse import quote, urlsplit
 import httpx
 
 from .backends import Backend
-from .process import stop_group
+from .backends.opencode import UNANSWERED, served
 from .service import Refused
 from .store import Store
 
 _LIMIT_S = 20.0  # for all that is asked at once, its start included: it takes less than a second
-_ADDRESS = re.compile(rb'"url":\s*"(http://127\.0\.0\.1:\d+)"')
 _FREE = "opencode"  # always there, for the models that need no account
 _ADDED = "added_providers"  # the setting that has them
 _PREFIX = "suba-"  # no provider of opencode, nor one that the user declared there, is called so
@@ -133,31 +132,12 @@ class Providers:
         """Once the lock is taken: what is asked may be in several parts."""
         if problem := await self._backend.version_problem():
             raise Refused("unavailable", problem)
-        password = secrets.token_urlsafe(24)
         try:
-            process = await self._backend.start("serve", "--stdio", "--port", "0", OPENCODE_PASSWORD=password)
-            try:
-                async with asyncio.timeout(_LIMIT_S), httpx.AsyncClient(
-                        base_url=await _address(process), auth=("opencode", password), timeout=_LIMIT_S,
-                        trust_env=False) as http:
-                    while not await _get(http, "/api/plugin"):  # until then, it knows no provider
-                        await asyncio.sleep(0.05)
-                    yield http
-            finally:
-                if process.stdin is not None:
-                    process.stdin.close()  # what ends it, even if suba is killed here
-                await stop_group(process)
-        except (TimeoutError, OSError, httpx.HTTPError, ValueError, LookupError) as error:
+            async with served(self._backend, _LIMIT_S) as http:
+                yield http
+        except UNANSWERED as error:
             # Without its words: an answer of opencode may repeat the key.
             raise Refused("unavailable", f"opencode did not answer ({type(error).__name__})") from None
-
-
-async def _address(process: asyncio.subprocess.Process) -> str:
-    assert process.stdout is not None
-    while line := await process.stdout.readline():
-        if found := _ADDRESS.search(line):
-            return found[1].decode()
-    raise OSError("it ended")
 
 
 def _check(answer: httpx.Response) -> None:

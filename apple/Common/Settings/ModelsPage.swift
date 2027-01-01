@@ -42,9 +42,11 @@ struct EngineModelsPage: View {
                 if client.keepsEfforts, search.isEmpty {
                     Picker("Effort", selection: effort(of: engine)) { EffortRows(engine: engine, chosen: choices.effort(of: engine)) }
                 }
-                section("Épinglés", choices.pinned(of: engine), engine)
-                section("Affichés", choices.others(of: engine), engine)
-                section("Cachés", choices.hidden(of: engine), engine)
+                section(Text("Épinglés"), choices.pinned(of: engine), engine)
+                ForEach(choices.groups(of: engine)) { group in
+                    section(group.source.map { Text($0.title) } ?? Text("Affichés"), group.models, engine, saysSource: false)
+                }
+                section(Text("Cachés"), choices.hidden(of: engine), engine)
             }
         }
         .searchable(text: $search, placement: .underTitle, prompt: "Chercher un modèle")
@@ -75,15 +77,15 @@ struct EngineModelsPage: View {
         Binding { choices.effort(model, of: engine) } set: { effort in change { $0.setEffort(effort, for: model, of: engine) } }
     }
 
-    @ViewBuilder private func section(_ title: LocalizedStringKey, _ models: [Backend.Model], _ engine: Backend) -> some View {
-        let found = models.filter { search.isEmpty || $0.label.localizedStandardContains(search) || $0.id.localizedStandardContains(search) }
-        if !found.isEmpty { Section(title) { ForEach(found) { row($0, engine) } } }
+    @ViewBuilder private func section(_ title: Text, _ models: [Backend.Model], _ engine: Backend, saysSource: Bool = true) -> some View {
+        let found = models.filter { $0.matches(search) }
+        if !found.isEmpty { Section { ForEach(found) { row($0, engine, saysSource) } } header: { title } }
     }
 
-    private func row(_ model: Backend.Model, _ engine: Backend) -> some View {
+    private func row(_ model: Backend.Model, _ engine: Backend, _ saysSource: Bool) -> some View {
         let isPinned = choices.pinned(of: engine).contains(model), isHidden = choices.hidden(of: engine).contains(model)
         return HStack(spacing: 4) {
-            name(model, engine).foregroundStyle(isHidden ? Palette.muted : Palette.text).frame(maxWidth: .infinity, alignment: .leading)
+            name(model, engine, saysSource).foregroundStyle(isHidden ? Palette.muted : Palette.text).frame(maxWidth: .infinity, alignment: .leading)
             button(isPinned ? "Ne plus épingler" : "Épingler", isPinned ? "pin.fill" : "pin", isOn: isPinned, model) { $0.pin(model.id, of: engine, !isPinned) }
             button(isHidden ? "Afficher" : "Cacher", isHidden ? "eye.slash" : "eye", isOn: false, model) { $0.hide(model.id, of: engine, !isHidden) }
         }
@@ -91,17 +93,14 @@ struct EngineModelsPage: View {
     }
 
     /// Its name opens the choice of its effort, which shows once there is one.
-    @ViewBuilder private func name(_ model: Backend.Model, _ engine: Backend) -> some View {
+    @ViewBuilder private func name(_ model: Backend.Model, _ engine: Backend, _ saysSource: Bool) -> some View {
         if client.keepsEfforts {
             let effort = choices.effort(model.id, of: engine)
             Menu {
                 Picker("Effort", selection: self.effort(model.id, of: engine)) { EffortRows(engine: engine, chosen: effort) }.pickerStyle(.inline)
             } label: {
                 HStack(spacing: 6) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(model.label).multilineTextAlignment(.leading)
-                        if let effort { Text(Backend.effortName(effort)).font(.subheadline).foregroundStyle(Palette.muted) }
-                    }
+                    ModelLine(model: model, saysSource: saysSource, effort: effort.map(Backend.effortName))
                     Image(systemName: "chevron.up.chevron.down").imageScale(.small).font(.footnote).foregroundStyle(Palette.muted)
                 }
                 .frame(minHeight: 36)
@@ -109,10 +108,10 @@ struct EngineModelsPage: View {
             }
             .menuOrder(.fixed)
             .buttonStyle(.plain)
-            .accessibilityLabel("Effort de \(model.label)")
+            .accessibilityLabel("Effort de \(model.fullName)")
             .accessibilityValue(effort.map(Backend.effortName) ?? String(localized: "Par défaut"))
         } else {
-            Text(model.label)
+            ModelLine(model: model, saysSource: saysSource)
         }
     }
 
@@ -120,7 +119,7 @@ struct EngineModelsPage: View {
         Button { change(edit) } label: {
             Image(systemName: symbol).foregroundStyle(isOn ? Palette.accent : Palette.muted).frame(width: 40, height: 36).contentShape(.rect)
         }
-        .accessibilityLabel(Text("\(Text(name)) \(model.label)"))
+        .accessibilityLabel(Text("\(Text(name)) \(model.fullName)"))
     }
 }
 
@@ -132,20 +131,5 @@ private struct EffortRows: View {
         Text("Par défaut").tag(String?.none)
         if let chosen, !engine.efforts.contains(chosen) { Text(Backend.effortName(chosen)).tag(String?(chosen)) }
         ForEach(engine.efforts, id: \.self) { Text(Backend.effortName($0)).tag(String?($0)) }
-    }
-}
-
-/// The rows of a picker of models: the pinned ones, then the others.
-struct ModelRows: View {
-    let engine: Backend
-    let chosen: String?
-
-    let choices: ModelChoices
-
-    var body: some View {
-        let pinned = choices.pinned(of: engine), others = choices.others(of: engine, chosen: chosen)
-        ForEach(pinned) { Text($0.label).tag(String?($0.id)) }
-        if !pinned.isEmpty, !others.isEmpty { Divider() }
-        ForEach(others) { Text($0.label).tag(String?($0.id)) }
     }
 }

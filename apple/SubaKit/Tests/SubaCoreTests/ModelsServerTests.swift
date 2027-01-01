@@ -77,9 +77,9 @@ import Testing
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let launched = try await launch(), first = try await device(launched, "phone", defaults(), folder: folder)
-        #expect(first.backends.isEmpty && first.modelName("opus", of: "claude") == "Opus")
+        #expect(first.backends.isEmpty && first.model("opus", of: "claude").label == "Opus")
         await first.loadBackends()
-        #expect(first.modelName("opus", of: "claude") == "Opus 5.5" && first.modelName("test/one", of: "opencode") == "One")
+        #expect(first.model("opus", of: "claude").label == "Opus 5.5" && first.model("test/one", of: "opencode").label == "One")
         #expect(Client.keptBackends(folder) == first.backends)
         await first.close()
     }

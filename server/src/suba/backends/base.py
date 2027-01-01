@@ -60,6 +60,7 @@ class Backend(ABC):
         self.paths = paths
         self.added_providers: Callable[[], dict[str, Any]] = dict  # those of the user: see providers.py
         self.last_models: dict[str, str] = {}
+        self.details: dict[str, dict[str, str]] = {}  # by model, when it has several providers: see docs/api.md
         self._models_at = 0.0
 
     # ── running it ──
