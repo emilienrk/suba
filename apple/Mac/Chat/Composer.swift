@@ -12,6 +12,7 @@ struct Composer: View {
     @State private var chosen = 0
     /// The user does not want the list for this word.
     @State private var isListClosed = false
+    @State private var recall = Recall()
 
     private var voice: VoiceInput { model.voice }
     private var isEmpty: Bool { model.draft.text.trimmed.isEmpty && model.attachments.isEmpty }
@@ -45,6 +46,7 @@ struct Composer: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 14)
         .frame(maxWidth: .infinity)
+        .onChange(of: draft.text) { recall.changed(to: draft.text) }
         .onChange(of: model.commandStart) { (chosen, isListClosed) = (0, isListClosed && model.commandStart != nil) }
         .task(id: [model.backend, model.choice.agent]) { await model.client.loadCommands(backend: model.backend, agent: model.choice.agent) }
         .onAppear {
@@ -124,9 +126,17 @@ struct Composer: View {
             dictate()
             return true
         }
+        if key == .older || key == .newer {
+            guard !voice.isDictating else { return false }
+            let text = model.draft.text
+            guard let found = key == .older ? recall.older(than: text, in: model.sent) : recall.newer(than: text, in: model.sent) else { return false }
+            model.draft.text = found
+            return true
+        }
         let commands = commands
         guard !commands.isEmpty else { return false }
         switch key {
+        case .older, .newer: return false
         case .up: chosen = (min(chosen, commands.count - 1) + commands.count - 1) % commands.count
         case .down: chosen = (min(chosen, commands.count - 1) + 1) % commands.count
         case .escape: isListClosed = true

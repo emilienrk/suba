@@ -179,7 +179,7 @@ for all your devices.
 ### On a Mac
 
 The same pages, in a window: the conversations on the left, with **À venir**, **Récurrent** and **Fichiers** above them. The settings have
-their own, with ⌘,. Return sends, Shift and Return goes to the next line. A right click opens the menus of a long press. Paste or drop files and pictures
+their own, with ⌘,. Return sends, Shift and Return goes to the next line. In an empty field, ↑ brings back what you sent. A right click opens the menus of a long press. Paste or drop files and pictures
 on a conversation. The app stays connected while its window is closed.
 
 - It has no notifications: those of the iPhone go on. While a conversation is on the screen of one device, nothing rings about it on the other.

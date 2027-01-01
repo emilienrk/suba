@@ -8,7 +8,7 @@ import SwiftUI
 @MainActor
 enum ChatTrial {
     static let scenarios: [String: Trial.Scenario] = [
-        "write": write, "approve": approve, "limit": limit, "place": place, "commands": commands, "cards": cards, "attach": files, "incognito": incognito, "rewind": goBack, "panel": panel, "dictate": dictate, "click": click, "between": between, "away": away, "undo": undo, "menu": menu, "early": sendTooEarly, "quit": quit, "queue": queue,
+        "write": write, "approve": approve, "limit": limit, "place": place, "commands": commands, "cards": cards, "attach": files, "incognito": incognito, "rewind": goBack, "panel": panel, "dictate": dictate, "click": click, "between": between, "away": away, "undo": undo, "menu": menu, "early": sendTooEarly, "quit": quit, "queue": queue, "recall": recall,
     ]
 
     private static func open(_ client: Client, _ chat: Router.Chat? = nil, width: CGFloat = 900, isDark: Bool = false) throws -> ChatStage {
@@ -349,6 +349,31 @@ enum ChatTrial {
         stage.field?.undoManager?.undo()
         stage.frame()
         try Trial.check("not undone: \(model.draft.text)", model.draft.text.isEmpty && stage.field?.string.isEmpty == true)
+        stage.close()
+    }
+
+    /// Up and down go through what was sent, but first through the lines of what is in the field.
+    private static func recall(_ app: AppModel) async throws {
+        let stage = try open(try await Trial.pair(app)), model = stage.controller.model, two = "SAY deux\nlignes"
+        try await stage.wait("no cursor") { stage.window.firstResponder === stage.field && stage.field != nil }
+        for (number, text) in ["SAY un", two].enumerated() {
+            try Trial.check("not sent", model.send(text))
+            try await stage.wait("no answer") { ended(stage, 2 * number + 2) }
+        }
+        func press(isUp: Bool = true, _ wanted: String, _ what: String) async throws {
+            stage.press(isUp ? "\u{F700}" : "\u{F701}", isUp ? 126 : 125)
+            stage.settle()
+            try await stage.wait("\(what): \(model.draft.text)") { model.draft.text == wanted && stage.field?.string == wanted }
+        }
+        try await press(two, "not the last one")
+        try await press(two, "the cursor did not go to the first line")
+        try await press("SAY un", "not the one before")
+        try await press("SAY un", "nothing is before")
+        try await press(isUp: false, two, "not back to the last one")
+        try await press(isUp: false, "", "not empty again")
+        stage.type("un brouillon")
+        try await press("un brouillon", "the draft is lost")
+        model.draft.text = ""
         stage.close()
     }
 

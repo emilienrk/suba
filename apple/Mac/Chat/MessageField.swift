@@ -16,11 +16,12 @@ struct MessageField: NSViewRepresentable {
         var send: () -> Void
         /// Files or pictures of the clipboard. False when it has none.
         var paste: (NSPasteboard) -> Bool
-        /// A key that the list of commands may want: false when it does not.
+        /// A key that the list of commands may want, or the messages that were sent: false when nobody does.
         var key: (Key) -> Bool
     }
 
-    enum Key { case up, down, tab, send, escape }
+    /// `older` and `newer` are up and down where the cursor has no other line to go to.
+    enum Key { case up, down, tab, send, escape, older, newer }
 
     private static let lines: CGFloat = 12
 
@@ -117,6 +118,14 @@ struct MessageField: NSViewRepresentable {
             parent.text = field.string
         }
 
+        /// As it is drawn: a long line is several.
+        private func isOnLine(of place: Int, _ field: NSTextView) -> Bool {
+            let cursor = field.selectedRange()
+            guard cursor.length == 0 else { return false }
+            func height(_ place: Int) -> CGFloat { field.firstRect(forCharacterRange: NSRange(location: place, length: 0), actualRange: nil).midY }
+            return cursor.location == place || abs(height(cursor.location) - height(place)) < 1
+        }
+
         func textView(_ field: NSTextView, doCommandBy command: Selector) -> Bool {
             guard !field.hasMarkedText() else { return false }  // the keys belong to the composition
             switch command {
@@ -127,8 +136,9 @@ struct MessageField: NSViewRepresentable {
                     parent.actions.send()
                 }
                 return true
-            case #selector(NSResponder.moveUp): return parent.actions.key(.up)
-            case #selector(NSResponder.moveDown): return parent.actions.key(.down)
+            case #selector(NSResponder.moveUp): return parent.actions.key(.up) || isOnLine(of: 0, field) && parent.actions.key(.older)
+            case #selector(NSResponder.moveDown):
+                return parent.actions.key(.down) || isOnLine(of: (field.string as NSString).length, field) && parent.actions.key(.newer)
             case #selector(NSResponder.insertTab):
                 if !parent.actions.key(.tab) { field.window?.selectNextKeyView(nil) }
                 return true

@@ -822,6 +822,9 @@ final class ChatModel {
     /// The last message on the screen: what a sub-agent did is not.
     var newest: String? { rows.first { !$0.message.isReport }?.id }
 
+    /// What the user wrote here, newest first.
+    var sent: [String] { rows.map(\.message).filter { $0.role == .user && $0.sender == nil && [.chat, .copy].contains($0.kind) }.map(\.text) }
+
     /// Those of the list, newest first. No wave at the very top: what is above it is not there yet.
     var ids: [RowID] {
         var ids = rows.flatMap(\.ids)
