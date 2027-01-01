@@ -271,7 +271,10 @@ class Agents:
         secrets = self._vault.variables  # read again for each turn: a new secret needs no restart
         _write_claude(folder, self._servers(agent, "claude", secrets))
         _write_agy(folder, self._servers(agent, "agy", secrets), self.tools(agent))
-        _write_opencode(folder, self._servers(agent, "opencode", secrets), opencode_rules(self.access(agent, [])))
+        rules = opencode_rules(self.access(agent, []))
+        if agent.neutral:  # nobody would see its questions: opencode has no window here
+            rules.append({"action": "question", "resource": "*", "effect": "deny"})
+        _write_opencode(folder, self._servers(agent, "opencode", secrets), rules)
         _write_codex(folder, self._servers(agent, "codex", secrets), approved=not agent.terminal)
         _write_opencode_plugin(folder, agent)
         return files

@@ -1,18 +1,12 @@
-"""Neutral agents out of an ordinary conversation: the scheduled tasks, and incognito."""
-
-import json
-from typing import Any
+"""What the scheduled tasks give a neutral agent, and what it gets when its work is cut or changes hands."""
 
 import pytest
 
 from suba.config import BACKENDS
 
 from .conftest import Harness
-from .test_api import refused
 from .test_blocks import tool
-from .test_incognito import Screen
 from .test_neutral import PROMPT, neutral
-from .test_rewind import anywhere
 from .test_tasks import add, once, ran, runs
 
 AGENTS = pytest.mark.parametrize("agent", BACKENDS)
@@ -137,60 +131,6 @@ async def test_no_webhook(suba: Harness) -> None:
     assert PROMPT not in given(suba)
 
 
-@AGENTS
-async def test_incognito(suba: Harness, agent: str) -> None:
-    suba.configure("TOKEN=very-secret-value\n")
-    client = await neutral(suba, agent, secrets=["TOKEN"])
-    screen = Screen(suba)
-    await client.call("POST", "/incognito", {"id": "ghost", "agent": "rhymes"})
-    await client.call("POST", "/conversations/ghost/messages", {"id": "first", "opening": True})
-    assert await screen.answered() == ["", "ready"]
-    call = suba.calls()[-1]
-    assert call["prompt"].strip() == PROMPT and "TOKEN" not in call["env"]
-    arguments = " ".join(call["args"])
-    assert {"claude": "--tools Read,Glob,Grep,WebSearch,WebFetch", "codex": "--sandbox read-only",
-            "agy": '"deny": ["command(*)", "write_file(*)"', "opencode": "--auto"}[agent] in arguments
-    assert "dangerously" not in arguments
-    room = suba.paths.incognito / "ghost"
-    assert (room / "AGENTS.md").read_text() == ""
-    assert json.loads((room / ".claude" / "suba-mcp.json").read_text()) == {"mcpServers": {}}
-    await client.say("SAY zanzibar", "ghost")
-    assert (await screen.answered(2))[2:] == ["SAY zanzibar", "zanzibar"]
-    assert given(suba) == "SAY zanzibar" and suba.calls()[-1]["session"]
-    await client.call("DELETE", "/incognito/ghost")
-    await suba.until(lambda: screen.over and not suba.store.expired())
-    assert anywhere(suba, "zanzibar") == [] and not room.exists()
-
-
-async def test_the_tools_of_suba_in_incognito(suba: Harness) -> None:
-    client = await neutral(suba, suba_tools=True)
-    screen = Screen(suba)
-    await client.call("POST", "/incognito", {"id": "ghost", "agent": "rhymes"})
-    await client.say("SAY both", "ghost")  # before any opening: the server puts it first
-    assert await screen.answered() == ["", "SAY both", "both"]
-    assert given(suba) == f"{PROMPT}\n\nSAY both"
-    described = json.loads((suba.paths.incognito / "ghost" / ".claude" / "suba-mcp.json").read_text())
-    assert described["mcpServers"]["suba"]["args"][-1] == "show,ask_user"
-
-
-async def test_incognito_then_kept(suba: Harness) -> None:
-    client = await neutral(suba)
-    screen = Screen(suba)
-    await client.call("POST", "/incognito", {"id": "ghost", "agent": "rhymes"})
-    await client.call("POST", "/conversations/ghost/messages", {"id": "first", "opening": True})
-    await screen.answered()
-    await refused(client.call("POST", "/conversations/ghost/messages", {"id": "again", "opening": True}), "invalid", 400)
-    await client.call("POST", "/incognito/ghost/keep")
-    row = await suba.until(lambda: suba.app.rows["conversations"].get("ghost"))
-    assert (row["agent"], row["title"]) == ("rhymes", "Rhymes")
-    await client.say("And now?", "ghost")
-    await suba.ends(conversation="ghost")
-    prompt = given(suba)
-    assert prompt.startswith(f"{PROMPT}\n\n(What was said") and "claude: ready" in prompt and prompt.count(PROMPT) == 1
-    opening: Any = suba.app.messages("ghost")[0]
-    assert (opening["id"], opening["opening"], opening["text"]) == ("first", True, "")
-
-
 async def test_a_second_attempt_does_not_give_the_prompt_twice(suba: Harness) -> None:
     """The session that goes on after an error has it."""
     client = await neutral(suba)
@@ -207,12 +147,109 @@ async def test_a_second_attempt_does_not_give_the_prompt_twice(suba: Harness) ->
     assert second["prompt"].strip() == "SAY the news"
 
 
-async def test_a_second_attempt_at_the_prompt_alone(suba: Harness) -> None:
+@pytest.mark.parametrize("cut", ["overloaded-after-action", "overloaded-after-text"])
+async def test_a_second_attempt_at_the_prompt_alone(suba: Harness, cut: str) -> None:
+    """A CLI does not go on without a word: it gets the shortest one."""
     client = await neutral(suba)
-    suba.mode("claude", "overloaded-after-action")
+    suba.mode("claude", cut)
     await client.call("POST", "/conversations/new/messages", {"id": "first", "agent": "rhymes", "opening": True})
-    assert (await suba.ends(conversation="new"))["text"] == "ready"
+    await suba.ends(conversation="new")
+    first, second = suba.calls()
+    assert first["prompt"].strip() == PROMPT and (second["session"], second["prompt"]) == (
+        suba.store.sessions("new")[0].cli_id, "Carry on.")
+
+
+@pytest.mark.parametrize("text", ["", "SAY both"])
+async def test_a_retry_by_the_user_does_not_give_the_prompt_twice(suba: Harness, text: str) -> None:
+    client = await neutral(suba)
+    suba.mode("claude", "fails-after-action")
+    await client.call("POST", "/conversations/new/messages", {
+        "id": "first", "agent": "rhymes", **({"text": text} if text else {"opening": True})})
+    answer = await suba.ends("failed", conversation="new")
     assert PROMPT in suba.calls()[-1]["prompt"]
+    suba.mode("claude", "ok")
+    await client.call("POST", f"/messages/{answer['id']}/retry")
+    await suba.ends(conversation="new")
+    assert suba.calls()[-1]["session"] and PROMPT not in suba.calls()[-1]["prompt"]
+    assert given(suba).endswith(text or "Carry on.")
+
+
+async def test_a_run_cut_while_it_writes(suba: Harness) -> None:
+    await neutral(suba)
+    suba.mode("claude", "overloaded-after-text")
+    await ran(suba, add(suba, "SAY the news", agent_id="rhymes"))
+    first, second = suba.calls()
+    assert first["prompt"].strip() == f"{PROMPT}\n\nSAY the news" and second["session"]
+    assert second["prompt"].strip() == "SAY the news"
+
+
+async def test_a_command_waits_for_the_prompt(suba: Harness) -> None:
+    """To a session that does not have it, a command of the CLI goes as a text."""
+    client = await neutral(suba, "codex")
+    await client.call("POST", "/conversations/new/messages", {"id": "first", "agent": "rhymes", "opening": True})
+    await suba.ends(conversation="new")
+    await client.call("PATCH", "/conversations", {"ids": ["new"], "backend": "claude"})
+    for text in ("/goal one", "/goal two"):
+        await client.say(text, "new")
+        await suba.ends(conversation="new")
+    first, second = suba.calls("claude")
+    assert first["prompt"].startswith(f"{PROMPT}\n\n(What was said") and first["prompt"].endswith("/goal one")
+    assert second["prompt"] == "/goal two" and second["session"]
+    suba.mode("claude", "lost")
+    await client.say("/goal three", "new")
+    await suba.ends(conversation="new")
+    assert given(suba).startswith(PROMPT) and given(suba).endswith("/goal three")
+
+
+@pytest.mark.parametrize("how", ["following", "together"])
+async def test_a_task_leaves_a_neutral_agent(suba: Harness, how: str) -> None:
+    client = await neutral(suba)
+    task = add(suba, "SAY the news", agent_id="rhymes", runs=how)
+    await ran(suba, task)
+    await client.call("PATCH", f"/tasks/{task.id}", {"agent": "assistant"})
+    await ran(suba, task)
+    first, second = runs(suba)
+    assert (first["agent"], second["agent"]) == ("rhymes", "assistant")
+    assert PROMPT not in given(suba) and "the news" not in given(suba).replace("SAY the news", "")
+
+
+async def test_going_back_over_a_run_takes_its_prompt(suba: Harness) -> None:
+    client = await neutral(suba)
+    task = add(suba, "SAY one", agent_id="rhymes", runs="together")
+    await ran(suba, task)
+    row, = runs(suba)
+    await client.call("PATCH", "/agents/rhymes", {"instructions": "Another prompt"})
+    await ran(suba, task)
+    opening, first, other, second = (message["id"] for message in suba.app.messages(row["id"]))
+    await client.call("DELETE", f"/messages/{second}?through={second}")
+    await suba.until(lambda: [message["id"] for message in suba.app.messages(row["id"])] == [opening, first])
+    assert suba.store.message(other) is None
+    await client.say("And now?", row["id"])
+    await suba.ends(conversation=row["id"])
+    assert given(suba).startswith(PROMPT) and "Another prompt" not in given(suba)
+
+
+async def test_a_reminder_says_nothing_of_the_tasks(suba: Harness) -> None:
+    client = await neutral(suba)
+    task = await once(suba, add(suba, text="Call Paul", schedule="2099-01-01 10:00", agent_id="rhymes"))
+    await client.say("who?", task["conversation"])
+    await suba.ends(conversation=task["conversation"])
+    assert "Call Paul" in given(suba) and "`task`" not in given(suba) and task["id"] not in given(suba)
+
+
+async def test_the_prompt_stays_out_of_what_is_read(suba: Harness) -> None:
+    client = await neutral(suba)
+    await client.say("SAY " + "x" * 30_000, "new", agent="rhymes")
+    await suba.ends(conversation="new")
+    await client.say("SAY " + "y" * 30_000, "new")
+    await suba.ends(conversation="new")
+    await client.call("PATCH", "/conversations", {"ids": ["new"], "backend": "codex"})
+    await client.say("And now?", "new")
+    await suba.ends(conversation="new")
+    transcript = (suba.paths.agent("rhymes") / "conversations" / "new.txt").read_text()
+    assert "xxx" in transcript and "rhymes" not in transcript and given(suba).startswith(PROMPT)
+    said = await suba.exchange(tool("history", conversation="new"))
+    assert "rhymes" not in said and "yyy" in said
 
 
 async def test_done_and_tell_a_neutral_agent(suba: Harness) -> None:

@@ -24,8 +24,8 @@ public struct OutgoingMessage: Codable, Equatable, Sendable {
     public var opening: Bool?
 
     /// Begins a conversation with a neutral agent.
-    public init(id: String = newID(), openingWith agent: Agent) {
-        self.init(id: id, text: "")
+    public init(openingWith agent: Agent) {
+        self.init(text: "")
         (self.agent, opening) = (agent.id, true)
     }
 

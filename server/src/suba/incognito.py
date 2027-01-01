@@ -85,16 +85,11 @@ class _Agents(Agents):
         return []
 
     def tools(self, agent: Agent) -> list[str]:
-        return ["show", "ask_user"] if agent.suba_tools or not agent.neutral else []
+        return ["show", "ask_user"]
 
     def files(self, agent: Agent) -> dict[str, str]:
-        if agent.neutral:
-            return {}
         return {CARD: prompts.RULES.format(name=agent.name, rules=prompts.RULE_INCOGNITO),
                 "SOUL.md": read_text(self._room / "SOUL.md") or ""}
-
-    def instructions(self, agent: Agent) -> str:
-        return self._instructions
 
     def transcript(self, agent: Agent, conversation_id: str) -> Path:
         return self._room / "conversation.txt"
@@ -108,7 +103,7 @@ class _Agents(Agents):
 
     def _servers(self, agent: Agent, backend: str, secrets: dict[str, str]) -> dict[str, McpServer]:
         # Nobody can tell a tool that reads from one that changes something: only ours is left.
-        return {"suba": self._own_server(PREFIX + self._name, agent)} if self.tools(agent) else {}
+        return {"suba": self._own_server(PREFIX + self._name, agent)}
 
 
 @dataclass(frozen=True)
@@ -147,17 +142,18 @@ class Incognito:
         agent = self._store.agent(agent_id) if agent_id else self._store.default_agent()
         if agent is None:
             raise Refused("not_found", f"there is no agent {agent_id!r}")
+        if agent.neutral:
+            raise Refused("invalid", "agent: a neutral one has no incognito conversation")
         folder = self._paths.incognito / conversation_id
         folder.mkdir(mode=0o700, parents=True)
         events = _Events(self._events)
         store = _Store(folder, events, self._store, self._eraser.held)
-        store.add_agent(agent.id, agent.name, agent.backend, bool(agent.neutral))
+        store.add_agent(agent.id, agent.name, agent.backend)
         store.update_agent(agent.id, {
             "models": agent.models, "effort": agent.effort, "web": agent.web, "terminal": 0,
-            "memory": 0, "memory_write": 0, "suba_tools": agent.suba_tools})
+            "memory": 0, "memory_write": 0})
         store.set_setting("model_choices", self._store.setting("model_choices", {}))
-        store.add_conversation(conversation_id, agent.id, agent.name if agent.neutral else "",
-                               titled=bool(agent.neutral))
+        store.add_conversation(conversation_id, agent.id, "")
         agents = _Agents(self._paths, self._config, self._vault, folder, conversation_id,
                          self._engine.agents.instructions(agent))
         attachments = Attachments(Paths(folder), private=self._paths)
@@ -223,7 +219,9 @@ class Incognito:
         self._paths.files.mkdir(mode=0o700, parents=True, exist_ok=True)
         for file in files:
             shutil.move(room.folder / "files" / file, self._paths.files / file)
-        agent = self._store.agent(room.agent_id) or self._store.default_agent()
+        agent = self._store.agent(room.agent_id)
+        if agent is None or agent.neutral:  # it was deleted, and a neutral one may have its id
+            agent = self._store.default_agent()
         assert agent is not None
         await self.close(conversation_id)
         self._store.restore(rows, agent.id)

@@ -225,11 +225,13 @@ you choose the agent, and the conversation only shows the answer.
 
 - **It is given nothing of Suba**: no rules, no memory, no skills, no secrets, no MCP servers, and not even the date. If it needs
   something, say it in the prompt.
-- **It keeps the tools of its CLI**, with **Terminal et fichiers** and **Web**, which are on at first.
+- **It keeps the tools of its CLI**, with **Terminal et fichiers** and **Web**, which are on at first. But with opencode, it cannot ask
+  you a question: **Outils de Suba** does that.
 - **Outils de Suba** lets it show cards, ask you a question and send you a file. It is off at first.
 - **Suba only adds words of its own to hand over work that was cut, or that goes on elsewhere**: after a stop, an error or a change of
   CLI, when your message joins an answer, or when you branch from a conversation at work. They say what was said and done, so that nothing
   is done twice. What you attach, share or dictate also comes with a line that says what it is.
+- **A command of the CLI**, such as `/goal`, goes as a text to a session that does not have your prompt yet, after it.
 - **With Antigravity**, a message that begins with `/` comes after the date, or the CLI could take it for one of its commands.
 - **What its CLI adds** stays: its own system prompt, and what you wrote for that CLI yourself, such as an `AGENTS.md` for all your
   projects. With opencode, both are taken out.
@@ -237,14 +239,13 @@ you choose the agent, and the conversation only shows the answer.
   **Revenir à ce message**.
 
 Neutral agents are apart in the lists, after the others. Another agent cannot write to them, and a webhook that names one goes to the
-default agent. One agent at least is not neutral: it answers when you choose none.
+default agent. They have no incognito conversation. One agent at least is not neutral: it answers when you choose none.
 
 - **In a scheduled task**, each run gets the prompt, then the words of the task, and not even what a task is. With **Qui se suivent**,
   what was said lately comes in between. Nobody tells the agent how to say nothing: its answer always comes. To give it a task, use
-  **Changer d’agent** in the menu of the task, or ask for it where you ask for the task.
+  **Changer d’agent** in the menu of the task, or ask for it where you ask for the task. A task that goes from a neutral agent to
+  another one, or the other way, gets a new conversation.
 - **Once a task is done**, it hears of it only with **Fait, et préviens l’agent**, in the words of Suba.
-- **In incognito**, touch the ghost beside its name when you choose it. The prompt opens the conversation there too. The agent only
-  reads, like the others, but nobody tells it so. **Garder cette discussion** keeps its prompt too.
 
 ### An agent that runs Suba
 

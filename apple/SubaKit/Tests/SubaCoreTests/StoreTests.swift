@@ -371,6 +371,19 @@ extension Store {
         let rewind = try #require(try rewind(to: "q2", in: shown))
         #expect(rewind.first == "q2" && rewind.gone == ["q2", "a1"] && rewind.text == "Question q2")
     }
+
+    /// Each run of a task may have its own, and the first one is that of the answer that stays.
+    @Test func whatALaterRunBeganWithGoes() throws {
+        func opening(_ id: String, _ position: Int) -> Message {
+            var message = Self.question(id, position, nil)
+            (message.text, message.opening) = ("", true)
+            return message
+        }
+        let first = Message(id: "r1", position: 2, role: .agent, text: "Un.")
+        let shown = [opening("o1", 1), first, opening("o2", 3), Message(id: "r2", position: 4, role: .agent, text: "Deux.")]
+        let rewind = try #require(Rewind(to: first, in: shown))
+        #expect(rewind.first == "r2" && rewind.gone == ["o2", "r2"])
+    }
 }
 
 @Suite struct TidyingTests {

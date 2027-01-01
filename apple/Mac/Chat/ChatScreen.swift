@@ -26,7 +26,7 @@ struct ChatScreen: View {
             id: destination.id, first: .init(agent: destination.agent ?? client.agents.first?.id ?? ""), client: client,
             attachments: destination.isIncognito
                 ? Attachments(conversation: destination.id, client: client, isIncognito: true) : router.attachments(of: destination.id, client),
-            isIncognito: destination.isIncognito, begins: destination.begins) }
+            isIncognito: destination.isIncognito) }
         // Followed while it is open: another device may lock it in the middle of a reading.
         LockGate(isLocked: model.conversation?.locked == true) { ChatView(model: model, reveal: destination.message) }
     }
@@ -112,7 +112,7 @@ struct ChatView: View {
     }
 
     @ViewBuilder private var tools: some View {
-        if model.isNew {
+        if model.offersIncognito {
             Toggle(isOn: Binding { model.isIncognito } set: { _ in turn() }) { Label { Text("Discussion privée") } icon: { Icon.ghost.sized(18) } }
                 .disabled(!model.canTurn)
                 .help("Incognito")

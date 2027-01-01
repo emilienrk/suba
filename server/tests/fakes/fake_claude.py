@@ -102,6 +102,9 @@ def main() -> None:
     server = json.loads(Path(option("--mcp-config")).read_text())["mcpServers"].get("suba", {})
     emit({"type": "stream_event", "event": {"type": "message_start"}})
     emit({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Looking."}}})
+    if mode("claude") == "overloaded-after-text" and once("overloaded-after-text"):
+        emit({"type": "result", "subtype": "success", "is_error": True, "result": "API Error: 529 overloaded"})
+        return
     if mode("claude") != "updated-no-tool":
         emit({"type": "assistant", "message": {"id": f"msg_1_{session}", "model": "claude-test", "usage": {"input_tokens": 900, "output_tokens": 100}, "content": [
             {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls projects"}}]}})
@@ -113,6 +116,9 @@ def main() -> None:
         if mode("claude") == current and once(current):
             emit({"type": "result", "subtype": "success", "is_error": True, "result": error})
             return
+    if mode("claude") == "fails-after-action":
+        emit({"type": "result", "subtype": "success", "is_error": True, "result": "something broke"})
+        return
     text = answer(prompt, server)
     joined = read_joined() if mode("claude") == "steer" else []
     text += "".join(f" ALSO {message}" for message in joined)

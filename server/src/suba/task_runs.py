@@ -99,8 +99,9 @@ class TaskRuns:
         known, agent = self._store.task(task.id) or task, self._agent(task.agent_id)
         present = self._store.conversation(known.conversation_id) if known.conversation_id else None
         its = present is not None and present.task_id == known.id
-        if its and present and agent.neutral and present.agent_id != agent.id:
-            present, its = None, False  # it only has the conversations that it began
+        if its and present and present.agent_id != agent.id and (
+                agent.neutral or self._agent(present.agent_id).neutral):
+            present, its = None, False  # a neutral one is alone in the conversations that it began
         elsewhere = known.own or (known.prompt and present is not None and present.agent_id != agent.id)
         if present and ((its or not elsewhere) if known.once else (its and known.runs != "apart")):
             opens = known.runs == "together" and not known.once
@@ -186,7 +187,7 @@ class TaskRuns:
         elif not opens:
             text = opening.text
         follows = (self._store.task(task.id) or task).runs == "following"
-        said = context.lately(self._store, conversation_id) if follows else ""
+        said = context.lately(self._store, conversation_id, tasks=False) if follows else ""
         return Brief(conversation_id, f"{said}\n\n{task.prompt}".strip(), opens, text)
 
     async def _run_prompt(self, task: Task) -> None:

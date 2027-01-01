@@ -203,7 +203,7 @@ class Service:
 
     def _opening(self, conversation_id: str, agent_id: str | None) -> tuple[str, str] | None:
         """The title and the first message of a conversation with a neutral agent, as long as it does not have it: it is
-        about to begin, it is incognito, or it only has what no agent wrote, such as the reminders of a task."""
+        about to begin, or it only has what no agent wrote, such as the reminders of a task."""
         conversation = self._store.conversation(conversation_id)
         agent = self._existing_agent(conversation.agent_id if conversation else agent_id or self._agent(None))
         if not agent.neutral or self._store.opening(conversation_id):

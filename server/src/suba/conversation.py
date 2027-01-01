@@ -327,6 +327,10 @@ class ChatTurn:
     def _prompt(self) -> str:
         session = self._session()
         self._unread.clear()  # after a first attempt, the prompt holds them
+        opening = self._store.opening(self._conversation_id) if self._agent.neutral else None
+        has_opening = opening is not None and session is not None and self._store.knows_any(session, [opening])
+        if opening is not None and not has_opening:
+            self._own_command = False  # it would run without the opening: it goes after it, as a text
         if self._own_command:
             # Alone, or the CLI would not see a command. What its session missed waits for the next message.
             self._given = session.given_through if session else 0
@@ -339,27 +343,29 @@ class ChatTurn:
         missed = self._store.missed(self._answer, session)
         self._told = self._store.changed_blocks(self._conversation_id)
         messages = self._store.turn_messages(self._answer.id)
-        opening = self._store.opening(self._conversation_id) if self._agent.neutral else None
+        goes_on = False
         if opening is not None:  # it comes first and whole, in each new session: it is not one of the exchanges
             missed = [message for message in missed if not message.opening]
             others = [message for message in messages if not message.opening]
             alone = bool(messages) and not others  # it is then all that the turn answers
-            if alone or (session is not None and self._store.knows_any(session, [opening])):
+            goes_on = alone and has_opening and not self._turn.run.compacted
+            if alone or has_opening:
                 opening = None
-            messages = others or messages
+            messages = [] if goes_on else others or messages
         return self._not_a_command("\n\n".join(part for part in (
             opening.text if opening else "",
             agents.changes(self._files, session.seen) if session else "",
             context.missed(self._store, missed, self._engine.agents.transcript(self._agent, self._conversation_id),
-                           self._conversation.seed if session is None or not session.given_through else ""),
+                           self._conversation.seed if session is None or not session.given_through else "",
+                           tasks=not self._agent.neutral),
             prompts.SIDE if self._is_beside() else "",
             context.shown(self._told),
             self._now(),
             prompts.NAME_CONVERSATION if self._unnamed else "",
             prompts.RESUME if self._taken.resumes else "",
-            prompts.NOT_NEW if knows else "",
+            prompts.NOT_NEW if knows and not goes_on else "",
             prompts.EARLIER_ACTIONS.format(actions=context.actions(done)) if done else "",
-            self._compose(messages) if messages else "") if part))
+            prompts.CARRY_ON if goes_on else self._compose(messages) if messages else "") if part))
 
     def _compose(self, messages: list[Message]) -> str:
         return context.compose(self._store, messages, self._commands.words, self._turn.backend.hears_audio,

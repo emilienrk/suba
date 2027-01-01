@@ -26,7 +26,8 @@ class Rewind:
             gone = _with_their_turns(messages, first.position, through.position)
             kept = [message for message in messages if message not in gone]
             # The result of a task may have come since: it stays, the user has not seen it yet.
-            if any(message.position > through.position and message.kind in ("chat", "copy") for message in kept):
+            if any(message.position > through.position and message.kind in ("chat", "copy") and not message.opening
+                   for message in kept):
                 raise TurnAfter
             if not any(message.status in ("queued", "running") for message in gone):
                 break
@@ -126,12 +127,22 @@ class Rewind:
 
 
 def _with_their_turns(messages: list[Message], first: int, through: int) -> list[Message]:
-    """The messages of this range, with the answers of its questions and the questions of its answers. Never what a
-    neutral agent begins with: the user does not see it, and the next session needs it."""
+    """The messages of this range, with the answers of its questions and the questions of its answers.
+
+    What a neutral agent begins with stays: the user does not see it, and the next session needs it. But the runs of a
+    task may each have their own: a later one goes with all that came after it."""
     gone = {message.id for message in messages if first <= message.position <= through}
     turns = {message.turn_id or message.id for message in messages if message.id in gone}
-    return [message for message in messages
-            if not message.opening and (message.id in gone or (message.turn_id or message.id) in turns)]
+    erased = {message.id for message in messages
+              if not message.opening and (message.id in gone or (message.turn_id or message.id) in turns)}
+    openings = [message for message in messages if message.opening]
+    for number, opening in enumerate(openings[1:], 2):
+        end = openings[number].position if number < len(openings) else None
+        its = {message.id for message in messages
+               if message.position > opening.position and (end is None or message.position < end)}
+        if its and its <= erased:
+            erased.add(opening.id)
+    return [message for message in messages if message.id in erased]
 
 
 def _known_at(session: Session, message: Message, answer: Message) -> bool:

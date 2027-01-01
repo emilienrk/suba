@@ -45,7 +45,9 @@ async def test_it_is_given_its_prompt_and_nothing_else(suba: Harness, agent: str
     assert not (folder / ".agents" / "skills").exists() and not (folder / ".claude" / "skills").exists()
     assert json.loads((folder / ".claude" / "suba-mcp.json").read_text()) == {"mcpServers": {}}
     assert json.loads((folder / ".agents" / "mcp_config.json").read_text()) == {"mcpServers": {}}
-    assert json.loads((folder / ".opencode" / "opencode.json").read_text())["mcp"] == {"servers": {}}
+    opencode = json.loads((folder / ".opencode" / "opencode.json").read_text())
+    assert opencode["mcp"] == {"servers": {}}
+    assert {"action": "question", "resource": "*", "effect": "deny"} in opencode["permissions"]
     assert "mcp_servers" not in (folder / ".codex" / "config.toml").read_text()
     assert "event.system.length = 0" in (folder / ".opencode" / "plugin" / "suba-neutral.js").read_text()
 
@@ -208,7 +210,8 @@ async def test_what_is_refused(suba: Harness) -> None:
             ("PATCH", "/agents/rhymes", {"instructions": " "}),
             ("POST", "/conversations/x/messages", {"id": "x1", "opening": True}),
             ("POST", "/conversations/x/messages", {"id": "x1", "agent": "plain", "opening": True}),
-            ("POST", "/conversations/x/messages", {"id": "x1", "agent": "rhymes", "opening": True, "text": "more"})):
+            ("POST", "/conversations/x/messages", {"id": "x1", "agent": "rhymes", "opening": True, "text": "more"}),
+            ("POST", "/incognito", {"id": "x", "agent": "rhymes"})):
         await refused(client.call(method, path, body), "invalid", 400)
     await suba.exchange("hello")
     await refused(client.call("PATCH", "/conversations", {"ids": ["main"], "agent": "rhymes"}), "invalid", 400)

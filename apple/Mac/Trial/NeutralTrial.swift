@@ -43,15 +43,6 @@ enum NeutralTrial {
         try Trial.check("the prompt shows", model.rows.allSatisfy { !$0.message.isHidden || $0.ids.isEmpty })
         try Trial.check("another title", model.conversation?.name == "Rimes")
 
-        // Private, it begins too, and so does the one after `/new`.
-        app.router.startConversation(with: agent.id, isIncognito: true, client)
-        let secret = app.router.discussions[0].id
-        try await Trial.eventually("no private answer") { client.live.rooms[secret]?.messages.last?.text.contains("Bonjour à toi") == true }
-        try await WindowTrial.pause(1)
-        WindowTrial.shoot("neutral-private", WindowTrial.window)
-        let next = Router.Chat.starting(with: agent.id, isIncognito: true, client)
-        try Trial.check("not private any more: \(next)", next.isIncognito && next.begins != nil && (try client.store.thread(next.id).pending.isEmpty))
-
         // Nobody chose it: nothing begins.
         app.router.newConversation(with: agent.id)
         try await WindowTrial.pause(1)

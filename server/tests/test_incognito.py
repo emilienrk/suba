@@ -104,6 +104,21 @@ async def test_it_can_be_kept(suba: Harness) -> None:
     assert call["cwd"] == str(suba.paths.agent("assistant"))
 
 
+async def test_kept_when_a_neutral_agent_has_taken_the_name(suba: Harness) -> None:
+    """Its agent was deleted: the default one goes on, as elsewhere, and never a neutral one."""
+    await suba.start()
+    client, screen = await suba.client(), Screen(suba)
+    await client.call("POST", "/agents", {"name": "Second"})
+    await client.call("POST", "/incognito", {"id": "ghost", "agent": "second"})
+    await client.say("SAY zanzibar", "ghost")
+    await screen.answered()
+    await client.call("DELETE", "/agents/second")
+    await client.call("POST", "/agents", {"name": "Second", "neutral": True, "instructions": "SAY ready"})
+    await client.call("POST", "/incognito/ghost/keep")
+    row = await suba.until(lambda: suba.app.rows["conversations"].get("ghost"))
+    assert row["agent"] == "assistant"
+
+
 async def test_what_it_cannot_do(suba: Harness) -> None:
     await suba.start()
     client, screen = await suba.client(), Screen(suba)

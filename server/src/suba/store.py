@@ -1103,7 +1103,9 @@ class Store:
         """Run a failed turn again, maybe with another CLI, which the conversation then keeps."""
         with self.write():
             for message in self.turn_messages(answer.id):
-                self._update(message.id, status="queued", finished=None, session_id=None)
+                # The session that worked on what a neutral agent begins with still has it.
+                self._update(message.id, status="queued", finished=None,
+                             session_id=message.session_id if message.opening else None)
             self._update(answer.id, status="queued", position=self._next_position(answer.conversation_id), text="",
                          finished=None, session_id=None, given_through=None, started_at=None, ended_at=None, actions=0,
                          failure=None, error="", notice="", retry_at=None)
@@ -1347,7 +1349,7 @@ class Store:
         gone = {message.id for message in messages}
         with self.write():
             for message in self.messages(conversation_id):
-                if message.opening and message.turn_id in gone:  # it stays, for the next turn
+                if message.opening and message.turn_id in gone and message.id not in gone:  # the next turn needs it
                     self._update(message.id, turn_id=None)
             self._erase(messages)
             # The cut sessions forgot what the user did with the blocks that are left: they are told again.

@@ -350,12 +350,13 @@ class Engine:
             def prompt() -> str:
                 """A session that knows nothing of what was already done is told of it, after an error too."""
                 done = self.store.actions(answer.id)
-                goes_on = bool(done) and turn.session is not None and not turn.run.compacted
-                text = asked.prompt if not done or goes_on else prompts.FALLBACK.format(
+                kept = turn.session is not None and not turn.run.compacted
+                text = asked.prompt if not done or kept else prompts.FALLBACK.format(
                     actions=context.actions(done), prompt=asked.prompt)
                 if not asked.opening:
                     return text
-                return context.not_a_command(text if goes_on else f"{asked.opening}\n\n{text}", turn.backend,
+                has_opening = kept and recorder.worked  # its last attempt began to answer
+                return context.not_a_command(text if has_opening else f"{asked.opening}\n\n{text}", turn.backend,
                                              self.config.tz)
 
             def attempt(name: str, model: str | None) -> Turn:

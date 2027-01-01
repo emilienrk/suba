@@ -81,62 +81,62 @@ def actions(steps: list[Step]) -> str:
     return "\n".join(f"{ {None: '?', 0: '✗', 1: '✓'}[step.ok]} {step.kind}: {step.label}" for step in steps)
 
 
-def missed(store: Store, messages: list[Message], transcript: Path, seed: str = "") -> str:
+def missed(store: Store, messages: list[Message], transcript: Path, seed: str = "", tasks: bool = True) -> str:
     """The exchanges that a session does not have, or "". The oldest are cut when they are too long, and all that it
     may know of the conversation is then written in `transcript`. `seed` is what was said before the conversation
-    began."""
-    texts = [*([seed] if seed else []), *(_exchange(store, message) for message in messages)]
+    began. `tasks`: it has the tool of this name."""
+    texts = [*([seed] if seed else []), *(_exchange(store, message, tasks) for message in messages)]
     kept, size = len(texts), 0
     while kept and size + len(texts[kept - 1]) <= CONTEXT_CHARS:
         kept -= 1
         size += len(texts[kept]) + 2
     latest = "\n\n".join(texts[kept:])
     if kept:
-        everything = said(store, _remembered(store, messages[0].conversation_id)) if messages else ""
+        everything = said(store, _remembered(store, messages[0].conversation_id), tasks) if messages else ""
         write_atomic(transcript, "\n\n".join(text for text in (seed, everything) if text), 0o600)
         latest = f"{prompts.EXCHANGES_CUT.format(path=transcript)}\n\n{latest}".strip()
     return prompts.MISSED_EXCHANGES.format(exchanges=latest) if latest else ""
 
 
-def lately(store: Store, conversation_id: str) -> str:
-    """What was last said in a conversation, but what a neutral agent began with. The exchange that does not fit whole
-    loses its end."""
+def lately(store: Store, conversation_id: str, tasks: bool = True) -> str:
+    """What was last said in a conversation. The exchange that does not fit whole loses its end."""
     texts: list[str] = []
     room = FOLLOWED_CHARS
     for message in reversed(_remembered(store, conversation_id)):
         if room <= 0:
             break
-        if message.opening:
-            continue
-        text = _exchange(store, message)
+        text = _exchange(store, message, tasks)
         texts.append(text if len(text) <= room else f"{text[:room]} […]")
         room -= len(text) + 2
     return "\n\n".join(reversed(texts))
 
 
 def _remembered(store: Store, conversation_id: str) -> list[Message]:
+    """Without what a neutral agent begins with, which is given apart."""
     start = store.memory_start(conversation_id)
     return [message for message in store.messages(conversation_id)
-            if message.finished is not None and message.position >= start]
+            if message.finished is not None and message.position >= start and not message.opening]
 
 
 def whole(store: Store, conversation_id: str) -> str:
-    """Everything said in a conversation, except what is still waiting or being written."""
-    return said(store, [message for message in store.messages(conversation_id) if message.finished is not None])
+    """Everything said in a conversation, except what is still waiting or being written, and what a neutral agent began
+    with, which the user does not see either."""
+    return said(store, [message for message in store.messages(conversation_id)
+                        if message.finished is not None and not message.opening])
 
 
-def said(store: Store, messages: list[Message]) -> str:
-    return "\n\n".join(_exchange(store, message) for message in messages)
+def said(store: Store, messages: list[Message], tasks: bool = True) -> str:
+    return "\n\n".join(_exchange(store, message, tasks) for message in messages)
 
 
-def _exchange(store: Store, message: Message) -> str:
+def _exchange(store: Store, message: Message, tasks: bool = True) -> str:
     if message.role == "user":
         return _words(store, message) if message.sender else f"User: {_words(store, message)}"
     author = message.backend or "agent"
     if message.kind not in ("chat", "copy"):
         author += f" ({message.kind})"
     extras = [blocks.text(block.type, block.data, block.state) for block in store.blocks(message.id)]
-    extras += [prompts.REMINDED.format(task=block.data["task"]) for block in store.blocks(message.id)
+    extras += [prompts.REMINDED.format(task=block.data["task"]) for block in (store.blocks(message.id) if tasks else [])
                if block.type == "reminder" and (task := store.task(str(block.data.get("task")))) and task.waits]
     extras += [f"(file sent: {_place(store, file)})" for file in store.files(message.id)]
     if message.status == "done":
