@@ -126,7 +126,7 @@ private struct BlockRow: View {
                 AlbumView(pictures, caption: album.caption, picture: actions.picture)
             }
         case .chart(let chart) where chart.kind != .unknown:
-            ChartView(chart)
+            ChartView(chart).card()
         case .secret(let secret):
             SecretView(secret: secret, block: block, isConnected: isConnected) { try await actions.answer(block, .secret($0)) }
         case .phone(let request) where request.action != .unknown:

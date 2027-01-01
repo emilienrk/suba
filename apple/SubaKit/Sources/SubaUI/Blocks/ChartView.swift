@@ -4,7 +4,7 @@ import SwiftUI
 
 /// A chart, with a line above it that says the value under the finger. The names of the series are below, each with its color
 /// and its drawing: a dash, a shape or a texture, so that the color is never alone to tell them apart.
-struct ChartView: View {
+public struct ChartView: View {
     private let title: String
     private let plot: ChartPlot
     @State private var chosen: Int?
@@ -12,12 +12,12 @@ struct ChartView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .caption) private var scale: CGFloat = 1
 
-    init(_ chart: Block.Chart) {
+    public init(_ chart: Block.Chart) {
         title = chart.title
         plot = ChartPlot(chart)
     }
 
-    var body: some View {
+    public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 if !title.isEmpty {
@@ -36,7 +36,6 @@ struct ChartView: View {
                 .accessibilityHidden(plot.kind == .pie)  // its parts are named below, with their values
             if plot.kind == .pie { parts } else if plot.series.count > 1 { names }
         }
-        .card()
     }
 
     /// For VoiceOver, an element for each x with all its values. Those that iOS makes by itself speak of ranges of numbers.
@@ -101,10 +100,17 @@ struct ChartView: View {
                 .chartXScale(range: .plotDimension(endPadding: 16))
                 .chartGesture(tap { chart, point in chart.value(atY: point.y, as: String.self).flatMap { Int($0) } })
         case .bar:
-            let named = plot.named(most: most)
+            // In the middle of the bars that they stand for: under the first or the last one, a date would have no room.
+            let all = plot.named(most: most), shift = all.count > 1 ? all[1] / 2 : 0
+            let named = all.map { $0 + shift }.filter { $0 + shift <= plot.names.count }
             Chart { bars }
                 .chartXScale(domain: plot.names.indices.map(String.init))
-                .chartXAxis { AxisMarks(values: named.map(String.init)) { mark in AxisValueLabel { tick(named[mark.index]) } } }
+                .chartXAxis {
+                    AxisMarks(values: named.map(String.init)) { mark in
+                        // Charts makes a mark for each bar all the same, and not only for these values.
+                        if let index = mark.as(String.self).flatMap({ Int($0) }), named.contains(index) { AxisValueLabel { tick(index) } }
+                    }
+                }
                 .chartYAxis { valueAxis }
                 .chartGesture(tap { chart, point in chart.value(atX: point.x, as: String.self).flatMap { Int($0) } })
         default:
