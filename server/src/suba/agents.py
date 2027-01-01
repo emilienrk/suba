@@ -80,8 +80,6 @@ def opencode_rules(access: Access) -> list[dict[str, str]]:
     denied = [] if access.full else ["shell", "edit", "subagent"]
     if not access.full and not access.read_only:
         denied += ["read", "glob", "grep", "skill", "external_directory"]
-    if access.read_only:
-        denied.append("grep")  # it shows the lines of any file, those that `read` is refused too
     denied += [] if access.web else ["webfetch", "websearch"]
     denied += ["subagent"] if access.full and not access.own_agents else []
     rules = [{"action": action, "resource": "*", "effect": "deny"} for action in denied]

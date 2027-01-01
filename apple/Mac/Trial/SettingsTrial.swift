@@ -539,7 +539,34 @@ enum SettingsTrial {
         let added = try await serving()
         try Trial.check("no key serves", added != nil)
         try await screen.shoot("providers")
+
+        try await screen.press("Ajouter une adresse")
+        try await screen.type("Maison", in: "name")
+        try await screen.type("http://models.example/v1", in: "url")
+        try await Trial.eventually("no warning") { screen.has("Cette adresse n’est pas chiffrée") }
+        try await screen.type("http://127.0.0.1:9/v1", in: "url")
+        try await Trial.eventually("a warning for this Mac") { !screen.has("Cette adresse n’est pas chiffrée") }
+        try await screen.type("llama3:8b\nqwen3", in: "models")
+        try await screen.shoot("sheet-address")
+        try await screen.press("Enregistrer")
+        try await Trial.eventually("not added", 25) { screen.window.attachedSheet == nil && screen.has("http://127.0.0.1:9/v1 · 2 modèles") }
+        let made = try await client.api.providers(of: "opencode").added
+        try Trial.check("added otherwise: \(made)", made.map(\.models) == [["llama3:8b", "qwen3"]] && made[0].hasKey == false)
+        try await screen.shoot("providers-address")
+
+        // The page that leads here follows.
+        try set("no-go", "opencode")
+        defer { try? set("ok", "opencode") }
+        try await screen.press("Maison, http://127.0.0.1:9/v1 · 2 modèles")
+        try await screen.press("Retirer ce fournisseur")
+        try await screen.press("Retirer")
+        try await Trial.eventually("still there", 25) { try await client.api.providers(of: "opencode").added.isEmpty && screen.window.attachedSheet == nil }
+        app.router.settings = [.usage]
+        try await Trial.eventually("the quotas are those of before", 25) { screen.has("Codex") && !screen.has("Go, semaine") }
         try await client.api.disconnect(added ?? "", from: "opencode")
+        // A page that stays open does not ask the server again: another scenario has to find it closed.
+        app.router.open(.secrets)
+        try await Trial.eventually("the page is still open") { screen.has("Ajouter un secret") }
     }
 
     // MARK: The export

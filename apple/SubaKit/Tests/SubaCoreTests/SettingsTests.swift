@@ -270,7 +270,7 @@ import Testing
             {"id": "a", "provider": "openai", "name": "OpenAI", "kind": "account", "label": "me", "active": false},
             {"id": "b", "provider": "xai", "name": "xAI", "kind": "account", "label": "me", "active": true},
             {"id": "", "provider": "later", "name": "Later", "kind": "something", "label": "", "active": true}],
-         "available": [{"id": "litellm", "name": "LiteLLM", "fields": [{"key": "baseURL", "title": "URL", "placeholder": ""}]}]}
+         "available": [{"id": "litellm", "name": "LiteLLM", "fields": [{"key": "baseURL", "title": "URL", "placeholder": ""}]}], "added": []}
         """.utf8))
         let (key, account) = (providers.connected[0], providers.connected[1])
         #expect(providers.next(after: key) == account && !providers.accountServes("openai") && providers.accountServes("xai"))
@@ -283,9 +283,16 @@ import Testing
                       ("zen", ["OpenCode", "ZenMux"]), ("opencode go", ["OpenCode Go"]), ("nobody", [])])
     func searchingAProvider(text: String, names: [String]) {
         let known = [("deepseek", "DeepSeek"), ("google", "Gemini API key"), ("joingonka", "JoinGonka"), ("opencode", "OpenCode"), ("opencode-go", "OpenCode Go"), ("zenmux", "ZenMux")]
-        let providers = Providers(connected: [], available: known.map { .init(id: $0.0, name: $0.1, fields: []) })
+        let providers = Providers(connected: [], available: known.map { .init(id: $0.0, name: $0.1, fields: []) }, added: [])
         #expect(providers.search(text).map(\.name) == names && providers.search(" ").count == known.count)
     }
+
+    @Test(arguments: ["http://localhost:1234/v1", "http://127.0.0.1/v1", "http://192.168.1.10:11434/v1", "http://10.0.0.2", "http://172.20.0.1", "http://mac.local:80",
+                      "http://[::1]:80/v1", "http://[fd12::1]/v1", "http://[fe80::1]/v1", "https://models.example/v1", "models.example", ""])
+    func anAddressThatIsSafe(address: String) { #expect(!Providers.isExposed(address)) }
+
+    @Test(arguments: ["http://models.example/v1", " HTTP://8.8.8.8/v1", "http://172.32.0.1", "http://192.169.1.1", "http://local.example", "http://[2001:db8::1]/v1"])
+    func anAddressThatIsNot(address: String) { #expect(Providers.isExposed(address)) }
 
     /// A server that does not know of them.
     @Test func anEngineOfAnOlderServer() throws {

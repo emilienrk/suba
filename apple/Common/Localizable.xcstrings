@@ -49,6 +49,9 @@
     "%@ est trop ancien : mets-le à jour sur le serveur." : {
 
     },
+    "%@ est trop ancien pour cette adresse. Mets-le à jour." : {
+
+    },
     "%@ jetons" : {
 
     },
@@ -59,6 +62,19 @@
 
     },
     "%@ n’a pas la dictée dans ta langue : enregistre un vocal." : {
+
+    },
+    "%@ n’a pas répondu : %@ n’est pas retiré." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ n’a pas répondu : %2$@ n’est pas retiré."
+          }
+        }
+      }
+    },
+    "%@ n’a pas répondu : rien n’est enregistré." : {
 
     },
     "%@ n’a pas répondu. Regarde la liste avant de recommencer : le changement est peut-être fait." : {
@@ -143,6 +159,12 @@
     "%lld messages sont effacés du serveur et de tous tes appareils, avec leurs fichiers. Rien ne permet de les retrouver." : {
 
     },
+    "%lld modèles" : {
+
+    },
+    "1 modèle" : {
+
+    },
     "^[%lld action](inflect: true)" : {
 
     },
@@ -211,6 +233,9 @@
 
     },
     "À savoir" : {
+
+    },
+    "À ton adresse" : {
 
     },
     "À traiter" : {
@@ -301,6 +326,9 @@
 
     },
     "Ajouter un secret" : {
+
+    },
+    "Ajouter une adresse" : {
 
     },
     "Ajouter une clé" : {
@@ -561,6 +589,9 @@
     "Ce fournisseur a déjà une clé. La nouvelle passera avant ; pour la remplacer, touche plutôt l’ancienne dans la liste." : {
 
     },
+    "Ce fournisseur n’existe plus." : {
+
+    },
     "Ce fournisseur refuse la connexion" : {
 
     },
@@ -607,6 +638,9 @@
     "Ce secret existe déjà : sa valeur sera remplacée." : {
 
     },
+    "Cela fait trop de modèles. Écris seulement ceux qui te servent." : {
+
+    },
     "Cerveau" : {
 
     },
@@ -623,6 +657,12 @@
 
     },
     "Cet iPhone ne sait pas écrire cette langue : ce sera un vocal." : {
+
+    },
+    "Cette adresse n’a pas donné la liste de ses modèles. Vérifie l’adresse et la clé, ou écris les modèles toi-même." : {
+
+    },
+    "Cette adresse n’est pas chiffrée, et n’est pas sur ton réseau : la clé et tes discussions y passeraient en clair." : {
 
     },
     "Cette page s’est arrêtée" : {
@@ -1034,6 +1074,9 @@
     "Études" : {
 
     },
+    "Facultative : Ollama et LM Studio n’en demandent pas." : {
+
+    },
     "FAILURE" : {
       "comment" : "Words of a notification: the server only sends this key.",
       "extractionState" : "manual",
@@ -1339,6 +1382,9 @@
 
     },
     "La valeur va droit sur le serveur. Elle n’est ni gardée sur %@, ni affichée ensuite." : {
+
+    },
+    "Laisse vide pour garder la clé actuelle." : {
 
     },
     "lance %@" : {
@@ -1667,6 +1713,9 @@
 
     },
     "Nouvel agent" : {
+
+    },
+    "Nouvelle adresse" : {
 
     },
     "Nouvelle discussion" : {
@@ -2080,6 +2129,12 @@
     "Retirer %@" : {
 
     },
+    "Retirer %@ ?" : {
+
+    },
+    "Retirer ce fournisseur" : {
+
+    },
     "Retirer la clé" : {
 
     },
@@ -2129,6 +2184,9 @@
 
     },
     "Rouge" : {
+
+    },
+    "Sa clé est effacée aussi. Les agents qui utilisent ses modèles ne pourront plus répondre." : {
 
     },
     "Sa discussion reste." : {
@@ -2485,6 +2543,12 @@
     "Un message n’est pas parti" : {
 
     },
+    "Un par ligne. Laisse vide pour lire la liste à cette adresse." : {
+
+    },
+    "Un par ligne. Pour relire la liste à cette adresse, vide ce champ et retape la clé." : {
+
+    },
     "Un problème" : {
 
     },
@@ -2495,6 +2559,9 @@
 
     },
     "Un VPN, sur l’iPhone ou sur le Mac, peut les séparer : coupe-le, sauf si cette adresse passe par lui." : {
+
+    },
+    "Une adresse est celle d’un service compatible avec l’API d’OpenAI, comme Ollama ou LM Studio sur une de tes machines." : {
 
     },
     "Une autre clé de ce fournisseur prendra sa place, et chaque réponse sera facturée." : {
@@ -2543,6 +2610,9 @@
 
     },
     "Vérifie la clé, et ce que le fournisseur demande avec elle." : {
+
+    },
+    "Vérifie le nom, l’adresse, la clé et les modèles. L’adresse commence par http:// ou https://, sans mot de passe dedans." : {
 
     },
     "Verrouillée" : {

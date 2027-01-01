@@ -5,8 +5,8 @@ import hmac
 import logging
 import re
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
-from typing import Any, Literal
+from dataclasses import dataclass, field, fields
+from typing import Any, Literal, cast
 
 from starlette.applications import Starlette
 from starlette.background import BackgroundTask
@@ -176,6 +176,14 @@ class ProviderKey:
 
 
 @dataclass
+class AddedProvider:
+    name: str
+    url: str
+    models: list[str] = field(default_factory=list)
+    key: str = field(default="", repr=False)
+
+
+@dataclass
 class SettingChanges:
     archive_after_days: int | None = None
     model_choices: dict[str, ModelChoices] = field(default_factory=dict)
@@ -209,6 +217,14 @@ async def _changes(request: Request, kind: Any) -> tuple[list[str], dict[str, An
 async def _body[Body](request: Request, kind: type[Body]) -> Body:
     body: Body = build(kind, await _json(request))
     return body
+
+
+async def _secret_body[Body](request: Request, kind: type[Body]) -> Body:
+    """With a key in it: what is wrong is not quoted."""
+    try:
+        return await _body(request, kind)
+    except ShapeError:
+        raise Refused("invalid", f"expected {', '.join(one.name for one in fields(cast(Any, kind)))}") from None
 
 
 def _reply(request: Request, data: Any, status: int = 200) -> Response:
@@ -309,6 +325,9 @@ class Api:
             route("POST", "/backends/{name}/login/code", self.give_login_code),
             route("DELETE", "/backends/{name}/login", self.cancel_login),
             route("GET", "/backends/{name}/providers", self.providers),
+            route("POST", "/backends/{name}/providers", self.add_provider),
+            route("PUT", "/backends/{name}/providers/{provider}", self.change_provider),
+            route("DELETE", "/backends/{name}/providers/{provider}", self.remove_provider),
             route("PUT", "/backends/{name}/providers/{provider}/key", self.set_provider_key),
             route("DELETE", "/backends/{name}/connections/{connection}", self.disconnect_provider),
             route("GET", "/voices", self.voices),
@@ -615,12 +634,23 @@ class Api:
         return _reply(request, await self._admin.providers(request.path_params["name"]))
 
     async def set_provider_key(self, request: Request) -> Response:
-        try:
-            body = await _body(request, ProviderKey)
-        except ShapeError:  # it quotes what it was given
-            raise Refused("invalid", "expected a `key`, and maybe `answers` and `replaces`") from None
+        body = await _secret_body(request, ProviderKey)
         return _reply(request, await self._admin.set_provider_key(
             request.path_params["name"], request.path_params["provider"], body.key, body.answers, body.replaces))
+
+    async def add_provider(self, request: Request) -> Response:
+        body = await _secret_body(request, AddedProvider)
+        return _reply(request, await self._admin.add_provider(
+            request.path_params["name"], body.name, body.url, body.models, body.key), 201)
+
+    async def change_provider(self, request: Request) -> Response:
+        body = await _secret_body(request, AddedProvider)
+        return _reply(request, await self._admin.change_provider(
+            request.path_params["name"], request.path_params["provider"], body.name, body.url, body.models, body.key))
+
+    async def remove_provider(self, request: Request) -> Response:
+        await self._admin.remove_provider(request.path_params["name"], request.path_params["provider"])
+        return _reply(request, {})
 
     async def disconnect_provider(self, request: Request) -> Response:
         await self._admin.disconnect_provider(request.path_params["name"], request.path_params["connection"])

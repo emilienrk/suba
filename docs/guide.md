@@ -60,9 +60,19 @@ So it is for every agent that uses opencode, [neutral ones](#neutral-agents) inc
 - **With a key and an account** for the same provider, the last one that you added serves, and the other one waits. Remove the one that
   serves, and the other takes its place.
 - **Nothing checks a key when you add it.** If the provider refuses it, the first answer says so.
-- **Réglé sur le serveur** is a provider that the configuration of opencode itself sets. Change it there. That is also where a provider
-  with an address of your own goes: once it is there, its key can come from the app.
+- **Réglé sur le serveur** is a provider that the configuration of opencode itself sets. Change it there.
 - A key in the **Secrets** still works, for the agents that have it, when opencode has none of its own for this provider.
+
+**Ajouter une adresse** is for any other service that is compatible with the API of OpenAI, such as Ollama or LM Studio on one of your
+machines: a name, an address that often ends with `/v1`, and a key if it asks for one. It needs opencode 2.3 or later.
+
+- **The models** are those that the address lists when you save. Suba does not ask again: empty the field to read them again, or write
+  them yourself, one per line, when it gives no list.
+- **`http://`** sends your key and your conversations in clear. The app warns you when the address is not on your network.
+- **Your `opencode.json` is not touched.** Suba gives the name, the address and the models to each opencode that it starts, so they are
+  not in the one that you start yourself.
+- Changing the name or the address keeps what your agents chose. Removing the provider erases its key too, and the agents that use its
+  models cannot answer any more.
 
 ## Proxy and Cloudflare Access
 
@@ -444,7 +454,7 @@ that one. To go back, stop the server, put it in place of `data.db`, and delete 
   through, and opencode gets them all: it can work with the key of a provider.
 - **The keys of opencode** are in clear in its database, in `~/.local/share/opencode`, as opencode itself leaves them. An agent with a
   terminal can read and change them, and Suba cannot mask them. The tools of Suba give no access to them, and without its terminal an
-  agent is kept from reading these files. This is why an incognito agent of opencode does not search in the content of files.
+  agent does not open these files. An incognito agent still searches in all the files, and could find a key there.
 - **A secret file** is written for the time of a turn, readable by your account only, and the agent's variable holds its path. It is
   deleted at the end of the turn, or when the server starts again after a crash.
 - **An agent with a terminal** can read the secrets that you give it, and could open the vault as well. They are masked in what the

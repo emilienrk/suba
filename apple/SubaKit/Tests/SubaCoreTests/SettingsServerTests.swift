@@ -65,6 +65,22 @@ import Testing
         #expect(refusal?.code == .notFound)
     }
 
+    /// Its address gives no list here: the models are written by hand.
+    @Test func aProviderWithItsOwnAddress() async throws {
+        let (launched, api) = try await connect()
+        defer { withExtendedLifetime(launched) {} }
+        let refusal = await #expect(throws: APIError.self) { try await api.addProvider(name: "Maison", url: "http://127.0.0.1:9/v1", to: "opencode") }
+        #expect(refusal?.code == .unreachable)
+        try await api.addProvider(name: "Maison", url: "http://127.0.0.1:9/v1", models: ["llama3:8b"], key: "secret", to: "opencode")
+        let made = try #require(try await api.providers(of: "opencode").added.first)
+        #expect(made.id == "suba-maison" && made.models == ["llama3:8b"] && made.hasKey && made.url == "http://127.0.0.1:9/v1")
+        #expect(try await api.backends().first { $0.name == "opencode" }?.models.contains { $0.id == "suba-maison/llama3:8b" } == true)
+        #expect(try await api.changeProvider(made.id, name: "Bureau", url: made.url, models: ["b"], of: "opencode"))
+        #expect(try await api.providers(of: "opencode").added.map(\.name) == ["Bureau"])
+        try await api.removeProvider(made.id, from: "opencode")
+        #expect(try await api.providers(of: "opencode").added.isEmpty)
+    }
+
     @Test func whatAnAnswerConsumed() async throws {
         let (launched, api) = try await connect()
         defer { withExtendedLifetime(launched) {} }

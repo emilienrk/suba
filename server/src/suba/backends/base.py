@@ -7,6 +7,7 @@ import shutil
 import sqlite3
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
 from typing import Any, ClassVar
@@ -57,6 +58,7 @@ class Backend(ABC):
         self.config = config
         self.settings = config.backends[self.name]
         self.paths = paths
+        self.added_providers: Callable[[], dict[str, Any]] = dict  # those of the user: see providers.py
         self.last_models: dict[str, str] = {}
         self._models_at = 0.0
 

@@ -752,6 +752,33 @@ final class SettingsTests: TrialCase {
         try await eventually("the key is still there") { try await serving() == nil }
     }
 
+    /// A provider with an address of its own, which gives no list: its models are written by hand.
+    func testAProviderWithItsAddress() async throws {
+        try launchPaired()
+        let other = try await otherDevice()
+        for left in try await other.providers(of: "opencode").added { try await other.removeProvider(left.id, from: "opencode") }
+        open("usage")
+        tap(app.buttons["providers opencode"])
+        tap(button("Ajouter une adresse"))
+        type("Maison", in: element("name"))
+        type("http://127.0.0.1:9/v1", in: element("url"))
+        app.buttons["Enregistrer"].tap()
+        XCTAssert(app.alerts.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "n’a pas donné la liste")).firstMatch.waitForExistence(timeout: 20))
+        app.alerts.buttons.firstMatch.tap()
+        type("llama3:8b", in: element("models"))
+        try shoot("address")
+        app.buttons["Enregistrer"].tap()
+        XCTAssert(button("Maison").waitForExistence(timeout: 20))
+        let made = try await other.providers(of: "opencode").added
+        XCTAssertEqual(made.map(\.models), [["llama3:8b"]])
+        try shoot("providers-address")
+
+        tap(button("Maison"))
+        tap(button("Retirer ce fournisseur"))
+        tap(app.buttons["Retirer"])
+        try await eventually("it is still there") { try await other.providers(of: "opencode").added.isEmpty }
+    }
+
     // MARK: The server and the iPhone
 
     func testTidying() async throws {

@@ -58,7 +58,8 @@ class Admin:
         self._reader = reader
         self._quotas = Quotas(store, engine)
         self._logins: dict[str, Login] = {}
-        self._providers: dict[str, Providers] = {}
+        self._providers = {name: Providers(backend, store) for name, backend in engine.backends.items()
+                           if backend.has_providers}
         self._events: set[asyncio.Task[None]] = set()
 
     # ── tasks ──
@@ -264,10 +265,10 @@ class Admin:
             await self._logins.pop(name).cancel()
 
     def _providers_of(self, name: str) -> Providers:
-        backend = self._backend(name)
-        if not backend.has_providers:
+        self._backend(name)
+        if name not in self._providers:
             raise Refused("not_found", f"{name} works with its own account only")
-        return self._providers.setdefault(name, Providers(backend))
+        return self._providers[name]
 
     async def providers(self, name: str) -> dict[str, Any]:
         return await self._providers_of(name).view()
@@ -275,8 +276,8 @@ class Admin:
     async def set_provider_key(self, name: str, provider: str, key: str, answers: dict[str, str],
                                replaces: str) -> dict[str, Any]:
         """`replaced` is false when the former key is still there, beside the new one that serves."""
-        providers, key = self._providers_of(name), key.strip()
-        if not key or not key.isprintable():
+        providers = self._providers_of(name)
+        if not (key := _key(key)):
             raise Refused("invalid", "key: expected a single line")
         answers = {field: answer.strip() for field, answer in answers.items()}
         replaced = await providers.set_key(provider, key, answers, replaces)
@@ -285,6 +286,23 @@ class Admin:
 
     async def disconnect_provider(self, name: str, connection: str) -> None:
         await self._providers_of(name).disconnect(connection)
+        await self._providers_changed(name)
+
+    async def add_provider(self, name: str, label: str, url: str, models: list[str], key: str) -> dict[str, Any]:
+        """One with an address of its own. Without `models`, they are those that this address lists."""
+        found = await self._providers_of(name).add(label.strip(), url.strip(), models, _key(key))
+        await self._providers_changed(name)
+        return {"id": found}
+
+    async def change_provider(self, name: str, identifier: str, label: str, url: str, models: list[str],
+                              key: str) -> dict[str, Any]:
+        """Without `key`, the one that it has stays."""
+        replaced = await self._providers_of(name).change(identifier, label.strip(), url.strip(), models, _key(key))
+        await self._providers_changed(name)
+        return {"replaced": replaced}
+
+    async def remove_provider(self, name: str, identifier: str) -> None:
+        await self._providers_of(name).remove(identifier)
         await self._providers_changed(name)
 
     async def _providers_changed(self, name: str) -> None:
@@ -354,3 +372,11 @@ class Admin:
                     for path in self._paths.agents.glob(f"*/{name}"):
                         archive.add(path, f"suba/agents/{path.parent.name}/{name}")
             return Path(file.name)
+
+
+def _key(text: str) -> str:
+    """As it was copied, or "" when there is none."""
+    key = text.strip()
+    if not key.isprintable():
+        raise Refused("invalid", "key: expected a single line")
+    return key

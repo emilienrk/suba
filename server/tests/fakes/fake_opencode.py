@@ -22,6 +22,9 @@ INTEGRATIONS = {
     "local": ("Local", [{"type": "key"}]),
 }
 
+INLINE = json.loads(os.environ.get("OPENCODE_CONFIG_CONTENT", "{}")).get("providers", {})
+INTEGRATIONS |= {one: (what["name"], [{"type": "key"}]) for one, what in INLINE.items()}
+
 
 def open_database() -> sqlite3.Connection:
     file = HOME / ".local" / "share" / "opencode" / "opencode.db"
@@ -69,7 +72,7 @@ class Server(BaseHTTPRequestHandler):
                        "connections": [{"type": "credential", "id": "cred_mcp", "label": "mail", "method": "oauth"}]}
                 self.reply(200, {"data": [*map(info, INTEGRATIONS), mcp]})
             case ("GET", "provider"):
-                self.reply(200, {"data": [{"id": one, "name": one} for one in INTEGRATIONS if one == "local" or connections(one)]
+                self.reply(200, {"data": [{"id": one, "name": one} for one in INTEGRATIONS if one == "local" or one in INLINE or connections(one)]
                                  + [{"id": "opencode", "name": "OpenCode"}]})
             case (_, "integration", provider, *_) if provider not in INTEGRATIONS:
                 self.reply(404, {"_tag": "IntegrationNotFoundError"})
@@ -124,7 +127,11 @@ def main() -> None:
             return
         print("test/one\ntest/two")
         for provider, in open_database().execute("SELECT DISTINCT provider FROM credential"):
-            print(f"{provider}/large")
+            if provider not in INLINE:
+                print(f"{provider}/large")
+        for provider, what in INLINE.items():
+            for model in what["models"]:
+                print(f"{provider}/{model}")
         return
     if arguments == ["upgrade"]:
         return

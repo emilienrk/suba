@@ -207,6 +207,8 @@ extension API {
     }
 }
 
+private struct AddedProvider: Encodable { var name: String, url: String, models: [String], key: String }
+
 // MARK: Agents and secrets
 
 extension API {
@@ -265,6 +267,24 @@ extension API {
         struct Answer: Decodable { var replaced: Bool }
         let body = Body(key: key, answers: answers, replaces: former)
         return try Wire.decode(Answer.self, from: await call(.put, "/backends/\(backend)/providers/\(provider.escaped)/key", body: body, timeout: 60)).replaced
+    }
+
+    /// One with an address of its own. Without `models`, they are those that this address lists.
+    public func addProvider(name: String, url: String, models: [String] = [], key: String = "", to backend: String) async throws {
+        _ = try await call(.post, "/backends/\(backend)/providers", body: AddedProvider(name: name, url: url, models: models, key: key), timeout: 90)
+    }
+
+    /// Without `key`, the one that it has stays. False: the key that it replaces is still there.
+    @discardableResult
+    public func changeProvider(_ id: String, name: String, url: String, models: [String] = [], key: String = "", of backend: String) async throws -> Bool {
+        struct Answer: Decodable { var replaced: Bool }
+        let body = AddedProvider(name: name, url: url, models: models, key: key)
+        return try Wire.decode(Answer.self, from: await call(.put, "/backends/\(backend)/providers/\(id.escaped)", body: body, timeout: 90)).replaced
+    }
+
+    /// With its key.
+    public func removeProvider(_ id: String, from backend: String) async throws {
+        _ = try await call(.delete, "/backends/\(backend)/providers/\(id.escaped)", timeout: 60)
     }
 
     public func disconnect(_ connection: String, from backend: String) async throws {

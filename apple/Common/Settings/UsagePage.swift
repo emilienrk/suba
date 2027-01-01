@@ -30,6 +30,13 @@ struct UsagePage: View {
         .refreshable { await load() }
         .task(id: client.isConnected) { await load() }
         .task(id: client.isConnected) { await backends.load(client.api.backends) }
+        // A key was added or removed on the page that this one leads to. On the Mac, coming back does not start the tasks again.
+        .onChange(of: client.backends) {
+            Task {
+                await backends.load(client.api.backends)
+                await load()
+            }
+        }
         .sheet(item: $login) { login in
             LoginSheet(backend: login.id, accounts: login.accounts) {
                 Task {

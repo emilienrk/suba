@@ -15,6 +15,8 @@ from ..run import Access, Failure, Run
 from ..usage import Context, Tokens, Window, count
 from .base import Backend, describe, rewrite_database, text_of
 
+_CONFIG = "OPENCODE_CONFIG_CONTENT"
+_COMPATIBLE = "@opencode/ai/providers/openai-compatible"
 _GO = "opencode-go"  # the provider of the models that this subscription pays for
 _NO_VARIANT = re.compile(r"Variant unavailable for (\S+): (\S+)")
 
@@ -66,14 +68,31 @@ class OpenCode(Backend):
 
     def environment(self, env: dict[str, str], access: Access = Access()) -> dict[str, str]:  # noqa: B008
         env = {**super().environment(env, access), "OPENCODE_DISABLE_CLAUDE_CODE": "1"}
-        if access.readable and not access.full and not access.read_only:
-            # The files of this conversation. What is denied is in the generated file, so that nothing opens up if
-            # opencode stops reading this variable, which its documentation does not mention.
-            rules = [*opencode_rules(access),
-                     *({"action": "read", "resource": self._resource(file), "effect": "allow"}
-                       for file in access.readable)]
-            env["OPENCODE_CONFIG_CONTENT"] = json.dumps({"permissions": rules})
+        if config := self._config(env.get(_CONFIG), access):
+            env[_CONFIG] = config
         return env
+
+    def _config(self, given: str | None, access: Access) -> str | None:
+        """What no file of opencode says: the files of this conversation, and the providers that the user added here.
+
+        What is denied is in the generated file, so that nothing opens up if opencode stops reading this variable, which
+        its documentation does not mention. One that the server was given stays, but for the rules of a conversation."""
+        added = self.added_providers()
+        if access.readable and not access.full and not access.read_only:
+            config: Any = {"permissions": [*opencode_rules(access), *(
+                {"action": "read", "resource": self._resource(file), "effect": "allow"} for file in access.readable)]}
+        elif not added:
+            return given
+        else:
+            try:
+                config = json.loads(given or "{}")
+            except ValueError:  # it may have comments
+                return given
+        if added and isinstance(config, dict):
+            config["providers"] = {**(config.get("providers") or {}), **{
+                identifier: {"name": one["name"], "package": _COMPATIBLE, "settings": {"baseURL": one["url"]},
+                             "models": {model: {} for model in one["models"]}} for identifier, one in added.items()}}
+        return json.dumps(config)
 
     def _resource(self, file: str) -> str:
         """What its rules call a file: from the folder of the agent, where it works, when the file is in there."""

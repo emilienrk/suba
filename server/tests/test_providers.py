@@ -4,13 +4,21 @@ import asyncio
 import json
 import os
 import sqlite3
+import threading
+from collections.abc import Iterator
 from contextlib import closing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from suba import providers
+from suba.agents import opencode_rules
+from suba.backends import create
+from suba.config import load
 from suba.pilot import Pilot
+from suba.run import Access
 from suba.tools import Tools
 
 from .client import ApiError, Client
@@ -192,16 +200,17 @@ async def test_a_neutral_agent_works_with_it(suba: Harness) -> None:
 async def test_no_agent_can_touch_them(suba: Harness) -> None:
     client = await ready(suba)
     stranger = Client(str(client.http.base_url).removesuffix("/v1/"))
-    for method, path in (("GET", ROUTE), ("PUT", f"{ROUTE}/acme/key"), ("DELETE", "/backends/opencode/connections/x")):
+    for method, path in (("GET", ROUTE), ("PUT", f"{ROUTE}/acme/key"), ("DELETE", "/backends/opencode/connections/x"),
+                         ("POST", ROUTE), ("PUT", f"{ROUTE}/suba-home"), ("DELETE", f"{ROUTE}/suba-home")):
         with pytest.raises(ApiError) as raised:
-            await stranger.call(method, path, {"key": KEY} if method == "PUT" else None)
+            await stranger.call(method, path, {"key": KEY} if method in ("PUT", "POST") else None)
         assert raised.value.code == "unauthorized"
     await stranger.http.aclose()
     # Nor through what Suba gives to an agent, the one that runs the app included.
     assert not any("provider" in name or "connect" in name for kind in (Pilot, Tools) for name in dir(kind))
 
 
-async def test_an_incognito_agent_cannot_search_in_them(suba: Harness) -> None:
+async def test_an_incognito_agent_does_not_open_them(suba: Harness) -> None:
     await suba.start("opencode")
     client = await suba.client()
     await client.call("POST", "/incognito", {"id": "hidden", "agent": "assistant"})
@@ -209,5 +218,184 @@ async def test_an_incognito_agent_cannot_search_in_them(suba: Harness) -> None:
     call = await suba.until(lambda: next(iter(suba.calls()), None))
     with open(f"{call['cwd']}/.opencode/opencode.json") as file:
         rules = json.load(file)["permissions"]
-    assert {"action": "grep", "resource": "*", "effect": "deny"} in rules
     assert {"action": "read", "resource": str(suba.home / ".local/share/opencode/auth.json"), "effect": "deny"} in rules
+
+
+# ── those with an address of their own ──
+
+
+class Models:
+    """A server of models, that only lists them. It remembers the keys that it was shown."""
+
+    def __init__(self) -> None:
+        self.ids: list[Any] = ["llama3:8b", "meta/llama-4"]
+        self.key = ""
+        self.sends_to = ""
+        self.keys: list[str | None] = []
+        models = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *arguments: object) -> None:
+                pass
+
+            def do_GET(self) -> None:
+                given = self.headers.get("authorization")
+                models.keys.append(given)
+                good = self.path == "/v1/models" and given == (f"Bearer {models.key}" if models.key else None)
+                body = json.dumps({"data": [{"id": one} for one in models.ids]}).encode() if good else b"{}"
+                self.send_response(302 if models.sends_to else 200 if good else 401)
+                if models.sends_to:
+                    self.send_header("location", models.sends_to)
+                self.send_header("content-length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/v1"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+@pytest.fixture
+def models() -> Iterator[Models]:
+    server = Models()
+    yield server
+    server.server.shutdown()
+    server.server.server_close()
+
+
+async def added(client: Client) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = (await client.call("GET", ROUTE))["added"]
+    return found
+
+
+async def test_a_provider_without_a_key(suba: Harness, models: Models) -> None:
+    client = await ready(suba)
+    made = await client.call("POST", ROUTE, {"name": " Chez moi ", "url": f" {models.url}/ "})
+    found = await client.call("GET", ROUTE)
+    assert made == {"id": "suba-chez-moi"} and found["added"] == [
+        {"id": "suba-chez-moi", "name": "Chez moi", "url": models.url, "models": models.ids, "has_key": False}]
+    assert [one["provider"] for one in found["connected"]] == ["local"] and "Chez moi" not in str(found["available"])
+    engine = next(one for one in (await client.call("GET", "/backends"))["backends"] if one["name"] == "opencode")
+    assert "suba-chez-moi/meta/llama-4" in [one["id"] for one in engine["models"]]
+    # Another one of this name, and the same one under another: what the agents chose still works.
+    assert await client.call("POST", ROUTE, {"name": "Chez Moi", "url": models.url}) == {"id": "suba-chez-moi-2"}
+    await client.call("PUT", f"{ROUTE}/suba-chez-moi", {"name": "Bureau", "url": models.url, "models": ["one"]})
+    first, second = await added(client)
+    assert (first["id"], first["name"], first["models"], second["id"]) == ("suba-chez-moi", "Bureau", ["one"], "suba-chez-moi-2")
+    await client.call("DELETE", f"{ROUTE}/suba-chez-moi")
+    assert [one["id"] for one in await added(client)] == ["suba-chez-moi-2"] and not still_running(suba)
+
+
+async def test_a_provider_with_its_key(suba: Harness, models: Models) -> None:
+    client = await ready(suba)
+    models.key = KEY
+    body = {"name": "Home", "url": models.url}
+    await refused(client.call("POST", ROUTE, {**body, "key": "sk-wrong"}), "unreachable", 502)
+    assert await added(client) == []
+    await client.call("POST", ROUTE, {**body, "key": f" {KEY}\n"})
+    assert keys(suba) == [KEY] and (await added(client))[0]["has_key"]
+    assert KEY not in json.dumps(suba.store.setting("added_providers"))
+    # The key stays when it is not written again, and then the list cannot be read without it.
+    await client.call("PUT", f"{ROUTE}/suba-home", {**body, "models": ["one"]})
+    await refused(client.call("PUT", f"{ROUTE}/suba-home", body), "unreachable", 502)
+    assert keys(suba) == [KEY] and (await added(client))[0]["models"] == ["one"]
+    models.key = "sk-other"
+    assert await client.call("PUT", f"{ROUTE}/suba-home", {**body, "key": "sk-other"}) == {"replaced": True}
+    assert keys(suba) == ["sk-other"] and (await added(client))[0]["models"] == models.ids
+    await client.call("DELETE", f"{ROUTE}/suba-home")
+    assert keys(suba) == [] and await added(client) == []
+
+
+async def test_all_of_a_provider_or_nothing(suba: Harness, models: Models) -> None:
+    client = await ready(suba)
+    body = {"name": "Home", "url": models.url, "models": ["one"]}
+    await client.call("GET", ROUTE)
+    for mode in ("add-fails", "silent", "old"):
+        suba.mode("opencode", mode)
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(providers, "_LIMIT_S", 1.0)
+            await refused(client.call("POST", ROUTE, {**body, "key": KEY}), "unavailable", 501)
+        assert suba.store.setting("added_providers", {}) == {}
+    suba.mode("opencode", "ok")
+    await client.call("POST", ROUTE, {**body, "key": KEY})
+    suba.mode("opencode", "add-fails")
+    await refused(client.call("PUT", f"{ROUTE}/suba-home", {**body, "name": "New", "key": "sk-other"}), "unavailable", 501)
+    suba.mode("opencode", "delete-fails")
+    await refused(client.call("DELETE", f"{ROUTE}/suba-home"), "unavailable", 501)
+    assert [(one["name"], one["has_key"]) for one in await added(client)] == [("Home", True)] and keys(suba) == [KEY]
+    assert await client.call("PUT", f"{ROUTE}/suba-home", {**body, "key": "sk-other"}) == {"replaced": False}
+    # What a failure left is not for the address of another one of this name.
+    suba.mode("opencode", "ok")
+    suba.store.set_setting("added_providers", {})
+    await client.call("POST", ROUTE, body)
+    assert keys(suba) == [] and not (await added(client))[0]["has_key"]
+
+
+async def test_the_list_of_its_models(suba: Harness, models: Models) -> None:
+    client = await ready(suba)
+    other = Models()
+    try:
+        models.sends_to = f"{other.url}/models"
+        body = {"name": "Home", "url": models.url}
+        await refused(client.call("POST", ROUTE, {**body, "key": KEY}), "unreachable", 502)
+        assert other.keys == [] and models.keys == [f"Bearer {KEY}"]  # nobody else was shown the key
+    finally:
+        other.server.shutdown()
+        other.server.server_close()
+    models.sends_to = ""
+    for odd in ([], [1, None], ["{file:~/.suba/vault.key}", "{env:HOME}", "a b", "a#high"]):
+        models.ids = odd
+        await refused(client.call("POST", ROUTE, body), "unreachable", 502)
+    models.ids = ["x" * 190 + str(number) for number in range(500)]
+    await refused(client.call("POST", ROUTE, body), "too_large", 413)
+    await client.call("POST", ROUTE, {**body, "models": ["by-hand", "by-hand"]})
+    assert (await added(client))[0]["models"] == ["by-hand"]
+
+
+async def test_a_provider_that_is_refused(suba: Harness) -> None:
+    client = await ready(suba)
+    good = {"name": "Home", "url": "https://models.example/v1", "models": ["one"]}
+    for wrong in ({"url": "ftp://models.example"}, {"url": "models.example/v1"}, {"url": "https://me:secret@models.example"},
+                  {"url": "https://models.example/v1?key=x"}, {"url": "https://{env:HOME}/v1"}, {"url": "https://a:b/v1"},
+                  {"url": "https://"}, {"name": " "}, {"name": "{file:/etc/hosts}"}, {"models": ["{file:/etc/hosts}"]},
+                  {"models": ["a b"]}, {"key": "two\nlines"}, {"models": KEY}, {"key": [KEY]}):
+        error = await refused(client.call("POST", ROUTE, {**good, **wrong}), "invalid", 400)
+        assert KEY not in str(error)
+    await refused(client.call("PUT", f"{ROUTE}/acme", good), "not_found", 404)
+    await refused(client.call("DELETE", f"{ROUTE}/acme"), "not_found", 404)
+    await refused(client.call("POST", "/backends/claude/providers", good), "not_found", 404)
+    assert not (suba.fakes / "serves.jsonl").exists()
+
+
+def test_what_opencode_is_told(suba: Harness) -> None:
+    """The rules of an agent and the providers of the user go through the same variable."""
+    backend = create(load(suba.paths), suba.paths)["opencode"]
+    name, file = "OPENCODE_CONFIG_CONTENT", str(Path("/files/a.txt"))
+    limited, home = Access(terminal=False, readable=(file,)), {"name": "Home", "url": "http://home/v1", "models": ["a"]}
+    rules = [*opencode_rules(limited), {"action": "read", "resource": file, "effect": "allow"}]
+    declared = {"suba-home": {"name": "Home", "package": "@opencode/ai/providers/openai-compatible",
+                              "settings": {"baseURL": "http://home/v1"}, "models": {"a": {}}}}
+    given = '{"model": "x/y", "providers": {"mine": {}}}'
+    assert name not in backend.environment({})
+    assert backend.environment({name: given})[name] == given
+    assert json.loads(backend.environment({name: given}, limited)[name]) == {"permissions": rules}
+    backend.added_providers = lambda: {"suba-home": home}
+    for access in (Access(), Access(terminal=False), Access(read_only=True, readable=(file,))):
+        assert json.loads(backend.environment({}, access)[name]) == {"providers": declared}
+    assert json.loads(backend.environment({name: given}, limited)[name]) == {"permissions": rules, "providers": declared}
+    assert json.loads(backend.environment({name: given})[name]) == {"model": "x/y", "providers": {"mine": {}, **declared}}
+    assert backend.environment({name: "{} // mine"})[name] == "{} // mine"
+
+
+async def test_every_agent_has_it(suba: Harness, models: Models) -> None:
+    await suba.start("opencode")
+    client = await suba.client()
+    await client.call("POST", ROUTE, {"name": "Home", "url": models.url, "key": ""})
+    await client.call("POST", "/agents", {"name": "Plain", "backend": "opencode", "neutral": True, "instructions": "SAY ready"})
+    await client.call("POST", "/conversations/new/messages", {"id": "opening", "agent": "plain", "opening": True})
+    await suba.ends(conversation="new")
+    await client.call("POST", "/incognito", {"id": "hidden", "agent": "assistant"})
+    await client.say("SAY hello", "hidden")
+    await suba.until(lambda: len(suba.calls()) == 2)
+    for call in suba.calls():
+        assert list(json.loads(call["env"]["OPENCODE_CONFIG_CONTENT"])["providers"]) == ["suba-home"]

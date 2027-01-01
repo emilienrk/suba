@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 public struct Device: Codable, Identifiable, Equatable, Sendable {
     /// What it wants to hear about.
@@ -331,8 +332,31 @@ public struct Providers: Codable, Equatable, Sendable {
         }
     }
 
+    /// One with an address of its own, that the user added here.
+    public struct Added: Codable, Identifiable, Hashable, Sendable {
+        public var id: String
+        public var name: String
+        public var url: String
+        public var models: [String]
+        public var hasKey: Bool
+    }
+
     public var connected: [Connection]
     public var available: [Choice]
+    public var added: [Added]
+
+    /// What goes to this address could be read on its way: it is not encrypted, and it leaves the local network.
+    public static func isExposed(_ address: String) -> Bool {
+        guard let url = URL(string: address.trimmingCharacters(in: .whitespacesAndNewlines)), url.scheme?.lowercased() == "http",
+              let host = url.host()?.lowercased().trimmingCharacters(in: ["[", "]"]), !host.isEmpty else { return false }
+        if host == "localhost" || [".localhost", ".local"].contains(where: host.hasSuffix) { return false }
+        if let six = IPv6Address(host) { return !(six.isLoopback || six.isLinkLocal || six.isUniqueLocal) }
+        guard let four = IPv4Address(host)?.rawValue else { return true }
+        return switch (four[0], four[1]) {
+        case (10, _), (127, _), (192, 168), (169, 254), (172, 16...31): false
+        default: true
+        }
+    }
 
     /// Those of this name, a whole word before a part of one: « go » is for OpenCode Go before Google.
     public func search(_ text: String) -> [Choice] {

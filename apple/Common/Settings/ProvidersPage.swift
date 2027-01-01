@@ -15,11 +15,13 @@ struct ProvidersPage: View {
     private enum Sheet: Identifiable {
         case new(Providers)
         case change(Providers.Connection, Providers)
+        case address(Providers.Added?)
 
         var id: String {
             switch self {
             case .new: "new"
             case .change(let connection, _): connection.id
+            case .address(let added): added?.id ?? "address"
             }
         }
     }
@@ -35,15 +37,8 @@ struct ProvidersPage: View {
                 Section {
                     ForEach(found.connected, id: \.self) { connection in
                         if connection.kind == .key || connection.kind == .account {
-                            Button { sheet = .change(connection, found) } label: {
-                                HStack {
-                                    row(connection, in: found)
-                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.muted).accessibilityHidden(true)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(client.isOffline)
-                        } else { row(connection, in: found) }
+                            opening(.change(connection, found)) { row(connection.name, detail(connection, in: found)) }
+                        } else { row(connection.name, detail(connection, in: found)) }
                     }
                     if found.connected.isEmpty { Text("Aucun fournisseur connecté").foregroundStyle(Palette.muted) }
                 } header: {
@@ -61,7 +56,22 @@ struct ProvidersPage: View {
                             .foregroundStyle(Palette.muted)
                     }
                 }
-                Section { Button("Ajouter une clé", systemImage: "plus") { sheet = .new(found) }.disabled(client.isOffline) }
+                if !found.added.isEmpty {
+                    Section("À ton adresse") {
+                        ForEach(found.added) { added in
+                            opening(.address(added)) {
+                                row(added.name, "\(added.url) · \(added.models.count == 1 ? String(localized: "1 modèle") : String(localized: "\(added.models.count) modèles"))")
+                            }
+                        }
+                    }
+                }
+                Section {
+                    Button("Ajouter une clé", systemImage: "plus") { sheet = .new(found) }
+                    Button("Ajouter une adresse", systemImage: "network") { sheet = .address(nil) }
+                } footer: {
+                    Text("Une adresse est celle d’un service compatible avec l’API d’OpenAI, comme Ollama ou LM Studio sur une de tes machines.").foregroundStyle(Palette.muted)
+                }
+                .disabled(client.isOffline)
             }
         }
         .navigationTitle("Fournisseurs")
@@ -72,15 +82,30 @@ struct ProvidersPage: View {
             switch sheet {
             case .new(let found): NewKeySheet(backend: backend, providers: found, onDone: changed)
             case .change(let connection, let found): ConnectionSheet(backend: backend, connection: connection, providers: found, onDone: changed)
+            case .address(let added): AddressSheet(backend: backend, added: added, onDone: changed)
             }
         }
     }
 
-    private func row(_ connection: Providers.Connection, in found: Providers) -> some View {
+    private func opening(_ next: Sheet, @ViewBuilder _ row: () -> some View) -> some View {
+        Button { sheet = next } label: {
+            HStack {
+                row()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.muted).accessibilityHidden(true)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(client.isOffline)
+    }
+
+    private func detail(_ connection: Providers.Connection, in found: Providers) -> String {
+        found.isAlone(connection) ? connection.what : "\(connection.what) · \(connection.active ? String(localized: "utilisé") : String(localized: "en réserve"))"
+    }
+
+    private func row(_ name: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(connection.name)
-            Text(found.isAlone(connection) ? connection.what : "\(connection.what) · \(connection.active ? String(localized: "utilisé") : String(localized: "en réserve"))")
-                .font(.subheadline).foregroundStyle(Palette.muted)
+            Text(name)
+            Text(detail).font(.subheadline).foregroundStyle(Palette.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
@@ -309,6 +334,104 @@ private struct ConnectionSheet: View {
                 onDone(nil)
                 throw error
             }
+        }
+    }
+}
+
+/// A provider with an address of its own: a new one, or what changes in one.
+private struct AddressSheet: View {
+    let backend: String
+    let added: Providers.Added?
+    let onDone: (ProvidersPage.Notice?) -> Void
+    @Environment(Client.self) private var client
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var url: String
+    @State private var models: String
+    @State private var key = ""
+    @State private var isRemoving = false
+    @State private var errand = Errand()
+
+    init(backend: String, added: Providers.Added?, onDone: @escaping (ProvidersPage.Notice?) -> Void) {
+        (self.backend, self.added, self.onDone) = (backend, added, onDone)
+        _name = State(initialValue: added?.name ?? "")
+        _url = State(initialValue: added?.url ?? "")
+        _models = State(initialValue: added?.models.joined(separator: "\n") ?? "")
+    }
+
+    private var engine: String { Backend.name(backend) }
+    private var isReady: Bool { [name, url].allSatisfy { $0.contains { !$0.isWhitespace } } && !client.isOffline }
+
+    var body: some View {
+        NavigationStack {
+            SettingsForm {
+                Section {
+                    TextField("Nom", text: $name, prompt: Text(verbatim: "Ollama")).typing(.name).accessibilityIdentifier("name")
+                    TextField("Adresse", text: $url, prompt: Text(verbatim: "http://192.168.1.10:11434/v1")).typing(.address).accessibilityIdentifier("url")
+                } footer: {
+                    if Providers.isExposed(url) {
+                        Label("Cette adresse n’est pas chiffrée, et n’est pas sur ton réseau : la clé et tes discussions y passeraient en clair.", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(Palette.danger)
+                    }
+                }
+                Section { SecretInput(kind: .variable, value: $key) } header: { Text("Clé API") } footer: {
+                    Text(added?.hasKey == true ? "Laisse vide pour garder la clé actuelle." : "Facultative : Ollama et LM Studio n’en demandent pas.").foregroundStyle(Palette.muted)
+                }
+                Section {
+                    TextEditor(text: $models).font(.callout.monospaced()).frame(minHeight: 96, maxHeight: 200).typing(.name)
+                        .writingToolsBehavior(.disabled).accessibilityLabel("Modèles").accessibilityIdentifier("models")
+                } header: {
+                    Text("Modèles")
+                } footer: {
+                    Text(added?.hasKey == true ? "Un par ligne. Pour relire la liste à cette adresse, vide ce champ et retape la clé." : "Un par ligne. Laisse vide pour lire la liste à cette adresse.")
+                        .foregroundStyle(Palette.muted)
+                }
+                if let added {
+                    Section {
+                        Button("Retirer ce fournisseur", role: .destructive) { isRemoving = true }
+                            .foregroundStyle(Palette.danger).disabled(client.isOffline || errand.isRunning)
+                            .confirmationDialog("Retirer \(added.name) ?", isPresented: $isRemoving, titleVisibility: .visible) {
+                                Button("Retirer", role: .destructive) { remove(added) }
+                            } message: {
+                                Text(added.hasKey ? "Sa clé est effacée aussi. Les agents qui utilisent ses modèles ne pourront plus répondre." : "Les agents qui utilisent ses modèles ne pourront plus répondre.")
+                            }
+                    }
+                }
+            }
+            .navigationTitle(added?.name ?? String(localized: "Nouvelle adresse"))
+            .inlineTitle()
+            .saves(with: errand, isReady: isReady, save) { dismiss() }
+        }
+        .onDisappear { key = "" }
+        .alert(errand)
+    }
+
+    private func save() {
+        let hasKey = key.contains { !$0.isWhitespace }, models = models.split(whereSeparator: \.isWhitespace).map(String.init)
+        errand.run([
+            .invalid: String(localized: "Vérifie le nom, l’adresse, la clé et les modèles. L’adresse commence par http:// ou https://, sans mot de passe dedans."),
+            .unreachable: String(localized: "Cette adresse n’a pas donné la liste de ses modèles. Vérifie l’adresse et la clé, ou écris les modèles toi-même."),
+            .tooLarge: String(localized: "Cela fait trop de modèles. Écris seulement ceux qui te servent."),
+            .unavailable: String(localized: "\(engine) n’a pas répondu : rien n’est enregistré."),
+            .notFound: added == nil ? String(localized: "\(engine) est trop ancien pour cette adresse. Mets-le à jour.") : String(localized: "Ce fournisseur n’existe plus."),
+        ]) {
+            var isReplaced = true
+            if let added {
+                isReplaced = try await client.api.changeProvider(added.id, name: name, url: url, models: models, key: key, of: backend)
+            } else {
+                try await client.api.addProvider(name: name, url: url, models: models, key: key, to: backend)
+            }
+            key = ""
+            onDone(!isReplaced ? .formerStays : hasKey ? .saved : nil)
+            dismiss()
+        }
+    }
+
+    private func remove(_ added: Providers.Added) {
+        errand.run([.unavailable: String(localized: "\(engine) n’a pas répondu : \(added.name) n’est pas retiré."), .notFound: String(localized: "Ce fournisseur n’existe plus.")]) {
+            try await client.api.removeProvider(added.id, from: backend)
+            onDone(nil)
+            dismiss()
         }
     }
 }
