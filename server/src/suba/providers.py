@@ -11,7 +11,6 @@ import secrets
 import unicodedata
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from itertools import count
 from typing import Any
 from urllib.parse import quote, urlsplit
 
@@ -81,20 +80,23 @@ class Providers:
     async def add(self, name: str, url: str, models: list[str], key: str) -> str:
         async with self._lock:
             what = await _described(name, url, models, key)
-            async with self._opened() as http:
-                taken = {one["id"] for one in await _get(http, "/api/integration")} | self._added().keys()
             words = re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", name.lower()).encode("ascii", "ignore")
                            .decode()).strip("-") or "provider"
-            identifier = next(one for number in count(1) if (
-                one := _PREFIX + words + (f"-{number}" if number > 1 else "")) not in taken)
-            await self._declare(identifier, what, key, new=True)
+            # Never one that was used: what still asks for the models of a former one would go to this address.
+            identifier = f"{_PREFIX}{words}-{secrets.token_hex(3)}"
+            await self._declare(identifier, what, key)
             return identifier
 
     async def change(self, identifier: str, name: str, url: str, models: list[str], key: str) -> bool:
         """Without `key`, the one that it has stays. False when the former key is still there, beside the new one."""
         async with self._lock:
-            if identifier not in self._added():
+            if (present := self._added().get(identifier)) is None:
                 raise Refused("not_found", "there is no such provider")
+            if url.rstrip("/") != present["url"]:
+                # An agent may start at any time: it would send the key of an address to the other one.
+                async with self._opened() as http:
+                    if await _connections(http, identifier):
+                        raise Refused("conflict", "url: this provider has a key, which is for its address only")
             return await self._declare(identifier, await _described(name, url, models, key), key)
 
     async def remove(self, identifier: str) -> None:
@@ -108,7 +110,7 @@ class Providers:
                     _check(await http.delete(_credential(one["id"])))
             self._store.set_setting(_ADDED, {one: what for one, what in added.items() if one != identifier})
 
-    async def _declare(self, identifier: str, what: dict[str, Any], key: str, new: bool = False) -> bool:
+    async def _declare(self, identifier: str, what: dict[str, Any], key: str) -> bool:
         """All of it or nothing. opencode only takes the key of a provider that it knows."""
         before = self._added()
         after = {**before, identifier: what}
@@ -117,15 +119,11 @@ class Providers:
         self._store.set_setting(_ADDED, after)
         try:
             async with self._opened() as http:
-                # A new one has none, but for what a failure left of a former one, whose address was another.
-                former = await _connections(http, identifier) if key or new else []
-                if new:
-                    for one in former:
-                        _check(await http.delete(_credential(one["id"])))
+                former = await _connections(http, identifier)
                 if not key:
                     return True
                 await _connect(http, identifier, key, {})
-                return new or all([await _removed(http, one["id"]) for one in former])
+                return all([await _removed(http, one["id"]) for one in former])
         except BaseException:
             self._store.set_setting(_ADDED, before)
             raise
@@ -231,7 +229,7 @@ async def _listed(url: str, key: str) -> list[str]:
         found = [one["id"] for one in json.loads(content)["data"]]
     except (TimeoutError, OSError, httpx.HTTPError, httpx.InvalidURL, ValueError, LookupError, TypeError):
         found = []
-    if not (models := [one for one in dict.fromkeys(found) if _is_model(one)]):
+    if not (models := [one for one in dict.fromkeys(found) if _is_model(one) and not (key and key in one)]):
         raise Refused("unreachable", "this address does not give the list of its models")
     return models
 

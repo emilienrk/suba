@@ -71,7 +71,7 @@ machines: a name, an address that often ends with `/v1`, and a key if it asks fo
 - **`http://`** sends your key and your conversations in clear. The app warns you when the address is not on your network.
 - **Your `opencode.json` is not touched.** Suba gives the name, the address and the models to each opencode that it starts, so they are
   not in the one that you start yourself.
-- Changing the name or the address keeps what your agents chose. Removing the provider erases its key too, and the agents that use its
+- Changing the name keeps what your agents chose. A provider with a key cannot change its address: remove it and add it again. Removing the provider erases its key too, and the agents that use its
   models cannot answer any more.
 
 ## Proxy and Cloudflare Access

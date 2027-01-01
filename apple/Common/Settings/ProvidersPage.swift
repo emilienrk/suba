@@ -368,8 +368,11 @@ private struct AddressSheet: View {
                 Section {
                     TextField("Nom", text: $name, prompt: Text(verbatim: "Ollama")).typing(.name).accessibilityIdentifier("name")
                     TextField("Adresse", text: $url, prompt: Text(verbatim: "http://192.168.1.10:11434/v1")).typing(.address).accessibilityIdentifier("url")
+                    .disabled(added?.hasKey == true)
                 } footer: {
-                    if Providers.isExposed(url) {
+                    if added?.hasKey == true {
+                        Text("La clé est faite pour cette adresse. Pour en changer, retire ce fournisseur et ajoute-le de nouveau.").foregroundStyle(Palette.muted)
+                    } else if Providers.isExposed(url) {
                         Label("Cette adresse n’est pas chiffrée, et n’est pas sur ton réseau : la clé et tes discussions y passeraient en clair.", systemImage: "exclamationmark.triangle")
                             .foregroundStyle(Palette.danger)
                     }
@@ -411,6 +414,7 @@ private struct AddressSheet: View {
         errand.run([
             .invalid: String(localized: "Vérifie le nom, l’adresse, la clé et les modèles. L’adresse commence par http:// ou https://, sans mot de passe dedans."),
             .unreachable: String(localized: "Cette adresse n’a pas donné la liste de ses modèles. Vérifie l’adresse et la clé, ou écris les modèles toi-même."),
+            .conflict: String(localized: "La clé est faite pour cette adresse. Pour en changer, retire ce fournisseur et ajoute-le de nouveau."),
             .tooLarge: String(localized: "Cela fait trop de modèles. Écris seulement ceux qui te servent."),
             .unavailable: String(localized: "\(engine) n’a pas répondu : rien n’est enregistré."),
             .notFound: added == nil ? String(localized: "\(engine) est trop ancien pour cette adresse. Mets-le à jour.") : String(localized: "Ce fournisseur n’existe plus."),

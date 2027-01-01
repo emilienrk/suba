@@ -546,7 +546,7 @@ final class ChatModel {
     func startAnother() {
         draft.text = ""
         let chat = Router.Chat(id: newID(), agent: choice.agent, isIncognito: isIncognito)
-        if let agent { client.begin(chat.id, with: agent) }
+        if let agent, !isIncognito { client.begin(chat.id, with: agent) }
         next = chat
     }
 

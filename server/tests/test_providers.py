@@ -272,18 +272,18 @@ async def test_a_provider_without_a_key(suba: Harness, models: Models) -> None:
     client = await ready(suba)
     made = await client.call("POST", ROUTE, {"name": " Chez moi ", "url": f" {models.url}/ "})
     found = await client.call("GET", ROUTE)
-    assert made == {"id": "suba-chez-moi"} and found["added"] == [
-        {"id": "suba-chez-moi", "name": "Chez moi", "url": models.url, "models": models.ids, "has_key": False}]
+    first = made["id"]
+    assert first.startswith("suba-chez-moi-") and found["added"] == [
+        {"id": first, "name": "Chez moi", "url": models.url, "models": models.ids, "has_key": False}]
     assert [one["provider"] for one in found["connected"]] == ["local"] and "Chez moi" not in str(found["available"])
     engine = next(one for one in (await client.call("GET", "/backends"))["backends"] if one["name"] == "opencode")
-    assert "suba-chez-moi/meta/llama-4" in [one["id"] for one in engine["models"]]
-    # Another one of this name, and the same one under another: what the agents chose still works.
-    assert await client.call("POST", ROUTE, {"name": "Chez Moi", "url": models.url}) == {"id": "suba-chez-moi-2"}
-    await client.call("PUT", f"{ROUTE}/suba-chez-moi", {"name": "Bureau", "url": models.url, "models": ["one"]})
-    first, second = await added(client)
-    assert (first["id"], first["name"], first["models"], second["id"]) == ("suba-chez-moi", "Bureau", ["one"], "suba-chez-moi-2")
-    await client.call("DELETE", f"{ROUTE}/suba-chez-moi")
-    assert [one["id"] for one in await added(client)] == ["suba-chez-moi-2"] and not still_running(suba)
+    assert f"{first}/meta/llama-4" in [one["id"] for one in engine["models"]]
+    # The same one under another name and address: what the agents chose still works. Another one never takes its place.
+    await client.call("PUT", f"{ROUTE}/{first}", {"name": "Bureau", "url": "http://127.0.0.1:9/v1", "models": ["one"]})
+    assert [(one["id"], one["name"], one["models"]) for one in await added(client)] == [(first, "Bureau", ["one"])]
+    await client.call("DELETE", f"{ROUTE}/{first}")
+    second = (await client.call("POST", ROUTE, {"name": "Chez Moi", "url": models.url}))["id"]
+    assert second.startswith("suba-chez-moi-") and second != first and not still_running(suba)
 
 
 async def test_a_provider_with_its_key(suba: Harness, models: Models) -> None:
@@ -292,17 +292,21 @@ async def test_a_provider_with_its_key(suba: Harness, models: Models) -> None:
     body = {"name": "Home", "url": models.url}
     await refused(client.call("POST", ROUTE, {**body, "key": "sk-wrong"}), "unreachable", 502)
     assert await added(client) == []
-    await client.call("POST", ROUTE, {**body, "key": f" {KEY}\n"})
+    home = f"{ROUTE}/{(await client.call('POST', ROUTE, {**body, 'key': f' {KEY}'}))['id']}"
     assert keys(suba) == [KEY] and (await added(client))[0]["has_key"]
     assert KEY not in json.dumps(suba.store.setting("added_providers"))
     # The key stays when it is not written again, and then the list cannot be read without it.
-    await client.call("PUT", f"{ROUTE}/suba-home", {**body, "models": ["one"]})
-    await refused(client.call("PUT", f"{ROUTE}/suba-home", body), "unreachable", 502)
+    await client.call("PUT", home, {**body, "models": ["one"]})
+    await refused(client.call("PUT", home, body), "unreachable", 502)
     assert keys(suba) == [KEY] and (await added(client))[0]["models"] == ["one"]
+    # It is for this address only, even when another key comes with the new one.
+    for more in ({}, {"key": "sk-other"}):
+        await refused(client.call("PUT", home, {**body, "url": "http://127.0.0.1:9/v1", "models": ["one"], **more}), "conflict", 409)
+    assert keys(suba) == [KEY] and (await added(client))[0]["url"] == models.url
     models.key = "sk-other"
-    assert await client.call("PUT", f"{ROUTE}/suba-home", {**body, "key": "sk-other"}) == {"replaced": True}
+    assert await client.call("PUT", home, {**body, "key": "sk-other"}) == {"replaced": True}
     assert keys(suba) == ["sk-other"] and (await added(client))[0]["models"] == models.ids
-    await client.call("DELETE", f"{ROUTE}/suba-home")
+    await client.call("DELETE", home)
     assert keys(suba) == [] and await added(client) == []
 
 
@@ -317,18 +321,13 @@ async def test_all_of_a_provider_or_nothing(suba: Harness, models: Models) -> No
             await refused(client.call("POST", ROUTE, {**body, "key": KEY}), "unavailable", 501)
         assert suba.store.setting("added_providers", {}) == {}
     suba.mode("opencode", "ok")
-    await client.call("POST", ROUTE, {**body, "key": KEY})
+    home = f"{ROUTE}/{(await client.call('POST', ROUTE, {**body, 'key': KEY}))['id']}"
     suba.mode("opencode", "add-fails")
-    await refused(client.call("PUT", f"{ROUTE}/suba-home", {**body, "name": "New", "key": "sk-other"}), "unavailable", 501)
+    await refused(client.call("PUT", home, {**body, "name": "New", "key": "sk-other"}), "unavailable", 501)
     suba.mode("opencode", "delete-fails")
-    await refused(client.call("DELETE", f"{ROUTE}/suba-home"), "unavailable", 501)
+    await refused(client.call("DELETE", home), "unavailable", 501)
     assert [(one["name"], one["has_key"]) for one in await added(client)] == [("Home", True)] and keys(suba) == [KEY]
-    assert await client.call("PUT", f"{ROUTE}/suba-home", {**body, "key": "sk-other"}) == {"replaced": False}
-    # What a failure left is not for the address of another one of this name.
-    suba.mode("opencode", "ok")
-    suba.store.set_setting("added_providers", {})
-    await client.call("POST", ROUTE, body)
-    assert keys(suba) == [] and not (await added(client))[0]["has_key"]
+    assert await client.call("PUT", home, {**body, "key": "sk-other"}) == {"replaced": False}
 
 
 async def test_the_list_of_its_models(suba: Harness, models: Models) -> None:
@@ -346,6 +345,8 @@ async def test_the_list_of_its_models(suba: Harness, models: Models) -> None:
     for odd in ([], [1, None], ["{file:~/.suba/vault.key}", "{env:HOME}", "a b", "a#high"]):
         models.ids = odd
         await refused(client.call("POST", ROUTE, body), "unreachable", 502)
+    models.ids, models.sends_to = [f"Bearer-{KEY}"], ""  # a service that repeats it
+    await refused(client.call("POST", ROUTE, {**body, "key": KEY}), "unreachable", 502)
     models.ids = ["x" * 190 + str(number) for number in range(500)]
     await refused(client.call("POST", ROUTE, body), "too_large", 413)
     await client.call("POST", ROUTE, {**body, "models": ["by-hand", "by-hand"]})
@@ -390,7 +391,7 @@ def test_what_opencode_is_told(suba: Harness) -> None:
 async def test_every_agent_has_it(suba: Harness, models: Models) -> None:
     await suba.start("opencode")
     client = await suba.client()
-    await client.call("POST", ROUTE, {"name": "Home", "url": models.url, "key": ""})
+    home = (await client.call("POST", ROUTE, {"name": "Home", "url": models.url, "key": ""}))["id"]
     await client.call("POST", "/agents", {"name": "Plain", "backend": "opencode", "neutral": True, "instructions": "SAY ready"})
     await client.call("POST", "/conversations/new/messages", {"id": "opening", "agent": "plain", "opening": True})
     await suba.ends(conversation="new")
@@ -398,4 +399,4 @@ async def test_every_agent_has_it(suba: Harness, models: Models) -> None:
     await client.say("SAY hello", "hidden")
     await suba.until(lambda: len(suba.calls()) == 2)
     for call in suba.calls():
-        assert list(json.loads(call["env"]["OPENCODE_CONFIG_CONTENT"])["providers"]) == ["suba-home"]
+        assert list(json.loads(call["env"]["OPENCODE_CONFIG_CONTENT"])["providers"]) == [home]
