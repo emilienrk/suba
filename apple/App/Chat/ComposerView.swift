@@ -13,7 +13,7 @@ struct ComposerView: View {
     @State private var isFull = false
     /// The words were dictated, and the user has not touched them since.
     @State private var isDictated = false
-    @FocusState private var isFocused: Bool
+    @State private var isFocused = false
 
     private var isEmpty: Bool {
         model.draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.attachments.isEmpty && !model.attachments.isLocating
@@ -40,10 +40,6 @@ struct ComposerView: View {
         }
         .onChange(of: model.voice.isDictating) { isDictated = model.voice.isDictating ? !isFocused : isDictated && !model.draft.text.isEmpty }
         .onChange(of: model.draft.text.isEmpty) { if model.draft.text.isEmpty, !model.voice.isDictating { isDictated = false } }
-        .onChange(of: model.isAsking, initial: true) {
-            guard model.isAsking else { return }
-            (isFocused, model.isAsking) = (true, false)
-        }
         .alert("Il n’y a plus de place sur ton iPhone", isPresented: $isFull) {} message: {
             Text("Ton message est resté dans le champ. Libère de la place, puis envoie-le à nouveau.")
         }
@@ -86,21 +82,20 @@ struct ComposerView: View {
     }
 
     private func text(_ text: Binding<String>) -> some View {
-        TextField("Message", text: text, prompt: Text(prompt).foregroundStyle(Palette.muted), axis: .vertical)
-            .lineLimit(1...6)
-            .focused($isFocused)
-            .pastesPictures(into: model.attachments)
-            .font(.body)
-            .foregroundStyle(isDictated ? .clear : Palette.text)
+        @Bindable var model = model
+        return MessageField(text: text, label: prompt, isClear: isDictated, isFocused: $isFocused, isAsking: $model.isAsking,
+                            paste: { model.attachments.add($0) })
+            .overlay(alignment: .topLeading) {
+                if text.wrappedValue.isEmpty { Text(prompt).font(.body).foregroundStyle(Palette.muted).allowsHitTesting(false).accessibilityHidden(true) }
+            }
             .overlay { if isDictated { lastWords(text.wrappedValue) } }
             .padding(.horizontal, 18)
             .padding(.vertical, 11)
             .frame(minHeight: 44)
             .opacity(isRecording ? 0 : 1)  // before the glass, which would draw the text anyway
             .contentShape(.rect)
-            .onTapGesture { isFocused = true }
+            .onTapGesture { model.isAsking = true }
             .glassEffect(isRecording ? .identity : .regular.interactive(), in: .rect(cornerRadius: 22))
-            .accessibilityIdentifier("field")
     }
 
     /// Without the cursor, a field stays at its beginning: over it, the same words from their end.
@@ -111,11 +106,11 @@ struct ComposerView: View {
         .defaultScrollAnchor(.bottom)
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.hidden)
-        .onTapGesture { isFocused = true }
+        .onTapGesture { model.isAsking = true }
         .accessibilityHidden(true)
     }
 
-    private var prompt: LocalizedStringKey { model.voice.isWriting ? "Ton vocal part…" : "Message" }
+    private var prompt: String { model.voice.isWriting ? String(localized: "Ton vocal part…") : String(localized: "Message") }
 
     /// While an agent works. What is written meanwhile can still be sent: it waits for the end.
     private var stop: some View {

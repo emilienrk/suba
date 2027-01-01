@@ -134,14 +134,37 @@ final class ChatFilesTests: OutsideCase {
         try shoot("files-sent")
     }
 
-    func testPasteAndPlace() async throws {
-        app.resetAuthorizationStatus(for: .location)
-        try launchPaired()
-        startConversation()
+    private func copyPicture() {
         UIPasteboard.general.image = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).image { context in
             UIColor.systemTeal.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 300, height: 200))
         }
+    }
+
+    /// The picture that iOS offers above the keys, in place of the words. It is no element of the keyboard: only its place is known.
+    func testPasteFromTheKeyboard() throws {
+        copyPicture()
+        try launchPaired()
+        startConversation()
+        field.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssert(keyboard.waitForExistence(timeout: 5))
+        for _ in 0..<3 where chips.count == 0 {
+            Thread.sleep(forTimeInterval: 1)
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: keyboard.frame.midX, dy: keyboard.frame.minY - 22)).tap()
+            _ = chips.firstMatch.waitForExistence(timeout: 3)
+        }
+        areReady(1)
+        XCTAssertEqual(field.value as? String, "")
+        isAboveTheKeyboard()
+        try shoot("files-pasted")
+    }
+
+    func testPasteAndPlace() async throws {
+        app.resetAuthorizationStatus(for: .location)
+        try launchPaired()
+        startConversation()
+        copyPicture()
         field.tap()
         field.press(forDuration: 1.2)
         try need(app.menuItems["Coller"], "« Coller »").tap()

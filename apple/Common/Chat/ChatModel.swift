@@ -244,7 +244,9 @@ final class ChatModel {
             // After what is under way, which would open it again.
             await entering?.value
             for await isBusy in Observations({ [errand] in errand.isRunning }) where !isBusy { break }
-            if !isKept { await client.closeIncognito(id) }
+            guard !isKept else { return }
+            await client.closeIncognito(id)
+            await attachments.abandon()
         }
     }
 

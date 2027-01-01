@@ -63,10 +63,3 @@ struct AttachButton: View {
         }
     }
 }
-
-extension View {
-    /// For the text field: « Coller » takes a picture of the clipboard too.
-    func pastesPictures(into attachments: Attachments) -> some View {
-        pasteDestination(for: PickedFile.self) { attachments.add(pasted: $0) }
-    }
-}

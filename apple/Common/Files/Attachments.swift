@@ -113,6 +113,15 @@ final class Attachments {
         drafts.removeAll()
     }
 
+    /// The conversation is over. What was still coming goes too, once it has come: nothing stops it on the way.
+    func abandon() async {
+        let left = works.values
+        for work in left { work.cancel() }
+        items = []
+        for work in left { await work.value }
+        drafts.removeAll()
+    }
+
     func remove(_ item: Item) {
         works.removeValue(forKey: item.id)?.cancel()
         items.removeAll { $0.id == item.id }
@@ -183,9 +192,12 @@ final class Attachments {
         }
     }
 
-    /// By the menu of the field.
-    func add(pasted files: [PickedFile]) {
-        for file in files { add(File.Kind.image.name) { [self] progress in try await prepare(file, progress) } }
+    /// The pictures and the videos of the clipboard, or of another app. They show at once: the message must not leave without them.
+    func add(_ providers: [NSItemProvider]) {
+        for provider in providers {
+            guard let type = [UTType.movie, .image].first(where: { provider.hasItemConformingToTypeIdentifier($0.identifier) }) else { continue }
+            add((type == .movie ? File.Kind.video : .image).name) { [self] progress in try await prepare(PickedFile.load(provider, type), progress) }
+        }
     }
 
     private func prepare(_ picked: PickedFile, _ progress: @escaping @Sendable (Double) -> Void) async throws -> Attachment {

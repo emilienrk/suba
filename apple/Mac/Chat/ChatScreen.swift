@@ -175,8 +175,8 @@ extension Attachments {
                     guard let url else { return }
                     Task { @MainActor in self.add(chosen: [url]) }
                 }
-            } else if let type = [UTType.movie, .image].first(where: { provider.hasItemConformingToTypeIdentifier($0.identifier) }) {
-                Task { if let file = try? await PickedFile.load(provider, type) { add(pasted: [file]) } }
+            } else {
+                add([provider])
             }
         }
         return !providers.isEmpty
