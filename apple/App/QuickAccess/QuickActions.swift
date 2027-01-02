@@ -7,22 +7,25 @@ extension AppModel: QuickAccess {
     var agents: [AgentEntity] { client?.agents.map { AgentEntity(id: $0.id, name: $0.name) } ?? [] }
 
     func newConversation(with agent: String?) {
-        guard let client, let agent = agent ?? client.agents.first?.id else { return }
+        guard let client, let agent = known(agent)?.id else { return }
         Self.closeSheets()
         router.startConversation(with: agent, client)
     }
 
     func sendPhoto(to agent: String?) {
-        guard let agent = agent ?? client?.agents.first?.id else { return }
+        guard let agent = known(agent)?.id else { return }
         router.photoAgent = agent
         guard !router.isChoosingPhotos else { return }
         Self.closeSheets()
         router.isChoosingPhotos = true
     }
 
-    func dictate(to agent: String?) async -> Bool { await SpokenMessage.shared.press(agent: agent) }
+    func dictate(to agent: String?) async -> Bool { await SpokenMessage.shared.press(agent: known(agent)?.id) }
 
-    func listenOnScreen(for agent: String?) async { await SpokenMessage.shared.listenOnScreen(agent: agent) }
+    func listenOnScreen(for agent: String?) async { await SpokenMessage.shared.listenOnScreen(agent: known(agent)?.id) }
+
+    /// The default one in the place of one that was deleted: what follows shows who will answer.
+    private func known(_ agent: String?) -> Agent? { agent.flatMap { client?.agent($0) } ?? client?.agents.first }
 
     /// They would stay over the place where the user asked to go.
     private static func closeSheets() {

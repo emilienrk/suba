@@ -11,6 +11,7 @@ final class Outside {
     let registration: Registration
     let activities: Activities
     let phone: PhoneTool
+    let requests: Requests
     private let replies: Replies
     private var followers: [Task<Void, Never>] = []
 
@@ -20,6 +21,7 @@ final class Outside {
         activities = Activities(client)
         replies = Replies(client, folder: AppModel.folder)
         phone = PhoneTool(client, replies, folder: AppModel.folder)
+        requests = Requests(client, replies)
         client.onSend = { conversation in
             // From a notification, there is nobody to ask, and iOS lets no activity begin.
             guard UIApplication.shared.applicationState != .background else { return }

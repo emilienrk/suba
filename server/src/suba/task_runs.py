@@ -215,10 +215,11 @@ class TaskRuns:
 
         answer = await self._engine.background(agent, "task", brief, started,
                                                lambda: self._exchange(task))
-        self._note(task, backend=answer.backend, result={"done": "succeeded"}.get(answer.status, answer.status))
-        if not agent.neutral and self._is_silent(answer):  # it was not told how to say nothing
-            self._note(task, message=None)
-        else:
+        silent = not agent.neutral and self._is_silent(answer)  # a neutral one was not told how to say nothing
+        # In one go: nobody may take the answer of a run that is over for something that it says.
+        self._note(task, backend=answer.backend, result={"done": "succeeded"}.get(answer.status, answer.status),
+                   **({"message": None} if silent else {}))
+        if not silent:
             self._announce(answer.id, answer.status, silent=not task.rings)
 
     def _is_silent(self, answer: Message) -> bool:

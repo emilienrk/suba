@@ -35,9 +35,9 @@ Everything else needs `Authorization: Bearer <token>`, but the parts of files an
 - `GET /devices` → `{"devices", "current"}`. `DELETE /devices/{id}` ends its streams at once.
 - `PATCH /devices/{id}`: `name`, `push: {"token", "environment": "production" | "development"}`, and `notify`:
   `answers`, `questions`, `failures`, `tasks`, `hide`. A `token` belongs to one device: another that had it loses its `push`.
-- `PUT /shown` `{"conversation"}`: what is on the screen of this device, null for nothing or without the user. While its stream is open, nothing
-  rings about that conversation on any device, but what only another iPhone can do. It rings once the user has left, if it
-  is still unread or unanswered. When the stream was cut without a null before, the others wait three seconds for it to come back.
+- `PUT /shown` `{"conversation"}`: what is on the screen of this device, or whose answer a shortcut waits for there. Null for nothing or without
+  the user. While its stream is open, nothing rings about that conversation on any device, but what only another iPhone can do. It rings once the
+  user has left, if it is still unread or unanswered. When the stream was cut without a null before, the others wait three seconds for it to come back.
   An incognito conversation counts too. It has no `read_through`: an answer that was on a screen never rings.
 
 ## Following

@@ -116,6 +116,44 @@ extension Message {
     public var words: String { kind == .event || id.hasSuffix("-answer") ? text.inUserWords : text }
 }
 
+extension Client {
+    /// How a turn ended, when it is not by an answer.
+    public func outcome(of answer: Message) -> String {
+        let backend = backends.first { $0.name == answer.backend }
+        switch answer.status {
+        case .stopped: return String(localized: "Arrêté", bundle: .module)
+        case .interrupted: return String(localized: "Coupé par un redémarrage du serveur", bundle: .module)
+        default: break
+        }
+        return switch answer.failure {
+        case .quota: String(localized: "Limite de \(backend?.label ?? Backend.name(answer.backend ?? "")) atteinte", bundle: .module)
+        case .login where backend?.providers == true: String(localized: "Ce fournisseur refuse la connexion", bundle: .module)
+        case .login: String(localized: "Ce moteur est déconnecté", bundle: .module)
+        case .timeout: String(localized: "L’agent a mis trop de temps", bundle: .module)
+        default: String(localized: "L’agent n’a pas pu répondre", bundle: .module)
+        }
+    }
+}
+
+extension NoAnswer {
+    /// Shown out of the app, maybe on the lock screen: nothing that anyone wrote.
+    @MainActor public func words(_ client: Client) -> String {
+        switch self {
+        case .notSent: return String(localized: "Ta demande n’est pas encore partie. Elle partira toute seule, et une notification te dira quand la réponse est là.", bundle: .module)
+        case .refused: return String(localized: "Le serveur n’a pas voulu de ta demande. Ouvre la discussion pour réessayer.", bundle: .module)
+        case .asks: return String(localized: "L’agent attend ta réponse. Ouvre Suba pour la lui donner.", bundle: .module)
+        case .works: return String(localized: "L’agent travaille encore. Une notification te dira quand il aura fini.", bundle: .module)
+        case .over(let answer):
+            let comesBack = answer.retryAt == nil ? "" : String(localized: " : la réponse viendra toute seule", bundle: .module)
+            return "\(client.outcome(of: answer))\(comesBack)."
+        case .nothing: return String(localized: "Il n’y a aucune réponse à lire.", bundle: .module)
+        case .wordless: return String(localized: "La réponse n’a pas de texte. Ouvre Suba pour la voir.", bundle: .module)
+        case .locked: return String(localized: "Cette discussion est verrouillée. Ouvre Suba pour la lire.", bundle: .module)
+        case .gone: return String(localized: "Ce que tu as choisi n’est plus sur le serveur. Modifie ton raccourci.", bundle: .module)
+        }
+    }
+}
+
 extension Conversation {
     /// Its title, as the user reads it.
     public var name: String { title.inUserWords }

@@ -92,6 +92,15 @@ extension Store {
         try database.read(Self.catalog)
     }
 
+    func task(_ id: String) throws -> ScheduledTask? {
+        try database.read { try Self.objects($0, "SELECT json FROM tasks WHERE id = ?", [id]).first }
+    }
+
+    /// All its runs are in a conversation that is locked, and has its name.
+    public func isLocked(_ task: ScheduledTask) throws -> Bool {
+        try !task.hasRuns && task.conversation.flatMap(conversation)?.locked == true
+    }
+
     func catalogs() -> AsyncValueObservation<Catalog> {
         ValueObservation.tracking(Self.catalog).removeDuplicates().values(in: database)
     }

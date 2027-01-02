@@ -87,7 +87,9 @@ struct AgentEntity: AppEntity {
 struct AgentQuery: EnumerableEntityQuery {
     @MainActor func allEntities() async -> [AgentEntity] { Quick.app?.agents ?? [] }
 
+    /// One that was deleted keeps its place: left out, iOS would run the intent as if nobody had been chosen.
     func entities(for ids: [String]) async -> [AgentEntity] {
-        await allEntities().filter { ids.contains($0.id) }
+        let agents = await allEntities()
+        return ids.map { id in agents.first { $0.id == id } ?? AgentEntity(id: id, name: String(localized: "Agent introuvable")) }
     }
 }

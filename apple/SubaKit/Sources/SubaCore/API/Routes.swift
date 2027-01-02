@@ -46,6 +46,14 @@ extension API {
         try await call(.get, "/bootstrap")
     }
 
+    /// The last change of a conversation or a task. Nothing says only that, and the `rev` of the whole also counts what the stream never tells.
+    func lastChange() async throws -> Store.Place {
+        struct Dated: Decodable { var rev: Int }
+        struct Everything: Decodable { var epoch: String, conversations: [Dated], tasks: [Dated] }
+        let now = try Wire.decode(Everything.self, from: await call(.get, "/bootstrap", timeout: 10))
+        return Store.Place(epoch: now.epoch, revision: (now.conversations + now.tasks).map(\.rev).max() ?? 0)
+    }
+
     /// Where a message of the user goes: it waits for the end of the answer being written. Not in the body: a server from before that
     /// refuses the keys that it does not know, and lets the message join the answer.
     static func sending(to conversation: String) -> String { "/conversations/\(conversation)/messages?hold=1" }

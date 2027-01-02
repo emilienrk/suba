@@ -21,6 +21,8 @@ final class AppModel {
 
     /// How many things are being done with the server while the app may not be on the screen. See `wake`.
     @ObservationIgnored var awake = 0
+    /// How many of them are for a shortcut, which may take longer. See `waitAwake`.
+    @ObservationIgnored var waiting = 0
     @ObservationIgnored private var leftAt: Date?
     @ObservationIgnored private var background = UIBackgroundTaskIdentifier.invalid
     @ObservationIgnored private let logger = Logger(subsystem: "suba", category: "app")

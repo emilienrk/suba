@@ -11,16 +11,20 @@ public struct SubAgent: Identifiable, Equatable, Sendable {
 
     public var id: String { conversation.id }
 
-    /// It waits for the user. After ten minutes it goes on without the answer, and the question stays.
-    public var isAsking: Bool { answer?.blocks.contains { $0.open && Self.questions.contains($0.type) } == true }
+    public var isAsking: Bool { answer?.isAsking == true }
 
-    private static let questions = ["question", "phone", "approval"]
+    fileprivate static let questions = ["question", "phone", "approval"]
 
     /// The same, for the message `m`.
     static let asks = """
         EXISTS (SELECT 1 FROM json_each(m.json, '$.blocks') b WHERE b.value ->> '$.open'
             AND b.value ->> '$.type' IN (\(questions.map { "'\($0)'" }.joined(separator: ", "))))
         """
+}
+
+extension Message {
+    /// Its agent waits for the user. After ten minutes it goes on without the answer, and the question stays.
+    var isAsking: Bool { blocks.contains { $0.open && SubAgent.questions.contains($0.type) } }
 }
 
 extension Store {

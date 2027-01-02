@@ -390,6 +390,9 @@ async def test_silence_leaves_nothing(suba: Harness) -> None:
     assert (done["last"]["result"], done["last"]["message"]) == ("succeeded", None)
     assert done["conversation"] is None and not suba.store.everything()["conversations"] and suba.store.expired()
     await suba.until(lambda: not runs(suba))
+    # A shortcut that waits for its end never takes this answer for something to read.
+    ends = [row["last"] for event in suba.app.log for row in event.data.get("tasks", ()) if row["last"].get("result") == "succeeded"]
+    assert ends and all(end["message"] is None for end in ends)
     # A task that had something to say before still leads there.
     client, task = await suba.client(), add(suba, "SAY news")
     first = (await ran(suba, task))["conversation"]

@@ -38,6 +38,12 @@ import Testing
         #expect(SpokenText.passages("```\nls\n```").isEmpty && SpokenText.passages("").isEmpty)
     }
 
+    /// Another app may look for an address or a command in it.
+    @Test func inOnePieceForAnotherApp() {
+        #expect(SpokenText.whole("## Fait\n\nVoir **ici** : https://restic.net/x\n\n- un\n- deux\n\n```sh\nls -l\n```") ==
+            "Fait\nVoir ici : https://restic.net/x\nun\ndeux\nls -l")
+    }
+
     @Test(arguments: Samples.answers.map(\.name))
     func aRealAnswer(name: String) {
         let passages = SpokenText.passages(Samples.answer(name))

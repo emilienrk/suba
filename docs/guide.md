@@ -229,6 +229,25 @@ On the iPhone only:
 - Notifications that you answer in place, and Live Activities that follow an answer on the lock screen, with what the agent says between two actions.
 - Widgets, controls and Siri shortcuts to start a conversation, dictate or send a photo. The Action button can run them.
 - The share sheet, to send something from another app.
+- Actions for the app Raccourcis, which do not open the app:
+
+| | |
+|---|---|
+| **Demander à un agent** | Sends a request, with a text or files to read if you want, in a new conversation or in one that you choose. |
+| **Lancer une tâche** | Runs one of your [tasks](#scheduled-tasks) now. |
+| **Dernière réponse** | Of a task, an agent or a conversation. It stays unread. |
+
+Each one gives the text of the answer, without its Markdown, to the next action. For example, in an automation: when CarPlay connects, **Lancer une
+tâche** "My mails", then **Énoncer le texte**. Keep the work in the task: an agent can change it, and the shortcut stays as it is.
+
+- **With Attendre la réponse**, which is on at first, the next action has what it needs. What the shortcut gets counts as read, and the iPhone does not
+  ring for it. Turn it off to only give something to an agent.
+- **When there is no answer**, the shortcut stops and says why: the agent asks you something, it failed, or iOS did not leave it enough time. The agent
+  goes on then, even if you stop the shortcut, and a notification tells you the rest.
+- **They work with the iPhone locked**, so that an automation can read an answer to you. They never show it themselves, but whoever says the name of
+  your shortcut to Siri hears what it reads. **Autoriser l’exécution en mode verrouillé**, in the details of the shortcut, turns that off.
+- A locked conversation cannot be chosen. One that you lock later gives nothing once your iPhone has heard of it, but Raccourcis keeps its title
+  in your shortcut.
 
 ## Agents
 

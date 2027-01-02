@@ -15,7 +15,7 @@ struct OutcomeView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: symbol)
+            Label(model.client.outcome(of: row.message), systemImage: symbol)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(isLimit ? Palette.text : row.message.status == .failed ? Palette.danger : Palette.muted)
             if isLimit {
@@ -88,31 +88,12 @@ struct OutcomeView: View {
     /// The subscription has no room left: nothing is broken.
     private var isLimit: Bool { row.message.status == .failed && row.message.failure == .quota }
 
-    private var engine: String {
-        let name = row.message.backend ?? ""
-        return model.client.backends.first { $0.name == name }?.label ?? Backend.name(name)
-    }
-
     private var symbol: String {
         switch row.message.status {
         case _ where isLimit: "hourglass"
         case .stopped: "stop.circle"
         case .interrupted: "bolt.slash"
         default: "exclamationmark.triangle"
-        }
-    }
-
-    private var title: LocalizedStringKey {
-        switch row.message.status {
-        case .stopped: "Arrêté"
-        case .interrupted: "Coupé par un redémarrage du serveur"
-        default:
-            switch row.message.failure {
-            case .quota: "Limite de \(engine) atteinte"
-            case .login: model.client.backends.first { $0.name == row.message.backend }?.providers == true ? "Ce fournisseur refuse la connexion" : "Ce moteur est déconnecté"
-            case .timeout: "L’agent a mis trop de temps"
-            default: "L’agent n’a pas pu répondre"
-            }
         }
     }
 }

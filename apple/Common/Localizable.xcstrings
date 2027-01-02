@@ -111,6 +111,9 @@
     "%@ t’écoute" : {
 
     },
+    "%@ travaille" : {
+
+    },
     "%@ travaille en ce moment. Arrête-le d’abord." : {
 
     },
@@ -289,6 +292,9 @@
     "Agent" : {
 
     },
+    "Agent introuvable" : {
+
+    },
     "Agent neutre" : {
 
     },
@@ -431,6 +437,9 @@
 
     },
     "Attend ta réponse" : {
+
+    },
+    "Attendre la réponse" : {
 
     },
     "Au travail" : {
@@ -595,9 +604,6 @@
     "Ce fournisseur n’existe plus." : {
 
     },
-    "Ce fournisseur refuse la connexion" : {
-
-    },
     "Ce Mac" : {
 
     },
@@ -608,9 +614,6 @@
 
     },
     "Ce Mac n’est relié à aucun serveur" : {
-
-    },
-    "Ce moteur est déconnecté" : {
 
     },
     "Ce n’est pas ce qui sert en ce moment : rien ne change pour tes agents." : {
@@ -657,6 +660,9 @@
 
     },
     "Cet iPhone est déjà relié" : {
+
+    },
+    "Cet iPhone n’est pas relié à ton serveur, ou il vient de redémarrer. Déverrouille-le, puis ouvre Suba." : {
 
     },
     "Cet iPhone ne sait pas écrire cette langue : ce sera un vocal." : {
@@ -788,6 +794,9 @@
     "Consignes" : {
 
     },
+    "Contenu" : {
+
+    },
     "Contexte" : {
 
     },
@@ -810,9 +819,6 @@
 
     },
     "Copier la sélection" : {
-
-    },
-    "Coupé par un redémarrage du serveur" : {
 
     },
     "Coupée %@ par un redémarrage du serveur" : {
@@ -845,6 +851,9 @@
     "Date" : {
 
     },
+    "De qui" : {
+
+    },
     "Déconnecté" : {
 
     },
@@ -869,6 +878,18 @@
     "Délier %@ ?" : {
 
     },
+    "Demande" : {
+
+    },
+    "Demander ${text} à ${agent}" : {
+
+    },
+    "Demander ${text} dans ${conversation}" : {
+
+    },
+    "Demander à un agent" : {
+
+    },
     "Demander une modification" : {
 
     },
@@ -876,6 +897,12 @@
 
     },
     "Dernier message dans la liste" : {
+
+    },
+    "Dernière réponse" : {
+
+    },
+    "Dernière réponse de ${source}" : {
 
     },
     "Des lettres sans accent, des chiffres et « _ »." : {
@@ -902,6 +929,9 @@
     "Discussion" : {
 
     },
+    "Discussion introuvable" : {
+
+    },
     "Discussion privée" : {
 
     },
@@ -918,6 +948,9 @@
 
     },
     "Documents" : {
+
+    },
+    "Donne le texte de la dernière réponse d’un agent, d’une discussion ou d’une tâche à l’action suivante." : {
 
     },
     "Dossier" : {
@@ -1024,6 +1057,9 @@
 
     },
     "Envoie ce que tu as dit, ou annule." : {
+
+    },
+    "Envoie une demande sans ouvrir l’app, et donne le texte de la réponse à l’action suivante." : {
 
     },
     "Envoyé %@" : {
@@ -1333,12 +1369,6 @@
     "L’agent a déjà reçu ce message." : {
 
     },
-    "L’agent a mis trop de temps" : {
-
-    },
-    "L’agent n’a pas pu répondre" : {
-
-    },
     "L’agent n’attend plus cette réponse." : {
 
     },
@@ -1372,6 +1402,9 @@
     "La clé reste sur ton Mac." : {
 
     },
+    "La dernière réponse de qui ?" : {
+
+    },
     "La dictée se télécharge, une seule fois" : {
 
     },
@@ -1399,7 +1432,13 @@
     "Lance `suba pair` sur ton serveur." : {
 
     },
+    "Lance maintenant une de tes tâches, et peut attendre ce qu’elle écrit." : {
+
+    },
     "Lancée %@" : {
+
+    },
+    "Lancer ${task}" : {
 
     },
     "Lancer des sous-agents" : {
@@ -1409,6 +1448,9 @@
 
     },
     "Lancer maintenant" : {
+
+    },
+    "Lancer une tâche" : {
 
     },
     "Langue de la dictée" : {
@@ -1535,9 +1577,6 @@
 
     },
     "Lieu : %@" : {
-
-    },
-    "Limite de %@ atteinte" : {
 
     },
     "Lire ma mémoire" : {
@@ -1751,6 +1790,9 @@
     "Orange" : {
 
     },
+    "Origine de la réponse" : {
+
+    },
     "Outils" : {
 
     },
@@ -1931,6 +1973,9 @@
     "Pour ce qui compte, il te demande chaque fois. Il ne voit ni tes discussions verrouillées, ni la valeur de tes secrets." : {
 
     },
+    "Pour continuer une discussion, avec son agent." : {
+
+    },
     "Pour en ajouter, demande-le dans une discussion : « demain à 18 h, rappelle-moi d’appeler Paul »." : {
 
     },
@@ -1955,7 +2000,13 @@
     "Quand" : {
 
     },
+    "Que veux-tu demander ?" : {
+
+    },
     "Quel fournisseur ?" : {
+
+    },
+    "Quelle tâche ?" : {
 
     },
     "Quelques minutes. Tu peux quitter cette page." : {
@@ -2111,6 +2162,9 @@
     "Répondre à la question" : {
 
     },
+    "Réponse" : {
+
+    },
     "Reprend à %@" : {
 
     },
@@ -2205,6 +2259,9 @@
 
     },
     "Sa valeur est effacée du serveur. Ce qui s’en sert ne marchera plus." : {
+
+    },
+    "Sans choix, l’agent par défaut, dans une nouvelle discussion." : {
 
     },
     "Sans choix, l’agent par défaut." : {
@@ -2358,6 +2415,15 @@
 
     },
     "Ta réponse n’est pas encore partie. Elle partira toute seule." : {
+
+    },
+    "Tâche" : {
+
+    },
+    "Tâche introuvable" : {
+
+    },
+    "Tâche verrouillée" : {
 
     },
     "Tâches" : {
@@ -2540,6 +2606,9 @@
     "Un agent peut ranger tes discussions et tes fichiers, créer d’autres agents ou changer les réglages." : {
 
     },
+    "Un agent travaille" : {
+
+    },
     "Un bloc par abonnement, avec ses propres limites. Rien n’est additionné." : {
 
     },
@@ -2559,6 +2628,9 @@
 
     },
     "Un problème" : {
+
+    },
+    "Un texte ou un lien à lire, que l’agent ne prend pas pour une demande de ta part." : {
 
     },
     "Un vocal, sans texte" : {

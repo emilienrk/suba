@@ -36,6 +36,9 @@ public final class Client {
 
     /// The conversation before the eyes of the user, here: no device rings about it.
     @ObservationIgnored public var shown: String? { didSet { if shown != oldValue { sayShown() } } }
+    /// The conversations whose answer goes to a shortcut, by request. The server takes one for a conversation on the screen: nothing rings about
+    /// it, unless it is still unread once nobody waits any more, or once the app is dead. It only knows of one at a time: another may ring.
+    @ObservationIgnored var awaited: [String: String] = [:] { didSet { if awaited != oldValue { sayShown() } } }
     @ObservationIgnored private var saying: Task<Void, Never>?
 
     /// The user has just sent a message, in this conversation.
@@ -204,13 +207,17 @@ public final class Client {
     /// It is on the screen at once, and leaves when it can. It throws when there is no room left on the iPhone.
     ///
     /// The files leave after it. The conversation keeps its own copies: `attachments` can be erased as soon as this returns.
-    public func send(_ message: OutgoingMessage, with attachments: [Attachment] = [], to conversation: String, at date: Date = .now) throws {
+    ///
+    /// `isTyped`: these are the words of its field, which is then empty.
+    public func send(
+        _ message: OutgoingMessage, with attachments: [Attachment] = [], to conversation: String, at date: Date = .now, isTyped: Bool = true
+    ) throws {
         var message = message
         if !attachments.isEmpty {
             message.files = attachments.map(\.file)
             try uploads.keep(attachments)
         }
-        try store.send(message, to: conversation, at: date)
+        try store.send(message, to: conversation, at: date, isTyped: isTyped)
         showWaiting(attachments.map(\.id))
         sendWaiting()
         onSend?(conversation)
@@ -224,7 +231,7 @@ public final class Client {
     /// In order, or the server could keep the one before. An older server does not know of it, and it is only a comfort.
     private func sayShown() {
         guard isConnected else { return }
-        saying = Task { [api, shown, saying] in
+        saying = Task { [api, shown = shown ?? awaited.values.first, saying] in
             await saying?.value
             try? await api.show(shown)
         }
@@ -339,6 +346,19 @@ public final class Client {
         case .removed:
             isRemoved = true
         }
+    }
+
+    /// Returns once the conversations and the tasks are here as the server had them when this was called. False without a connection: they are as
+    /// this device last knew them. Throws when the server refuses, such as a device that was removed.
+    @discardableResult
+    public func catchUp() async throws -> Bool {
+        let now: Store.Place
+        do { now = try await api.lastChange() } catch where error.isPassing { return false }
+        let isHere = await store.reaches(.seconds(10)) { store in
+            (try? store.place()).flatMap(\.self).map { $0.epoch == now.epoch && $0.revision >= now.revision } ?? false
+        }
+        guard isHere else { throw URLError(.timedOut) }  // one may have been locked: what is here is known to be old
+        return true
     }
 
     private func followNetwork() async {

@@ -21,7 +21,7 @@ extension Store {
     // MARK: What the user does
 
     /// It is on the screen at once, and leaves when it can. The first message of a conversation makes it, here as there.
-    public func send(_ message: OutgoingMessage, to conversation: String, at date: Date = .now) throws {
+    public func send(_ message: OutgoingMessage, to conversation: String, at date: Date = .now, isTyped: Bool = true) throws {
         try database.write { db in
             var message = message
             // For the server too, in case it does not know the conversation, or not any more.
@@ -34,7 +34,7 @@ extension Store {
             try Self.adoptOrphans(db)
             try Self.edit(db, conversation)
             // A voice note leaves what is being written beside it.
-            if !message.text.isEmpty {
+            if isTyped, !message.text.isEmpty {
                 try db.execute(sql: "DELETE FROM drafts WHERE conversation_id = ?", arguments: [conversation])
             }
         }
