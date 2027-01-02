@@ -29,19 +29,11 @@ final class Registration {
     }
 
     private func send(_ token: Data, isKnown: Bool) async {
-        let push = DeviceChanges.Push(token: token.map { String(format: "%02x", $0) }.joined(), environment: Self.environment)
+        let push = DeviceChanges.Push(token)
         let words = "\(push.token) \(push.environment) \(client.api.pairing.device)"
         guard !isKnown || UserDefaults.standard.string(forKey: Self.sent) != words else { return }
         guard (try? await client.api.changeDevice(client.api.pairing.device, DeviceChanges(push: push))) != nil else { return }
         UserDefaults.standard.set(words, forKey: Self.sent)
-    }
-
-    private static var environment: DeviceChanges.Push.Environment {
-        #if targetEnvironment(simulator)
-        .development  // signed for nobody
-        #else
-        .init(profile: Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision").flatMap { try? Data(contentsOf: $0) })
-        #endif
     }
 
     /// iOS asks only once, so not before the user has something to expect.

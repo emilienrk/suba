@@ -42,6 +42,8 @@ import Testing
     @Test func inOnePieceForAnotherApp() {
         #expect(SpokenText.whole("## Fait\n\nVoir **ici** : https://restic.net/x\n\n- un\n- deux\n\n```sh\nls -l\n```") ==
             "Fait\nVoir ici : https://restic.net/x\nun\ndeux\nls -l")
+        // A shortcut that acts on each line.
+        #expect(SpokenText.whole("dire: 20 minutes de trajet\nminuteur: 20\nmusique: Route") == "dire: 20 minutes de trajet\nminuteur: 20\nmusique: Route")
     }
 
     @Test(arguments: Samples.answers.map(\.name))

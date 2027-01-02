@@ -114,6 +114,7 @@ class Approval:
 SHOWN: dict[str, Any] = {"checklist": Checklist, "buttons": Buttons, "form": Form, "album": Album, "chart": Chart,
                          "secret": Secret}
 _KINDS: dict[str, Any] = {**SHOWN, "question": Question, "phone": Phone}
+ASKING = ("question", "phone", "approval")  # the agent waits for their answer, in the middle of its work
 WAKING = ("buttons", "form")  # their answer is for the agent, and so it wakes it
 
 

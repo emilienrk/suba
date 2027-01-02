@@ -10,9 +10,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from . import agents, context, prompts, reports
-from .asking import KINDS
 from .attachments import FileProblem, NewFile
-from .blocks import SHOWN
+from .blocks import ASKING, SHOWN
 from .events import Event, Events
 from .run import Action, Failure, Observer
 from .store import Agent, Block, Message, Session, Step, Store, Taken
@@ -288,7 +287,7 @@ class ChatTurn:
                 with self._store.write():
                     self._end_session(running.overlapped)
                     if self._turn.stopped:
-                        self._store.close_blocks(self._answer.id, KINDS)
+                        self._store.close_blocks(self._answer.id, ASKING)
                     self._store.add_files(self._answer.id, files)
                     chief = self._finish(outcome(self._turn), self._take_title(text),
                                          model=self._turn.run.context.model, failure=failure,

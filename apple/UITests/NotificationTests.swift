@@ -150,8 +150,8 @@ final class NotificationTests: NoticeCase {
         _ = try await other.sendIncognito(OutgoingMessage(text: "SAY \(word)"), to: conversation)
         let banner = try need(banner("Une réponse est prête."), "the notification", 15)
         try shoot("hidden")
-        // Neither its words nor its title were given to Apple.
-        let sent = try sent().dropFirst(before)
+        // Neither its words nor its title were given to Apple. The widget is only told to ask the server.
+        let sent = try sent().dropFirst(before).filter { !$0.contains(#"{"aps": {"content-changed": true}}"#) }
         XCTAssert(!sent.isEmpty && sent.allSatisfy { !$0.contains(word) && $0.contains("HIDDEN_ANSWER") }, "\(sent)")
         XCTAssertFalse(banner.label.contains(word))
         banner.tap()

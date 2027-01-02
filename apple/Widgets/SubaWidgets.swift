@@ -9,6 +9,7 @@ struct SubaWidgets: WidgetBundle {
         QuickWidget()
         QuickCircle()
         QuotaWidget()
+        GlanceWidget()
         QuickControl<NewConversationIntent>()
         QuickControl<DictateIntent>()
         QuickControl<SendPhotoIntent>()

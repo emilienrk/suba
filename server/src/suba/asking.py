@@ -9,7 +9,6 @@ from . import prompts
 from .store import Block, Store
 
 WAIT_S = 600.0
-KINDS = ("question", "phone", "approval")
 
 Work = Callable[[], Coroutine[Any, Any, str]]
 

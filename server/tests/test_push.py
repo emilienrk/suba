@@ -37,7 +37,8 @@ class FakeApple:
     def _answer(self, request: httpx.Request) -> httpx.Response:
         self.sent.append((request, json.loads(request.content)))
         if self.refuses:
-            return httpx.Response(self.refuses[0], json={"reason": self.refuses[1]})
+            status, reason = self.refuses
+            return httpx.Response(status, json={"reason": reason}) if reason else httpx.Response(status, text="<html>")
         return httpx.Response(200)
 
     def alerts(self) -> list[dict[str, Any]]:
@@ -155,15 +156,16 @@ async def test_what_fits_is_not_cut(suba: Harness, apple: FakeApple) -> None:
 async def test_a_token_that_apple_refuses_is_forgotten(suba: Harness, apple: FakeApple) -> None:
     await suba.start()
     client = await paired(suba)
-    apple.refuses = (500, "InternalServerError")
-    await suba.exchange("hello")
-    await suba.until(lambda: len(apple.sent) == 1)
-    assert suba.store.device(client.device).push  # type: ignore[union-attr]
+    for count, refusal in enumerate([(500, "InternalServerError"), (503, "")], 1):
+        apple.refuses = refusal
+        await suba.exchange("hello")
+        await suba.until(lambda count=count: len(apple.sent) == count)  # type: ignore[misc]
+        assert suba.store.device(client.device).push  # type: ignore[union-attr]
     apple.refuses = (410, "Unregistered")
     await suba.exchange("hello")
     await suba.until(lambda: not suba.store.device(client.device).push)  # type: ignore[union-attr]
     await suba.exchange("hello")
-    assert len(apple.sent) == 2
+    assert len(apple.sent) == 3
 
 
 async def test_an_iphone_paired_twice_is_told_once(suba: Harness, apple: FakeApple) -> None:

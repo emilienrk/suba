@@ -39,6 +39,7 @@ Everything else needs `Authorization: Bearer <token>`, but the parts of files an
   the user. While its stream is open, nothing rings about that conversation on any device, but what only another iPhone can do. It rings once the
   user has left, if it is still unread or unanswered. When the stream was cut without a null before, the others wait three seconds for it to come back.
   An incognito conversation counts too. It has no `read_through`: an answer that was on a screen never rings.
+- `POST /glance` `{"token", "environment"}`: what the widgets of this device show. See [Widgets](#widgets).
 
 ## Following
 
@@ -158,8 +159,8 @@ that, once. Only `why` comes from the agent: show it as its words.
 **Task**: `id`, `rev`, `agent` (null: the default one), `conversation`, `name`, `schedule`, `prompt`, `command` or
 `text`, `next_run`, `once`, `own`, `over`, `done_at`, `rings`, `builtin`, `runs`, `last: {started_at, backend, result, message}`.
 
-- `schedule` is a cron expression, a date (`once`), or `@ondemand`. A task on demand runs only with `POST /tasks/{id}/run`
-  and ignores `paused`. Give it a date or cron to schedule it again. `next_run` is null on demand, while paused, or after a one-off run.
+- `schedule` is a cron expression, a date (`once`), or `@ondemand`. Nothing but the user or an agent starts a task
+  on demand, and it ignores `paused`. Give it a date or cron to schedule it again. `next_run` is null on demand, while paused, or after a one-off run.
 - One of three is not empty. `prompt` wakes an agent. `command` runs a script. `text` is a reminder, sent as it is at its
   time, without any agent.
 - `runs` is `apart` (by default, but for a reminder): each run has a conversation of its own, with the task's name as its title, and writing
@@ -328,3 +329,23 @@ A Live Activity gets `content-state`: `status`, `actions`, `started_at`, `messag
 options}` while one is open, and otherwise `said`, the last thing that the agent said before it went on working (200
 characters, without its Markdown, and not when the content is hidden). It ends with the turn and leaves the lock screen
 at once, or after 15 minutes when the turn was `stopped`. That of a message that is deleted ends at once.
+
+## Widgets
+
+`POST /glance` answers what waits for the user: `questions`, `work` and `unread`, each with a `count` and the `first` eight, the
+latest first. Each of these has `conversation`, `title` and `agent`.
+
+- `questions` are the open blocks of the types `question`, `phone` and `approval`, with `message`, `block` and `type`. They wait as
+  long as nobody answers, and the agent gets no other message of the user. Only a `question` has its `text` (300 characters) and
+  its `options` (120 each): the others have to be read whole, with their message. That of a sub-agent is there too, in its own
+  conversation.
+- `work` has the conversations whose agent works, or a sub-agent of theirs, since `at`. One that waits for an answer does not count.
+- `unread` counts like the badge. `at` is the date of the last thing that came.
+
+A locked conversation only counts, as they all do with `hide`. An incognito one does not even count.
+
+`token` is Apple's for the widgets (`WidgetPushHandler`), which is not that of `push`, and `environment` is the same as there. The
+server then sends `{"aps": {"content-changed": true}}`, of the type `widgets`, when what this device was last given is not true any
+more, unless its stream is open: three seconds after the change, and five minutes at least after the one before, but for a question
+or for what has just been hidden. iOS promises nothing: the widget also asks from time to time. Without a `token`, or after a week
+without a request, the server forgets the one that it had.

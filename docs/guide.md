@@ -227,6 +227,8 @@ On the iPhone only:
 
 
 - Notifications that you answer in place, and Live Activities that follow an answer on the lock screen, with what the agent says between two actions.
+- A widget, **Ce qui t’attend**: the questions of your agents, which you answer from there, those that work, and what is new. It is also on
+  the lock screen. An agent waits ten minutes for an answer, and its question stays there until you give one or write in the conversation.
 - Widgets, controls and Siri shortcuts to start a conversation, dictate or send a photo. The Action button can run them.
 - The **Quotas** widget, on the home screen and on the lock screen: what is left of a subscription, and when it starts again. The limit
   with the least left comes first. It shows the subscription of your default agent, or the one that you choose with a long press. It asks
@@ -391,7 +393,8 @@ push: {key: ~/.suba/apns.p8, key_id: ABC1234567, team_id: DEF1234567, topic: you
 ```
 
 `topic` is the bundle identifier that you [chose for the app](#build-and-test). The server sends the notifications straight to Apple.
-**Masquer le contenu**, in **Réglages › Notifications**, keeps their words on your server. A locked conversation always does.
+**Masquer le contenu**, in **Réglages › Notifications**, keeps their words on your server, and those of the widget. A locked conversation
+always does.
 
 ## Voice
 

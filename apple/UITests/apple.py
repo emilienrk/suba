@@ -2,8 +2,8 @@
 
     cd server && PYTHONPATH=. uv run python ../apple/UITests/apple.py PORT SIMULATOR
 
-It says where its folder is, for SUBA_TRIAL_FOLDER. There, `apple.jsonl` keeps all that Apple received, the Live Activities too:
-simctl has no way to give those to a simulator. While a file `apple.off` is there, nothing is shown."""
+It says where its folder is, for SUBA_TRIAL_FOLDER. There, `apple.jsonl` keeps all that Apple received, the Live Activities and the
+widgets too: simctl has no way to give those to a simulator. While a file `apple.off` is there, nothing is shown."""
 
 import asyncio
 import json
@@ -36,7 +36,7 @@ class Apple(httpx.AsyncBaseTransport):
                                   ensure_ascii=False) + "\n")
         if len(request.content) > 4096:
             return httpx.Response(413, json={"reason": "PayloadTooLarge"})
-        if kind != "liveactivity" and not (self._folder / "apple.off").exists():
+        if kind not in ("liveactivity", "widgets") and not (self._folder / "apple.off").exists():
             process = await asyncio.create_subprocess_exec("xcrun", "simctl", "push", self._simulator, APP, "-", env=self._environment,
                                                            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL)
             await process.communicate(request.content)

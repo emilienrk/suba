@@ -400,6 +400,15 @@ UPDATE clock SET rev = rev + 1;
 UPDATE agents SET rev = (SELECT rev FROM clock);
 -- 1: that first message. The app is not given its text.
 ALTER TABLE messages ADD COLUMN opening INTEGER NOT NULL DEFAULT 0;
+""", """\
+-- The iPhones that have a widget, and what Apple needs for iOS to draw it again. See glance.py.
+CREATE TABLE widgets (
+    device_id   TEXT PRIMARY KEY REFERENCES devices (id) ON DELETE CASCADE,
+    token       TEXT NOT NULL UNIQUE,
+    environment TEXT NOT NULL,
+    shown       TEXT NOT NULL,                  -- a digest of what it shows
+    read_at     REAL NOT NULL                   -- when it last asked for that
+) STRICT, WITHOUT ROWID;
 """)
 
 

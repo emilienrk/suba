@@ -280,6 +280,12 @@
 			path = Extensions.entitlements;
 			sourceTree = "<group>";
 		};
+		C0AA00000000000000000120 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.entitlements;
+			path = Widgets.entitlements;
+			sourceTree = "<group>";
+		};
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -411,6 +417,7 @@
 				A85AB386FFB0A5BA48B32CB4,
 				4BF213466C8E1BA88A73532D,
 				07FF4D9384066805EB263B56,
+				C0AA00000000000000000120,
 				C0AA0000000000000000010F,
 				C0AA00000000000000000110,
 			);
@@ -918,7 +925,7 @@
 		61B4E338260C5BF36E902282 = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Config/Extensions.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Config/Widgets.entitlements;
 				INFOPLIST_FILE = "Config/Widgets-Info.plist";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SUBA_BUNDLE_ID).widgets";
 				SKIP_INSTALL = YES;
@@ -957,7 +964,7 @@
 		E8A2BD1E98787E3E907645AF = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = Config/Extensions.entitlements;
+				CODE_SIGN_ENTITLEMENTS = Config/Widgets.entitlements;
 				INFOPLIST_FILE = "Config/Widgets-Info.plist";
 				PRODUCT_BUNDLE_IDENTIFIER = "$(SUBA_BUNDLE_ID).widgets";
 				SKIP_INSTALL = YES;

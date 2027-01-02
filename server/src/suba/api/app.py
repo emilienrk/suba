@@ -59,6 +59,12 @@ class DeviceChanges:
 
 
 @dataclass
+class WidgetsToken:
+    token: str = ""
+    environment: Literal["production", "development"] = "production"
+
+
+@dataclass
 class SentMessage:
     id: str
     text: str = ""
@@ -269,6 +275,7 @@ class Api:
             route("PATCH", "/devices/{id}", self.change_device),
             route("DELETE", "/devices/{id}", self.remove_device),
             route("PUT", "/shown", self.show),
+            route("POST", "/glance", self.glance),
             route("GET", "/bootstrap", self.bootstrap),
             route("GET", "/stream", self.stream),
             route("PATCH", "/conversations", self.change_conversations),
@@ -364,6 +371,10 @@ class Api:
     async def show(self, request: Request) -> Response:
         self._service.show(request.state.device, (await _body(request, Shown)).conversation)
         return _reply(request, {})
+
+    async def glance(self, request: Request) -> Response:
+        body = await _body(request, WidgetsToken)
+        return _reply(request, self._service.glance(request.state.device, body.token, body.environment))
 
     # ── conversations ──
 

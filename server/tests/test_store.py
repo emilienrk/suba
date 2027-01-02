@@ -122,7 +122,9 @@ def test_a_database_of_the_first_versions_loses_nothing(tmp_path: Path, monkeypa
         "messages": {"id": "m", "rev": 3, "conversation_id": "c", "position": 1, "role": "user", "status": "done",
                      "text": "look at this", "created_at": 1.0, "finished": 3},
         "files": {"id": "f", "message_id": "m", "n": 0, "kind": "document", "name": "bill.pdf", "mime": "application/pdf",
-                  "size": 3, "info": '{"pages": 2}', "created_at": 1.0}}
+                  "size": 3, "info": '{"pages": 2}', "created_at": 1.0},
+        "devices": {"id": "d", "rev": 4, "name": "iPhone", "public_key": b"key", "created_at": 1.0, "seen_at": 1.0,
+                    "push": '{"token": "abc"}'}}
     for table, row in rows.items():
         database.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
     database.close()
@@ -134,6 +136,7 @@ def test_a_database_of_the_first_versions_loses_nothing(tmp_path: Path, monkeypa
     assert [(one["id"], one["folder"], one["info"]) for one in found] == [("f", None, {"pages": 2})]
     assert store.search("look") and store.everything()["conversations"][0]["context"] == {
         "tokens": 5, "limit": 10, "estimated": False}
+    assert store.widgets(0) == [] and store.devices()[0].push == {"token": "abc"}
 
 
 def test_the_conversations_of_the_tasks_find_them_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

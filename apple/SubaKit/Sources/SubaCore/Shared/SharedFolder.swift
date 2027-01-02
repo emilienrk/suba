@@ -6,6 +6,7 @@ import Foundation
 /// - `snapshot.json`: written by the app, read by the extensions.
 /// - `quotas.json`: written by the app and by the widgets, read by the widgets.
 /// - `inbox/`: written by the share extension, emptied by the app.
+/// - `glance.json`: written by the widget, for when it has no connection. See `Glance.Reading`.
 /// - `choices`: what the user chose in the settings, when an extension needs it too.
 public struct SharedFolder: Sendable {
     public let url: URL
@@ -115,6 +116,7 @@ public struct SharedFolder: Sendable {
     /// The device is not paired any more.
     public func erase() {
         try? FileManager.default.removeItem(at: snapshotFile)
+        forgetGlance()
         try? FileManager.default.removeItem(at: inbox)
         forgetQuotas()
     }

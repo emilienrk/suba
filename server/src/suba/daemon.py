@@ -31,6 +31,7 @@ from .engine import Engine
 from .erasing import Eraser
 from .events import Events
 from .files import remove_all
+from .glance import keep_fresh
 from .google_voice import Budget, Google
 from .incognito import PREFIX, Incognito
 from .paths import Paths
@@ -97,6 +98,7 @@ async def serve(paths: Paths, config: Config, *, rehearsal: bool = False) -> Asy
                 engine.notify = notifier.notify
                 engine.spawn(notifier.follow())
                 engine.spawn(notifier.tidy())
+                engine.spawn(keep_fresh(apple, store, events))
             incognito = Incognito(config, paths, store, events, engine, eraser, vault, apple)
             service.more_states = incognito.states
             comeback = Comeback(store, engine, service)

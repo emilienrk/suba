@@ -448,6 +448,12 @@ extension API {
         _ = try await call(.patch, "/devices/\(id)", body: changes)
     }
 
+    /// What the widgets of this device show. `push` is Apple's token for them: without it, nobody tells them that it has changed.
+    /// `notFound`: the server is older than this.
+    public func glance(push: DeviceChanges.Push?) async throws -> Glance {
+        try Wire.decode(from: await call(.post, "/glance", body: push, timeout: 12))  // iOS does not leave much to a widget
+    }
+
     /// What this device has on its screen. Null: no conversation.
     public func show(_ conversation: String?) async throws {
         _ = try await call(.put, "/shown", body: ["conversation": conversation])

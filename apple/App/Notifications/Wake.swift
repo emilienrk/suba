@@ -36,6 +36,7 @@ extension AppModel {
             // would ring.
             let end = app.beginBackgroundTask()
             await outside.refresh()
+            outside.drawWidget()
             awake -= 1
             if awake == 0, app.applicationState == .background { await client.pause() }
             app.endBackgroundTask(end)

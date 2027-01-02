@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import blocks, prompts, voice
+from . import blocks, glance, prompts, voice
 from .asking import Asking
 from .attachments import MAX_PREVIEW, PART_SIZE, FileProblem, NewFile, clean_name, is_late, missing_after, parts_of
 from .commands import listed, skills
@@ -696,6 +696,15 @@ class Service:
         if values:
             self._store.update_device(identifier, values)
         return next(device for device in self.devices() if device["id"] == identifier)
+
+    def glance(self, device_id: str, token: str, environment: str) -> dict[str, Any]:
+        """What the widgets of this device show. Apple tells them when that changes, if they have a token."""
+        device = self._store.device(device_id)
+        if device is None:
+            raise Refused("unknown_device", "this device is not paired any more")
+        shown = glance.glance(self._store, device)
+        self._store.set_widgets(device_id, token, environment, glance.digest(shown))
+        return shown
 
     def settings(self) -> dict[str, Any]:
         return self._store.settings()

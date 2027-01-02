@@ -69,7 +69,7 @@ class Apple:
                                            content=b'{"aps": {}}')
         except httpx.HTTPError as error:
             return f"Apple cannot be reached: {error!r}"
-        reason = str(answer.json().get("reason", "")) if answer.content else ""
+        reason = _reason(answer)
         return "" if reason == "BadDeviceToken" else f"Apple refuses the key: {reason or answer.status_code}"
 
     def _bearer(self) -> str:
@@ -86,7 +86,7 @@ class Apple:
                    urgent: bool = True, kept: bool = True, collapse: str = "") -> bool:
         """False when Apple does not know this token any more. `kept`: until the iPhone is reachable. Apple keeps a
         single notification for each app, so what does not ring must not be."""
-        topic = self._config.topic + (".push-type.liveactivity" if kind == "liveactivity" else "")
+        topic = self._config.topic + (f".push-type.{kind}" if kind in ("liveactivity", "widgets") else "")
         headers = {"authorization": f"bearer {self._bearer()}", "apns-topic": topic,
                    "apns-push-type": kind, "apns-priority": "10" if urgent else "5",
                    "apns-expiration": str(int(time.time()) + _KEEP_S) if kept else "0"}
@@ -100,9 +100,17 @@ class Apple:
             return True
         if answer.status_code == 200:
             return True
-        reason = answer.json().get("reason", "") if answer.content else ""
+        reason = _reason(answer)
         logger.warning("Apple refused a notification: %s %s", answer.status_code, reason)
         return not (answer.status_code == 410 or reason in ("BadDeviceToken", "DeviceTokenNotForTopic", "ExpiredToken"))
+
+
+def _reason(answer: httpx.Response) -> str:
+    """Why Apple refuses. Empty when it does not say it: a proxy may answer in its place."""
+    try:
+        return str(answer.json().get("reason", ""))
+    except ValueError:
+        return ""
 
 
 def _base64(data: bytes) -> str:
@@ -113,11 +121,11 @@ def _encoded(payload: dict[str, Any]) -> bytes:
     return dumps(payload).encode()
 
 
-def _cut(text: str, limit: int) -> str:
+def cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
     """An answer on one line, without its Markdown."""
     text = re.sub(r"```.*?```", " ", text, flags=re.S)
     text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", text)
@@ -273,20 +281,20 @@ class Notifier:
         if self._hidden(message.conversation_id, device) or conversation is None or agent is None:
             # The app has the words for it, in the user's language.
             return {"aps": {**aps, "alert": {"loc-key": f"HIDDEN_{_CATEGORY[kind]}"}, "category": "HIDDEN"}, **about}
-        body = _plain(message.text)
+        body = plain(message.text)
         if kind == "failed":
             body = message.error
             about["failure"] = message.failure
         if block is not None:
-            about |= {"block": block.id, "options": [_cut(option, _OPTION_CHARS // share)
+            about |= {"block": block.id, "options": [cut(option, _OPTION_CHARS // share)
                                                      for option in block.data.get("options", [])]}
-            body = _plain(str(block.data.get("question") or "")) if kind == "question" else ""
+            body = plain(str(block.data.get("question") or "")) if kind == "question" else ""
             if kind == "phone":
-                about["phone"] = {name: _cut(value, _PHONE_CHARS // share)
+                about["phone"] = {name: cut(value, _PHONE_CHARS // share)
                                   for name, value in block.data.items() if value}
-        alert: dict[str, Any] = {"title": _cut(agent.name, _NAME_CHARS // share),
-                                 "subtitle": _cut(conversation.title, _NAME_CHARS // share)}
-        alert |= {"body": _cut(body, _BODY_CHARS // share)} if body else {"loc-key": _CATEGORY[kind]}
+        alert: dict[str, Any] = {"title": cut(agent.name, _NAME_CHARS // share),
+                                 "subtitle": cut(conversation.title, _NAME_CHARS // share)}
+        alert |= {"body": cut(body, _BODY_CHARS // share)} if body else {"loc-key": _CATEGORY[kind]}
         return {"aps": {**aps, "alert": alert, "category": _CATEGORY[kind]}, **about, "agent": agent.id}
 
     async def _send(self, device: Device, payload: dict[str, Any], collapse: str = "", **how: Any) -> None:
@@ -365,10 +373,10 @@ class Notifier:
                                  "message": answer.id, "hidden": hidden}
         if question is not None:
             state["question"] = {"block": question.id} if hidden else {
-                "block": question.id, "text": _cut(question.data["question"], _QUESTION_CHARS),
-                "options": [_cut(option, 60) for option in question.data["options"][:3]]}
+                "block": question.id, "text": cut(question.data["question"], _QUESTION_CHARS),
+                "options": [cut(option, 60) for option in question.data["options"][:3]]}
         elif not hidden and (said := next((step for step in reversed(steps) if step.kind == "text"), None)):
-            state["said"] = _cut(_plain(said.detail or said.label), _SAID_CHARS)
+            state["said"] = cut(plain(said.detail or said.label), _SAID_CHARS)
         now = int(time.time())
         aps = {"timestamp": now, "event": "end" if over else "update", "content-state": state,
                **({"dismissal-date": now + (_RESUME_S if answer.status == "stopped" else 0)} if over else {})}

@@ -60,7 +60,7 @@ final class AppModel {
         goodbye = nil
         open(credentials)
         client?.resume()
-        WidgetCenter.shared.reloadTimelines(ofKind: QuotaGlance.kind)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// Everything that came from the server is erased from this iPhone.
@@ -74,7 +74,7 @@ final class AppModel {
         Preferences.forgetServer()
         Credentials.erase()
         await client.erase()
-        WidgetCenter.shared.reloadTimelines(ofKind: QuotaGlance.kind)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func open(_ url: URL) {
@@ -100,6 +100,7 @@ final class AppModel {
             Task {
                 // Started by a button of a notification, the app says that it is in the background just before `wake` begins.
                 if awake == 0 { await client.pause() }
+                Notifications.shared.outside?.drawWidget()
                 endBackground()
             }
         default: break

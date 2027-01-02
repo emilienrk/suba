@@ -15,6 +15,8 @@ final class Outside {
     let requests: Requests
     private let replies: Replies
     private var followers: [Task<Void, Never>] = []
+    /// Something has changed since the widget was last drawn.
+    private var isWidgetOld = false
 
     init(_ client: Client) {
         self.client = client
@@ -59,6 +61,8 @@ final class Outside {
     /// After each change of the database.
     func refresh() async {
         replies.settle()
+        isWidgetOld = true
+        if client.tidyGlance() { drawWidget() }
         // Before it is connected, what this iPhone knows may be older than what the last notification said.
         if client.isConnected, let unread = try? client.store.unread() { try? await UNUserNotificationCenter.current().setBadgeCount(unread) }
         let delivered = await Self.delivered()
@@ -74,6 +78,13 @@ final class Outside {
             }
         }
         if !gone.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: gone) }
+    }
+
+    /// Once it can be seen: iOS counts the times that it is drawn again, and it asks the server by itself.
+    func drawWidget() {
+        guard isWidgetOld else { return }
+        isWidgetOld = false
+        WidgetCenter.shared.reloadTimelines(ofKind: Glance.widget)
     }
 
     /// Something was read, answered or deleted on another device. `wake` looks at the notifications after this.

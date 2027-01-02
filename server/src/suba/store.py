@@ -176,6 +176,14 @@ class Device:
                 "seen_at": self.seen_at, "push": bool(self.push), "notify": self.notify}
 
 
+@dataclass(frozen=True)
+class Widgets:
+    device_id: str
+    token: str
+    environment: str
+    shown: str
+
+
 # Each run in a conversation of its own, or all in one: without any memory of the others, or with it.
 RUNS = ("apart", "together", "following")
 
@@ -349,8 +357,13 @@ _ONLY_FILE = ("NOT EXISTS (SELECT 1 FROM files o JOIN messages om ON om.id = o.m
               "JOIN conversations oc ON oc.id = om.conversation_id "
               "WHERE (o.id = f.source OR o.source = f.source) AND om.n < m.n AND NOT o.deleted AND NOT oc.locked "
               "AND (:agent = '' OR oc.agent_id = :agent))")
+# What is new in the conversation `c`. A sub-agent never counts: its chief says what it did.
+_UNREAD = ("NOT archived AND chief IS NULL AND EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id "
+           "AND m.position > c.read_through AND m.role = 'agent' AND m.finished IS NOT NULL)")
+# The agent waits for the user to answer the block `b`.
+_ASKS = f"b.open AND b.type IN {blocks.ASKING}"
 _Row = TypeVar("_Row", Agent, Conversation, Message, Device, Task, Step, Session, Block, File,
-               MemoryChange)
+               MemoryChange, Widgets)
 
 
 _ADD_USAGE = """INSERT INTO usage {rows} ON CONFLICT DO UPDATE SET
@@ -996,20 +1009,43 @@ class Store:
             "JOIN messages a ON a.id = coalesce(m.turn_id, m.id) WHERE a.role = 'agent'")}
 
     def unread(self) -> int:
-        """Conversations with something new, for the badge of the app. All the runs of a task count for one, and the
-        sub-agents for none: their chief says what they did."""
+        """Conversations with something new, for the badge of the app. All the runs of a task count for one."""
         return int(self._db.execute(
-            "SELECT count(DISTINCT coalesce(task_id, id)) FROM conversations c WHERE NOT archived "
-            "AND chief IS NULL AND EXISTS "
-            "(SELECT 1 FROM messages m WHERE m.conversation_id = c.id AND m.position > c.read_through "
-            "AND m.role = 'agent' AND m.finished IS NOT NULL)",
-        ).fetchone()[0])
+            f"SELECT count(DISTINCT coalesce(task_id, id)) FROM conversations c WHERE {_UNREAD}").fetchone()[0])
+
+    def unread_conversations(self) -> list[Conversation]:
+        """The same, the latest first. The last run of a task stands for the others."""
+        found: dict[str, Conversation] = {}
+        for one in self._all(Conversation, f"SELECT * FROM conversations c WHERE {_UNREAD} ORDER BY active_at DESC"):
+            found.setdefault(one.task_id or one.id, one)
+        return list(found.values())
 
     def news(self) -> list[Message]:
         """What the badge counts, message by message."""
         return self._all(Message, "SELECT m.* FROM messages m JOIN conversations c ON c.id = m.conversation_id "
                                   "WHERE m.role = 'agent' AND m.finished IS NOT NULL AND m.position > c.read_through "
                                   "AND NOT c.archived AND c.chief IS NULL")
+
+    def open_questions(self) -> list[tuple[Block, Conversation]]:
+        """What the agents ask and nobody has answered, the latest first. A copy asks nothing by itself. Once the agent
+        got another message of the user, both went on without it. An answer to another question is no such message."""
+        found = self._all(
+            Block, "SELECT b.*, (SELECT min(rev) FROM block_states WHERE block_id = b.id) AS asked FROM blocks b "
+                   "JOIN messages m ON m.id = b.message_id JOIN conversations c ON c.id = m.conversation_id "
+                   f"WHERE {_ASKS} AND m.source IS NULL AND NOT c.archived AND NOT EXISTS "
+                   "(SELECT 1 FROM messages WHERE conversation_id = c.id AND finished > asked AND role = 'user' "
+                   "AND kind = 'chat' AND sender IS NULL AND id NOT GLOB '*-answer') ORDER BY asked DESC")
+        return [(block, conversation) for block in found if (message := self.message(block.message_id))
+                and (conversation := self.conversation(message.conversation_id))]
+
+    def at_work(self) -> list[tuple[Conversation, float]]:
+        """The conversations whose agent works, or one that works for it, and since when: the latest first. Not an agent
+        that waits for an answer."""
+        return [(conversation, row["since"]) for row in self._db.execute(
+            "SELECT coalesce(w.chief, w.id) AS id, min(m.started_at) AS since FROM messages m JOIN conversations w "
+            "ON w.id = m.conversation_id WHERE m.status = 'running' AND NOT w.archived AND NOT EXISTS "
+            f"(SELECT 1 FROM blocks b WHERE b.message_id = m.id AND {_ASKS}) GROUP BY 1 ORDER BY since DESC").fetchall()
+            if (conversation := self.conversation(row["id"]))]
 
     # ── the queue ──
 
@@ -1589,6 +1625,28 @@ class Store:
         with self.write():
             self._db.execute("DELETE FROM devices WHERE id = ?", (identifier,))
             self._deleted.append(("device", identifier))
+
+    # ── their widgets ──
+
+    def set_widgets(self, device_id: str, token: str, environment: str, shown: str) -> None:
+        """Without a token, it has none any more. One belongs to a single device: an iPhone that was paired twice has
+        the same one for both."""
+        with self.write():
+            self._db.execute("DELETE FROM widgets WHERE device_id = ? OR token = ?", (device_id, token))
+            if token:
+                self._db.execute("INSERT INTO widgets VALUES (?, ?, ?, ?, ?)",
+                                 (device_id, token, environment, shown, time.time()))
+
+    def widgets(self, after: float) -> list[Widgets]:
+        """Those that asked for what they show after this date. The others are forgotten."""
+        self._db.execute("DELETE FROM widgets WHERE read_at <= ?", (after,))
+        return self._all(Widgets, "SELECT * FROM widgets")
+
+    def set_shown(self, token: str, shown: str) -> None:
+        self._db.execute("UPDATE widgets SET shown = ? WHERE token = ?", (shown, token))
+
+    def forget_widgets(self, token: str) -> None:
+        self._db.execute("DELETE FROM widgets WHERE token = ?", (token,))
 
     # ── what the agents consume ──
 

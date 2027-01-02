@@ -72,7 +72,22 @@ extension Notice {
     }
 }
 
+extension DeviceChanges.Push {
+    /// Of the app or the extension that runs.
+    public init(_ token: Data) {
+        self.init(token: token.map { String(format: "%02x", $0) }.joined(), environment: .mine)
+    }
+}
+
 extension DeviceChanges.Push.Environment {
+    static var mine: Self {
+        #if targetEnvironment(simulator)
+        .development  // signed for nobody
+        #else
+        .init(profile: Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision").flatMap { try? Data(contentsOf: $0) })
+        #endif
+    }
+
     /// Apple has two servers, and a token is only good for one of them: the one that the app was signed for. `profile` is its
     /// `embedded.mobileprovision`. An app from the App Store has none.
     public init(profile: Data?) {
