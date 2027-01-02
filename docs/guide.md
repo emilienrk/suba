@@ -226,7 +226,7 @@ on a conversation. The app stays connected while its window is closed.
 On the iPhone only:
 
 
-- Notifications that you answer in place, and Live Activities that follow an answer on the lock screen.
+- Notifications that you answer in place, and Live Activities that follow an answer on the lock screen, with what the agent says between two actions.
 - Widgets, controls and Siri shortcuts to start a conversation, dictate or send a photo. The Action button can run them.
 - The share sheet, to send something from another app.
 

@@ -78,10 +78,10 @@ import Testing
 @Suite struct AnswerStateTests {
     /// iOS decodes it with a decoder of its own, without our settings.
     @Test func whatTheServerSends() throws {
-        let sent = #"{"status": "running", "actions": 1, "started_at": 1798131600.5, "message": "a1", "hidden": false, "question": {"block": "b1", "text": "On continue ?", "options": ["Oui", "Non", "Peut-être"]}}"#
+        let sent = #"{"status": "running", "actions": 1, "started_at": 1798131600.5, "message": "a1", "hidden": false, "said": "Je regarde.", "question": {"block": "b1", "text": "On continue ?", "options": ["Oui", "Non", "Peut-être"]}}"#
         let state = try JSONDecoder().decode(AnswerState.self, from: Data(sent.utf8))
         #expect(state.status == .running && state.actions == 1 && state.start == Date(timeIntervalSince1970: 1_798_131_600.5))
-        #expect(state.question?.options == ["Oui", "Non", "Peut-être"] && state.isStopping == nil)
+        #expect(state.question?.options == ["Oui", "Non", "Peut-être"] && state.isStopping == nil && state.said == "Je regarde.")
         let hidden = #"{"status": "newer", "actions": 0, "started_at": null, "message": "a1", "hidden": true, "question": {"block": "b1"}}"#
         let secret = try JSONDecoder().decode(AnswerState.self, from: Data(hidden.utf8))
         #expect(secret.status == .unknown && secret.start == nil && secret.question?.block == "b1" && secret.question?.text == nil)
@@ -95,6 +95,12 @@ import Testing
         let shown = AnswerState(answer, actions: 3, hidden: false)
         #expect(shown.question == .init(block: "b1", text: "Oui ?", options: ["a", "b", "c"]) && shown.actions == 3 && shown.startedAt == 100)
         #expect(AnswerState(answer, actions: 3, hidden: true).question == .init(block: "b1"))
+        #expect(AnswerState(answer, actions: 3, said: "Je regarde.", hidden: false).said == nil)  // the question takes its place
+        answer.blocks = []
+        #expect(AnswerState(answer, actions: 3, said: "Je regarde.", hidden: false).said == "Je regarde.")
+        #expect(AnswerState(answer, actions: 3, said: "Je regarde.", hidden: true).said == nil)
+        answer.status = .stopped
+        #expect(AnswerState(answer, actions: 3, said: "Je regarde.", hidden: false).said == "Je regarde.")
         (answer.status, answer.actions) = (.done, 5)
         #expect(AnswerState(answer, actions: 3, hidden: false).question == nil && AnswerState(answer, actions: 3, hidden: false).actions == 5)
     }

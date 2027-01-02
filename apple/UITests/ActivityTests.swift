@@ -101,6 +101,7 @@ final class ActivityTests: OutsideCase {
         lock()
         try await spread("HOLD \(first)")
         try shoot("lock-two")
+        try need(springboard.staticTexts["Looking."].firstMatch, "what the agent said before it went on working")
         try button("Arrêter", of: "HOLD \(first)").tap()
         let stopped = try await answer(first) { $0.status == .stopped }
         XCTAssertNotNil(stopped, "the first one was not stopped")
@@ -146,6 +147,7 @@ final class ActivityTests: OutsideCase {
         lock()
         try need(springboard.staticTexts["Un agent travaille"], "the hidden activity")
         XCTAssertFalse(springboard.staticTexts["HOLD \(words)"].exists)
+        XCTAssertFalse(springboard.staticTexts["Looking."].exists)
         try shoot("lock-hidden")
     }
 }

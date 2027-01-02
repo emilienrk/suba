@@ -33,7 +33,9 @@ struct AnswerActivityWidget: Widget {
                     if isAsking { ActivityButton(shown: shown).frame(maxHeight: .infinity).environment(\.colorScheme, .dark) }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    AnswerActivityView(shown: shown, hasHeader: !isAsking).environment(\.colorScheme, .dark)
+                    AnswerActivityView(shown: shown, hasHeader: !isAsking, saidLines: 2)
+                        .padding([.horizontal, .bottom], 6)
+                        .environment(\.colorScheme, .dark)
                 }
             } compactLeading: {
                 ActivityAvatar(shown: shown, size: 24)
@@ -105,9 +107,11 @@ private struct Shown {
 private struct AnswerActivityView: View {
     let shown: Shown
     var hasHeader = true
+    /// A third line would be cut by the round corners of the Dynamic Island.
+    var saidLines = 3
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: hasHeader ? 10 : 8) {
             if hasHeader {
                 HStack(spacing: 12) {
                     ActivityAvatar(shown: shown, size: 42)
@@ -123,6 +127,8 @@ private struct AnswerActivityView: View {
             if let question = shown.state.question, let text = question.text {
                 Text(text).font(.subheadline).foregroundStyle(Palette.text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                 if let options = question.options, !options.isEmpty { choices(options, question.block) }
+            } else if let said = shown.state.said, !said.isEmpty {
+                Text(said).font(.subheadline).foregroundStyle(Palette.text).lineLimit(saidLines).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -131,7 +137,7 @@ private struct AnswerActivityView: View {
         HStack(spacing: 8) {
             ForEach(options.indices, id: \.self) { place in
                 Button(intent: ChooseOptionIntent(option: place, block: block, conversation: shown.conversation, message: shown.state.message)) {
-                    Text(options[place]).frame(maxWidth: .infinity).modifier(Pill(color: place == 0 ? Palette.accent : Palette.field, isAccent: place == 0))
+                    Text(options[place]).frame(maxWidth: .infinity).modifier(Pill(color: place == 0 ? Palette.accent : Palette.field, isAccent: place == 0, height: hasHeader ? 38 : 34))
                 }
                 .buttonStyle(.plain)
             }
@@ -167,6 +173,7 @@ private struct ActivityButton: View {
 private struct Pill: ViewModifier {
     let color: Color
     var isAccent = false
+    var height: CGFloat = 38
 
     func body(content: Content) -> some View {
         content
@@ -175,7 +182,7 @@ private struct Pill: ViewModifier {
             .minimumScaleFactor(0.75)
             .foregroundStyle(isAccent ? .white : Palette.text)
             .padding(.horizontal, 14)
-            .frame(height: 38)
+            .frame(height: height)
             .background(color, in: .capsule)
             .contentShape(.capsule)
     }

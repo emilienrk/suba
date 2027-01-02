@@ -33,6 +33,7 @@ _NAME_CHARS = 80
 _OPTION_CHARS = 80
 _PHONE_CHARS = 200
 _QUESTION_CHARS = 400
+_SAID_CHARS = 200  # the three lines that an activity has room for
 _KEEP_S = 86400
 READ_S = 3.0  # what is read at once on another device rings nowhere
 _SHOWN_S = 1.0  # how often it looks whether the user has left the conversation
@@ -358,13 +359,16 @@ class Notifier:
         if device is None:
             return
         hidden = self._hidden(answer.conversation_id, device)
-        actions = answer.actions if over else sum(step.kind != "text" for step in self._store.steps(answer.id))
+        steps = self._store.steps(answer.id)
+        actions = answer.actions if over else sum(step.kind != "text" for step in steps)
         state: dict[str, Any] = {"status": answer.status, "actions": actions, "started_at": answer.started_at,
                                  "message": answer.id, "hidden": hidden}
         if question is not None:
             state["question"] = {"block": question.id} if hidden else {
                 "block": question.id, "text": _cut(question.data["question"], _QUESTION_CHARS),
                 "options": [_cut(option, 60) for option in question.data["options"][:3]]}
+        elif not hidden and (said := next((step for step in reversed(steps) if step.kind == "text"), None)):
+            state["said"] = _cut(_plain(said.detail or said.label), _SAID_CHARS)
         now = int(time.time())
         aps = {"timestamp": now, "event": "end" if over else "update", "content-state": state,
                **({"dismissal-date": now + (_RESUME_S if answer.status == "stopped" else 0)} if over else {})}

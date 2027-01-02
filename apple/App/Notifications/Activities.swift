@@ -21,6 +21,7 @@ final class Activities {
     private struct Look: Equatable, Sendable {
         var turn: Turn
         var actions: Int?
+        var said: String?
         /// It is locked, incognito, or the user wants nothing to be seen.
         var isHidden: Bool
         var token: String?
@@ -134,7 +135,8 @@ final class Activities {
     private func look(_ conversation: String) -> Look? {
         let room = client.live.rooms[conversation]
         guard let turn = room.map(Turn.init) ?? turns[conversation] else { return nil }
-        return Look(turn: turn, actions: turn.answer.flatMap { client.live.works[$0.id]?.actions },
+        let work = turn.answer.flatMap { client.live.works[$0.id] }
+        return Look(turn: turn, actions: work?.actions, said: work?.said.map { String($0.plain.prefix(200)) },
                     isHidden: room != nil || turn.conversation?.locked != false || client.device?.notify.hide == true,
                     token: current[conversation].flatMap { tokens[$0] }, isConnected: client.isConnected,
                     isOnScreen: AppModel.shared.router.shown == conversation, again: again)
@@ -175,8 +177,9 @@ final class Activities {
             let start = before?.status == .queued ? before?.start : nil
             return AnswerState(waiting: look.turn.waiting ?? "", since: start ?? .now, hidden: look.isHidden)
         }
-        // Without the stream, the server knows better how many there are.
-        return AnswerState(answer, actions: look.actions ?? (before?.message == answer.id ? before?.actions : nil) ?? 0, hidden: look.isHidden)
+        // Without the stream, the server knows better.
+        let before = before?.message == answer.id ? before : nil
+        return AnswerState(answer, actions: look.actions ?? before?.actions ?? 0, said: look.said ?? before?.said, hidden: look.isHidden)
     }
 
     private func content(_ state: AnswerState) -> ActivityContent<AnswerState> {
@@ -246,7 +249,7 @@ final class Activities {
         do {
             let answer = try await stop()
             guard let active else { return }
-            var left = answer.map { AnswerState($0, actions: active.state.actions, hidden: active.state.hidden) } ?? active.state
+            var left = answer.map { AnswerState($0, actions: active.state.actions, said: active.state.said, hidden: active.state.hidden) } ?? active.state
             if answer == nil { (left.status, left.question) = (.stopped, nil) }
             await leave(active, left)
         } catch {

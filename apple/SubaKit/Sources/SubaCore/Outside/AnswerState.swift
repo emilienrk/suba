@@ -19,11 +19,14 @@ public struct AnswerState: Codable, Hashable, Sendable {
     public var message: String
     public var hidden: Bool
     public var question: Question?
+    /// The last thing that the agent said before it went on working. Missing when the content is hidden, and while a question is open.
+    /// A stopped answer keeps it: when the height of an activity changes, iOS folds the pile, and « Reprendre » then takes two touches.
+    public var said: String?
     /// « Arrêter » was pressed, and the server has not said that it is done. Never from the server.
     public var isStopping: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case status, actions, message, hidden, question
+        case status, actions, message, hidden, question, said
         case startedAt = "started_at"
         case isStopping = "is_stopping"
     }
@@ -36,15 +39,18 @@ public struct AnswerState: Codable, Hashable, Sendable {
     }
 
     /// The same as what `push.py` makes of an answer. `actions` counts those of an answer that is not over.
-    public init(_ answer: Message, actions: Int, hidden: Bool) {
+    public init(_ answer: Message, actions: Int, said: String? = nil, hidden: Bool) {
         status = answer.status
         self.actions = answer.isUnderWay ? actions : answer.actions ?? actions
         startedAt = answer.startedAt?.timeIntervalSince1970
         message = answer.id
         self.hidden = hidden
-        guard answer.isUnderWay, let block = answer.blocks.first(where: { $0.open && $0.type == "question" }),
-              case .question(let asked) = block.content else { return }
-        question = Question(block: block.id, text: hidden ? nil : asked.question, options: hidden ? nil : Array(asked.options.prefix(3)))
+        if answer.isUnderWay, let block = answer.blocks.first(where: { $0.open && $0.type == "question" }),
+           case .question(let asked) = block.content {
+            question = Question(block: block.id, text: hidden ? nil : asked.question, options: hidden ? nil : Array(asked.options.prefix(3)))
+        } else if !hidden {
+            self.said = said
+        }
     }
 }
 

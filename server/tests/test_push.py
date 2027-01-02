@@ -216,6 +216,34 @@ async def test_a_live_activity(suba: Harness, apple: FakeApple, monkeypatch: pyt
     assert suba.store.activities(message["id"]) == []
 
 
+async def test_an_activity_shows_what_the_agent_says_between_two_actions(suba: Harness, apple: FakeApple) -> None:
+    await suba.start()
+    client = await paired(suba, answers=False)
+    message = await client.say("HOLD it", "main")
+    answer = await suba.until(lambda: suba.app.answers() and suba.app.answers()[0])
+    await suba.until(lambda: suba.store.actions(answer["id"]))
+    suba.store.add_step(answer["id"], 90, "text", "Short", "**Found** it.\n\n- Now `cron`, " + "😀" * 300, ended=True)
+    await client.call("PUT", f"/messages/{message['id']}/activity", {"token": "live"})
+    suba.service._events.publish(push.Event("live", {"message": answer["id"], "step": 91, "action": {}}))
+    said = (await suba.until(apple.activities))[0]["content-state"]["said"]
+    assert said.startswith("Found it. Now cron, 😀") and said.endswith("…") and len(said) == 200
+    assert max(len(request.content) for request, _ in apple.sent) < 4096
+    await suba.service.stop("main")
+    end = await suba.until(lambda: next((aps for aps in apple.activities() if aps["event"] == "end"), None))
+    assert end["content-state"]["said"] == said  # where it was, next to « Reprendre »
+
+
+async def test_an_activity_never_says_what_is_hidden(suba: Harness, apple: FakeApple) -> None:
+    await suba.start()
+    client = await paired(suba, hide=True)
+    message = await client.say("HOLD it", "main")
+    await client.call("PUT", f"/messages/{message['id']}/activity", {"token": "live"})
+    await suba.works()
+    await suba.service.stop("main")
+    await suba.until(lambda: apple.activities() and apple.activities()[-1]["event"] == "end")
+    assert all("said" not in aps["content-state"] for aps in apple.activities())
+
+
 async def test_an_activity_is_not_sent_too_often(suba: Harness, apple: FakeApple, monkeypatch: pytest.MonkeyPatch) -> None:
     await suba.start()
     client = await paired(suba, answers=False)

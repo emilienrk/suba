@@ -14,6 +14,8 @@ public final class Live {
         fileprivate var place = 0
 
         public var actions: Int { steps.count { $0.kind != .text } }
+        /// The last thing that the agent said before it went on working, as Markdown.
+        public var said: String? { steps.last { $0.kind == .text }.map { $0.detail.isEmpty ? $0.label : $0.detail } }
     }
 
     public struct Room: Equatable, Sendable {
