@@ -2,6 +2,7 @@ import Observation
 import OSLog
 import SubaCore
 import SwiftUI
+import WidgetKit
 
 /// Whether this iPhone is paired, and what works while it is.
 @MainActor @Observable
@@ -59,6 +60,7 @@ final class AppModel {
         goodbye = nil
         open(credentials)
         client?.resume()
+        WidgetCenter.shared.reloadTimelines(ofKind: QuotaGlance.kind)
     }
 
     /// Everything that came from the server is erased from this iPhone.
@@ -72,6 +74,7 @@ final class AppModel {
         Preferences.forgetServer()
         Credentials.erase()
         await client.erase()
+        WidgetCenter.shared.reloadTimelines(ofKind: QuotaGlance.kind)
     }
 
     func open(_ url: URL) {

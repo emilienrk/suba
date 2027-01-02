@@ -12,7 +12,7 @@ public final class API: Sendable {
 
     /// The token is shared with the extensions.
     public convenience init(_ credentials: Credentials) {
-        self.init(credentials, shelf: .keychain)
+        self.init(credentials, shelf: .keychain(of: credentials.pairing.device))
     }
 
     init(_ credentials: Credentials, shelf: Access.Shelf) {

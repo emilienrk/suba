@@ -40,6 +40,24 @@ extension Usage.Window {
 
     /// Its date is over: what was used does not count any more.
     public func isOver(at now: Date = .now) -> Bool { resetsAt.map { $0 <= now } ?? false }
+
+    /// Percent, as it counts now.
+    public func used(at now: Date = .now) -> Double { isOver(at: now) ? 0 : used }
+
+    /// What `used` leaves, once rounded: the two add up to 100 before the eyes of the user.
+    public func left(at now: Date = .now) -> Int { max(0, 100 - Int(used(at: now).rounded())) }
+
+    public func isLow(at now: Date = .now) -> Bool { used(at: now) > 85 }
+}
+
+extension Usage.Subscription {
+    /// Why it has no window.
+    public var silence: String {
+        at == nil ? String(localized: "Pas encore de relevé", bundle: .module) : String(localized: "Aucune limite annoncée", bundle: .module)
+    }
+
+    /// Why its statement may be old, or missing.
+    public var habit: String? { name == "claude" ? String(localized: "Claude ne dit son quota que pendant une réponse.", bundle: .module) : nil }
 }
 
 extension Backend {

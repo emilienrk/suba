@@ -52,8 +52,8 @@ private struct DetailsPanel: View {
         }
         .formStyle(.grouped)
         .task(id: client.isConnected) {
-            await usage.load(client.api.usage)
-            await usage.refresh(client.api)
+            await usage.load(client.usage)
+            await usage.refresh(client)
         }
     }
 

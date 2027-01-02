@@ -228,6 +228,9 @@ On the iPhone only:
 
 - Notifications that you answer in place, and Live Activities that follow an answer on the lock screen, with what the agent says between two actions.
 - Widgets, controls and Siri shortcuts to start a conversation, dictate or send a photo. The Action button can run them.
+- The **Quotas** widget, on the home screen and on the lock screen: what is left of a subscription, and when it starts again. The limit
+  with the least left comes first. It shows the subscription of your default agent, or the one that you choose with a long press. It asks
+  the server every hour or so, and gives the date of what it shows when that is more than three hours old, or when the server is silent.
 - The share sheet, to send something from another app.
 - Actions for the app Raccourcis, which do not open the app:
 

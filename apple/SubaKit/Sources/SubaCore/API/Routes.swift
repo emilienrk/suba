@@ -383,8 +383,9 @@ extension API {
         try Wire.decode(from: await call(.post, "/memory/changes/\(change)/undo"))
     }
 
-    public func usage() async throws -> Usage {
-        try await get("/usage")
+    /// The app asks through `Client.usage`, which tells the widgets.
+    func usage(timeout: TimeInterval? = nil) async throws -> Usage {
+        try Wire.decode(from: await call(.get, "/usage", timeout: timeout))
     }
 
     /// `notFound`: the server is older than this.

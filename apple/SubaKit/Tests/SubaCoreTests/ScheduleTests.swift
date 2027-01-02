@@ -65,6 +65,12 @@ import Testing
         #expect(try words("2026-12-20T19:00:00+01:00") == "dimanche à 19 h")
         #expect(try words("2027-01-01T08:00:00+01:00") == "le 1er janvier")
         #expect(try words("2030-01-01T00:00:00+01:00") == "le 1er janvier 2030")
+        func brief(_ text: String) throws -> String {
+            try Date(text, strategy: .iso8601).briefMoment(from: now, calendar: calendar, locale: Self.french)
+        }
+        #expect(try brief("2026-12-23T17:05:00+01:00") == "17 h 05" && brief("2026-12-24T13:00:00+01:00") == "13 h")
+        #expect(try brief("2026-12-24T15:00:00+01:00") == "jeu." && brief("2026-12-30T15:00:00+01:00") == "30 déc.")
+        #expect(try brief("2026-12-22T17:00:00+01:00") == "17 h" && brief("2026-12-21T17:00:00+01:00") == "lun.")
     }
 
     @Test func theForm() {

@@ -8,9 +8,12 @@ actor Access {
         var read: @Sendable () -> String?
         var write: @Sendable (String) -> Void
 
-        static let keychain = Shelf(
-            read: { Keychain.read("token").map { String(decoding: $0, as: UTF8.self) } },
-            write: { try? Keychain.write("token", Data($0.utf8)) })
+        static func keychain(of device: String) -> Shelf {
+            Shelf(read: { Keychain.read("token").map { String(decoding: $0, as: UTF8.self) } }, write: { token in
+                // It may have been unpaired while the server answered: the next one must not find this token.
+                if Credentials.load()?.pairing.device == device { try? Keychain.write("token", Data(token.utf8)) }
+            })
+        }
         static let none = Shelf(read: { nil }, write: { _ in })
     }
 

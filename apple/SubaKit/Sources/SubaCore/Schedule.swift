@@ -212,6 +212,14 @@ extension Date {
             return String(localized: "le \(words)", bundle: .module)
         }
     }
+
+    /// The same with the fewest letters: « 17 h » less than a day away, then « jeu. », then « 14 janv. ».
+    public func briefMoment(from now: Date = .now, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        let parts = calendar.dateComponents([.hour, .minute], from: self), days = abs(timeIntervalSince(now)) / 86_400
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        if days < 1 { return Schedule.Time(parts.hour ?? 0, parts.minute ?? 0).words }
+        return formatted(days < 6 ? style.weekday(.abbreviated) : style.day().month(.abbreviated))
+    }
 }
 
 extension String {

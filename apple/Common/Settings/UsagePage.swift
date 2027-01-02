@@ -52,7 +52,7 @@ struct UsagePage: View {
         return Section {
             ForEach(subscription.windows, id: \.label) { WindowRow(window: $0) }
             if subscription.windows.isEmpty {
-                Text(subscription.at == nil ? "Pas encore de relevé" : "Aucune limite annoncée").foregroundStyle(Palette.muted)
+                Text(subscription.silence).foregroundStyle(Palette.muted)
             }
             state(of: backend)
             if backend?.providers == true {
@@ -66,7 +66,7 @@ struct UsagePage: View {
                 VStack(alignment: .leading, spacing: 2) { title(subscription); date(subscription) }
             }
         } footer: {
-            if subscription.name == "claude" { Text("Claude ne dit son quota que pendant une réponse.").foregroundStyle(Palette.muted) }
+            if let habit = subscription.habit { Text(habit).foregroundStyle(Palette.muted) }
         }
     }
 
@@ -97,19 +97,19 @@ struct UsagePage: View {
     }
 
     private func load() async {
-        await usage.load(client.api.usage)
+        await usage.load(client.usage)
         isRefreshing = true
         defer { isRefreshing = false }
-        await usage.refresh(client.api)
+        await usage.refresh(client)
     }
 }
 
 extension Remote<Usage> {
     /// The server has answered with what it knew, and asks the CLIs, which take a few seconds.
-    func refresh(_ api: API) async {
+    func refresh(_ client: Client) async {
         for pause in [1, 2, 3, 5, 8] where value?.refreshing == true {
             guard (try? await Task.sleep(for: .seconds(pause))) != nil else { return }
-            await load(api.usage)
+            await load(client.usage)
         }
     }
 }
@@ -118,19 +118,12 @@ struct WindowRow: View {
     let window: Usage.Window
 
     var body: some View {
-        let used = window.isOver() ? 0 : window.used
         VStack(alignment: .leading, spacing: 8) {
             ViewThatFits(in: .horizontal) {
                 HStack { Text(window.name); Spacer(minLength: 12); detail }
                 VStack(alignment: .leading, spacing: 2) { Text(window.name); detail }
             }
-            GeometryReader { area in
-                Capsule().fill(Palette.field).overlay(alignment: .leading) {
-                    Capsule().fill(used > 85 ? Palette.danger : Palette.accent).frame(width: used > 0 ? max(8, area.size.width * min(used, 100) / 100) : 0)
-                }
-            }
-            .frame(height: 8)
-            .accessibilityHidden(true)
+            QuotaBar(percent: window.used(), isLow: window.isLow())
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)

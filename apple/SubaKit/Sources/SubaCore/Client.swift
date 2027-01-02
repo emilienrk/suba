@@ -43,6 +43,8 @@ public final class Client {
 
     /// The user has just sent a message, in this conversation.
     @ObservationIgnored public var onSend: (@MainActor (String) -> Void)?
+    /// The widgets « Quotas » show older ones, or not those of the default agent any more.
+    @ObservationIgnored public var onQuotas: (@MainActor () -> Void)?
 
     @ObservationIgnored private let outbox: Outbox
     @ObservationIgnored private let courier: Courier
@@ -61,7 +63,7 @@ public final class Client {
     @ObservationIgnored private var followers: [Task<Void, Never>] = []
     @ObservationIgnored private var offlineSoon: Task<Void, Never>?
     @ObservationIgnored private var isRunning = false
-    @ObservationIgnored private var isClosed = false
+    @ObservationIgnored private(set) var isClosed = false
     @ObservationIgnored private var lifecycle: Task<Void, Never>?
 
     @ObservationIgnored private var backendsAskedAt: ContinuousClock.Instant?
@@ -113,7 +115,7 @@ public final class Client {
             Task { [weak self, store] in
                 do { for try await catalog in store.catalogs() { self?.show(catalog) } } catch {}
             },
-            Task { [store, shared] in await Self.keepSnapshot(store, shared) },
+            Task { [weak self, store, shared] in await Self.keepSnapshot(store, shared) { self?.onQuotas?() } },
             Task { [weak self] in await self?.followNetwork() },
         ]
     }
@@ -381,12 +383,13 @@ public final class Client {
     }
 
     /// What the extensions know of the conversations. Not the locked ones: a share sheet asks for no Face ID.
-    private static func keepSnapshot(_ store: Store, _ shared: SharedFolder?) async {
+    private static func keepSnapshot(_ store: Store, _ shared: SharedFolder?, onDefaultBackend: () -> Void) async {
         guard let shared else { return }
         var last = shared.snapshot()
         do {
             for try await snapshot in store.snapshots() where snapshot != last {
                 try? shared.write(snapshot)
+                if snapshot.agents.first?.backend != last?.agents.first?.backend { onDefaultBackend() }
                 last = snapshot
             }
         } catch {}

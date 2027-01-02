@@ -34,8 +34,8 @@ struct DetailsSheet: View {
         }
         .presentationDetents([.medium, .large])
         .task(id: client.isConnected) {
-            await usage.load(client.api.usage)
-            await usage.refresh(client.api)
+            await usage.load(client.usage)
+            await usage.refresh(client)
         }
     }
 

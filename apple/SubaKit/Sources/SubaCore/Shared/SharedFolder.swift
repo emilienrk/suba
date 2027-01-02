@@ -4,6 +4,7 @@ import Foundation
 /// shared file.
 ///
 /// - `snapshot.json`: written by the app, read by the extensions.
+/// - `quotas.json`: written by the app and by the widgets, read by the widgets.
 /// - `inbox/`: written by the share extension, emptied by the app.
 /// - `choices`: what the user chose in the settings, when an extension needs it too.
 public struct SharedFolder: Sendable {
@@ -38,6 +39,8 @@ public struct SharedFolder: Sendable {
             public var name: String
             public var description: String
             public var avatar: SubaCore.Agent.Avatar
+            /// Null: an older version of the app wrote this.
+            public var backend: String?
         }
 
         public struct Conversation: Codable, Identifiable, Equatable, Sendable {
@@ -60,6 +63,20 @@ public struct SharedFolder: Sendable {
     func write(_ snapshot: Snapshot) throws {
         try JSONEncoder().encode(snapshot).write(to: snapshotFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
+
+    // MARK: Quotas
+
+    private var quotasFile: URL { url.appending(path: "quotas.json") }
+
+    func quotas(of device: String) -> Quotas? {
+        (try? Data(contentsOf: quotasFile)).flatMap { try? JSONDecoder().decode(Quotas.self, from: $0) }.flatMap { $0.device == device ? $0 : nil }
+    }
+
+    func write(_ quotas: Quotas) throws {
+        try JSONEncoder().encode(quotas).write(to: quotasFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    func forgetQuotas() { try? FileManager.default.removeItem(at: quotasFile) }
 
     // MARK: Inbox
 
@@ -99,5 +116,6 @@ public struct SharedFolder: Sendable {
     public func erase() {
         try? FileManager.default.removeItem(at: snapshotFile)
         try? FileManager.default.removeItem(at: inbox)
+        forgetQuotas()
     }
 }

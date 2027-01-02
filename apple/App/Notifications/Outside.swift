@@ -2,6 +2,7 @@ import OSLog
 import SubaCore
 import UIKit
 import UserNotifications
+import WidgetKit
 
 /// What the app does out of its screens, for as long as this iPhone is paired: its notifications, its badge and its Live
 /// Activities.
@@ -28,6 +29,7 @@ final class Outside {
             Task { await Registration.askPermission() }
             Task { await AppModel.shared.wake { await $0.activities.start(conversation) } }
         }
+        client.onQuotas = { WidgetCenter.shared.reloadTimelines(ofKind: QuotaGlance.kind) }
         followers = [
             Task { [weak self, client] in for await _ in client.store.changes() { await self?.refresh() } },
             Task { [weak self] in
@@ -43,7 +45,7 @@ final class Outside {
     /// This iPhone is not paired any more: nothing of what the server said stays outside of the app either.
     func close() {
         for follower in followers { follower.cancel() }
-        client.onSend = nil
+        (client.onSend, client.onQuotas) = (nil, nil)
         registration.close()
         activities.close()
         phone.close()
