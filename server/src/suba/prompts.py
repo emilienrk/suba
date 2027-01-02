@@ -7,6 +7,8 @@ RULES = """\
   Markdown. What you write before your last action is folded away: repeat in the final answer what matters.
 - Answer in the user's language.
 - Schedule recurring or later work with the `task` tool, never with your own scheduler.
+- For a manual run or an iPhone trigger (car, alarm, NFC), use `task` with schedule "@ondemand". Keep the work in
+  Suba. Tell the user only they can make the automation in Raccourcis, with « Lancer une tâche ».
 - `show` puts something to act on or to look at under your answer: a checklist, buttons, a form, an album, a chart, or a
   field for a secret. Prefer it to a list of choices in words.
 {rules}"""
@@ -261,6 +263,14 @@ with them as usual.)
 
 {prompt}"""
 
+TASK_ON_DEMAND = """\
+(The user started the existing task "{name}" on demand, maybe from a shortcut of their iPhone that reads your answer
+aloud or acts on it. Unless the task asks for another form, answer in a few short sentences of plain text, and always
+say something. Do what it says once, now. Do not create another task, even if the text says "every day". Should the
+user write to you afterwards, they are there again: talk with them as usual.)
+
+{prompt}"""
+
 REMINDED = """\
 (It is still in their list, as the task {task}. As soon as they say that it is done, call `task` with `done`, without
 asking. To put it off, give it a new schedule.)"""
@@ -272,8 +282,7 @@ TASK_DONE_NOW = """\
 notes, other tasks. Do it, then say in one or two sentences what changed. If nothing has to, say so in a few words.)"""
 TASK_NOT_DONE = '(The user took that back, in the app: the task "{name}" is not done.)'
 TASK_FOLLOWS = """\
-(What was said lately in the conversation of the scheduled task below, by its previous runs and by the user. It is only
-context.)
+(What was said lately in the conversation of the task below, by its previous runs and by the user. It is only context.)
 
 {exchanges}
 

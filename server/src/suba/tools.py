@@ -134,9 +134,13 @@ class Tools:
                 agent_id=str(other or agent.id), conversation_id=home if once else None)
             if once and not task.text and "own" not in flags:
                 self._part(turn, task)
-            first = datetime.fromtimestamp(task.next_run or 0, self._engine.config.tz)
+            if task.next_run is None:
+                return f"Task {task.id} created. The user can run it on demand in Suba or Raccourcis."
+            first = datetime.fromtimestamp(task.next_run, self._engine.config.tz)
             return f"Task {task.id} created, first run {first:%Y-%m-%d %H:%M %Z}. The user sees it among their tasks."
         task = self._scheduler.get(str(arguments.get("id")))
+        if task.on_demand and action in ("pause", "resume"):
+            raise ValueError(f"{task.name} runs only on demand: it cannot be paused")
         if action == "run":
             return f"{task.name}: " + ("started." if self._scheduler.start(task) else "already running.")
         if action == "update":
@@ -188,7 +192,7 @@ class Tools:
 
 
 def _state(task: Task) -> str:
-    return ", over" if task.waits else ", done" if task.done_at else ", paused" if task.next_run is None else ""
+    return ", over" if task.waits else ", done" if task.done_at else ", paused" if task.paused else ""
 
 
 def _content(task: Task) -> str:

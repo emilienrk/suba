@@ -71,7 +71,7 @@ class Scheduler:
         _check_runs(values.get("runs", task.runs))
         if "schedule" in values:
             next_run = next_time(values["schedule"], self._tz, time.time())
-            values["next_run"] = None if task.next_run is None and not task.over else next_run
+            values["next_run"] = None if task.paused else next_run
             values |= {"over": False, "done_at": None}
         return self._write(task, values)
 

@@ -21,7 +21,7 @@ public struct ScheduledTask: Codable, Identifiable, Equatable, Sendable {
     /// Where its answers go. The latest one, when it `hasRuns`.
     public var conversation: String?
     public var name: String
-    /// Five fields of cron, or a date.
+    /// Cron, a date or `@ondemand`.
     public var schedule: String
     public var prompt: String
     /// Run instead of waking an agent with `prompt`.
@@ -34,7 +34,7 @@ public struct ScheduledTask: Codable, Identifiable, Equatable, Sendable {
     public var over: Bool?
     /// When the user was done with it. It is not `over` any more, and goes after a while.
     public var doneAt: Date?
-    /// Null: paused, over or done.
+    /// Null: on demand, paused, over or done.
     public var nextRun: Date?
     public var once: Bool
     public var rings: Bool
@@ -46,6 +46,7 @@ public struct ScheduledTask: Codable, Identifiable, Equatable, Sendable {
 
     /// Each run has a conversation of its own: those whose `task` is this one.
     public var hasRuns: Bool { runs == .apart && !once }
+    public var isOnDemand: Bool { schedule == Schedule.onDemand.text }
     public var isReminder: Bool { text?.isEmpty == false }
     public var isOver: Bool { over == true }
 }
@@ -66,7 +67,7 @@ extension [ScheduledTask] {
         filter { $0.doneAt != nil }.sorted { ($0.doneAt ?? .distantPast) > ($1.doneAt ?? .distantPast) }
     }
 
-    /// Those that repeat. The server's own come last.
+    /// Those that repeat, including on demand. The server's own come last.
     public var recurring: [ScheduledTask] { filter { !$0.once && !$0.builtin } + filter { !$0.once && $0.builtin } }
 }
 

@@ -81,7 +81,7 @@ class Admin:
         try:
             if values:
                 task = self._scheduler.update(task, values)
-            if paused is not None and paused is (task.next_run is not None):
+            if not task.on_demand and paused is not None and paused is (task.next_run is not None):
                 task = self._scheduler.pause(task) if paused else self._scheduler.resume(task)
         except ValueError as error:
             raise Refused("invalid", str(error)) from error

@@ -115,6 +115,38 @@ final class TasksTests: TrialCase {
     private var runs: XCUIElementQuery { app.buttons.matching(identifier: "run") }
     private func back() { app.navigationBars.buttons.firstMatch.tap() }
 
+    func testOnDemand() async throws {
+        try launchPaired()
+        let other = try await otherDevice(), name = "État du trafic sur le trajet du retour \(unique)"
+        _ = try await other.sendIncognito(OutgoingMessage(
+            text: #"TOOL task {"action": "create", "name": "\#(name)", "schedule": "@ondemand", "prompt": "SAY Voie libre"}"#), to: newID())
+        relaunch(page: "suba://tasks")
+        open("Récurrent")
+        XCTAssert(card(name).waitForExistence(timeout: 15))
+        XCTAssert(card(name).label.contains("À la demande") && !card(name).label.contains("En pause"))
+        XCTAssertFalse(app.switches[name].exists)
+        try shoot("tasks-on-demand")
+        app.buttons["Lancer maintenant, \(name)"].tap()
+        try await eventually("the task has not run") { card(name).label.contains("Envoyée") }
+        card(name).tap()
+        try await eventually("the first run is missing") { runs.count == 1 }
+        app.buttons["Lancer maintenant"].tap()
+        try await eventually("the second run is missing") { runs.count == 2 }
+        try shoot("runs-on-demand")
+        back()
+        menu(name, "Changer l’horaire")
+        let when = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Quand'")).firstMatch
+        XCTAssert(when.waitForExistence(timeout: 5))
+        try shoot("schedule-on-demand")
+        when.tap()
+        app.buttons["Tous les jours"].tap()
+        app.buttons["Enregistrer"].tap()
+        try await eventually("no next run") { card(name).label.contains("Prochaine fois") && app.switches[name].exists }
+        menu(name, "Supprimer")
+        app.buttons["Supprimer"].firstMatch.tap()
+        XCTAssert(card(name).waitForNonExistence(timeout: 10))
+    }
+
     /// Each run has a conversation of its own, until the task is asked to keep to one.
     func testTheRunsOfATask() async throws {
         try launchPaired()

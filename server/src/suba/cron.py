@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+ON_DEMAND = "@ondemand"
+
 _ALIASES = {"@hourly": "0 * * * *", "@daily": "0 0 * * *", "@weekly": "0 0 * * 0", "@monthly": "0 0 1 * *",
             "@yearly": "0 0 1 1 *"}
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
@@ -68,8 +70,10 @@ def date(schedule: str) -> datetime | None:
         return None
 
 
-def next_time(schedule: str, tz: ZoneInfo, after: float) -> float:
-    """When a cron expression or a local date comes next, in epoch seconds. Raises ValueError."""
+def next_time(schedule: str, tz: ZoneInfo, after: float) -> float | None:
+    """The next run in epoch seconds, or None for a task run on demand. Raises ValueError."""
+    if schedule.strip() == ON_DEMAND:
+        return None
     moment = date(schedule)
     if moment is None:
         return parse(schedule).next_after(datetime.fromtimestamp(after, UTC), tz).timestamp()

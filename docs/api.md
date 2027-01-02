@@ -156,8 +156,10 @@ that, once. Only `why` comes from the agent: show it as its words.
   `changed` (what was shown is not true any more) or `failed`. Nothing was done in either case.
 
 **Task**: `id`, `rev`, `agent` (null: the default one), `conversation`, `name`, `schedule`, `prompt`, `command` or
-`text`, `next_run` (null: paused, or `over`), `once`, `own`, `over`, `done_at`, `rings`, `builtin`, `runs`, `last: {started_at, backend, result, message}`.
+`text`, `next_run`, `once`, `own`, `over`, `done_at`, `rings`, `builtin`, `runs`, `last: {started_at, backend, result, message}`.
 
+- `schedule` is a cron expression, a date (`once`), or `@ondemand`. A task on demand runs only with `POST /tasks/{id}/run`
+  and ignores `paused`. Give it a date or cron to schedule it again. `next_run` is null on demand, while paused, or after a one-off run.
 - One of three is not empty. `prompt` wakes an agent. `command` runs a script. `text` is a reminder, sent as it is at its
   time, without any agent.
 - `runs` is `apart` (by default, but for a reminder): each run has a conversation of its own, with the task's name as its title, and writing

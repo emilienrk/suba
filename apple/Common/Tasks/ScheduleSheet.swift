@@ -23,6 +23,7 @@ struct ScheduleSheet: View {
                 Section {
                     Picker("Quand", selection: $form.kind) { ForEach(ScheduleForm.Kind.allCases, id: \.self) { Text($0.name).tag($0) } }
                     switch form.kind {
+                    case .onDemand: EmptyView()
                     case .once: DatePicker("Date", selection: $form.date, in: Date.now...)
                     case .daily: time
                     case .weekly:
@@ -39,8 +40,9 @@ struct ScheduleSheet: View {
                     }
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
-                        if form.isComplete { Text(form.schedule.words()).foregroundStyle(Palette.text).accessibilityIdentifier("words") }
+                        if form.isComplete, form.kind != .onDemand { Text(form.schedule.words()).foregroundStyle(Palette.text).accessibilityIdentifier("words") }
                         switch form.kind {
+                        case .onDemand: Text("Tu la lances dans Suba ou avec « Lancer une tâche » dans Raccourcis.").foregroundStyle(Palette.muted)
                         case .once: EmptyView()
                         case .cron: Text("Minute, heure, jour, mois et jour de la semaine, à l’heure du serveur.").foregroundStyle(Palette.muted)
                         case .monthly where form.day > 28: Text("Les mois plus courts sont sautés. À l’heure du serveur.").foregroundStyle(Palette.muted)
@@ -97,6 +99,7 @@ struct ScheduleSheet: View {
 extension ScheduleForm.Kind {
     fileprivate var name: LocalizedStringKey {
         switch self {
+        case .onDemand: "À la demande"
         case .once: "Une seule fois"
         case .daily: "Tous les jours"
         case .weekly: "Chaque semaine"

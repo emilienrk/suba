@@ -7,8 +7,10 @@ struct TaskRuns: View {
     let task: String
     @Environment(Client.self) private var client
     @State private var rows: [ConversationRow]?
+    @State private var errand = Errand()
 
     var body: some View {
+        let known = client.tasks.first { $0.id == task }
         List(rows ?? []) { row in
             NavigationLink(value: Router.Chat(id: row.id)) { RunRow(row: row).frame(maxWidth: 760).frame(maxWidth: .infinity) }
                 .navigationLinkIndicatorVisibility(.hidden)
@@ -23,8 +25,16 @@ struct TaskRuns: View {
         .overlay { if rows?.isEmpty == true { Text("Rien ici pour l’instant.").foregroundStyle(Palette.muted) } }
         .background { Palette.background.ignoresSafeArea() }
         .offlineBanner(client)
-        .navigationTitle(client.tasks.first { $0.id == task }?.title ?? rows?.first?.conversation.name ?? "")
+        .navigationTitle(known?.title ?? rows?.first?.conversation.name ?? "")
+        .navigationSubtitle(known?.isOnDemand == true ? Schedule.onDemand.words() : "")
         .inlineTitle()
+        .toolbar {
+            if let known, known.isOnDemand {
+                Button("Lancer maintenant", systemImage: "play") { client.runTask(task, with: errand) }
+                    .disabled(client.isOffline || known.last.result == .running || errand.isRunning)
+            }
+        }
+        .alert(errand)
         .task { do { for try await found in client.store.following(.runs(of: task)) { rows = found } } catch {} }
     }
 }
@@ -104,6 +114,7 @@ private struct TaskRow: View {
             if !typeSize.isAccessibilitySize { pile }
             VStack(alignment: .leading, spacing: 2) {
                 Text(known?.title ?? conversation.name).font(.body.weight(isUnread ? .bold : .medium)).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                if known?.isOnDemand == true { Text(Schedule.onDemand.words()).font(.subheadline).foregroundStyle(Palette.muted) }
                 Text("^[\(row.others.count + 1) discussion](inflect: true) · \(conversation.activeAt.short)").font(.subheadline).foregroundStyle(Palette.muted)
             }
             Spacer(minLength: 0)

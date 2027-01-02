@@ -232,6 +232,9 @@
     "À l’heure du serveur." : {
 
     },
+    "À la demande" : {
+
+    },
     "À quoi il sert" : {
 
     },
@@ -1450,6 +1453,9 @@
     "Lancer maintenant" : {
 
     },
+    "Lancer maintenant, %@" : {
+
+    },
     "Lancer une tâche" : {
 
     },
@@ -2580,6 +2586,9 @@
 
     },
     "Trop ancien pour Suba" : {
+
+    },
+    "Tu la lances dans Suba ou avec « Lancer une tâche » dans Raccourcis." : {
 
     },
     "Tu peux aussi ouvrir le lien sur un autre appareil. Ton mot de passe ne passe pas par Suba." : {

@@ -83,6 +83,55 @@ async def test_a_task_from_its_creation_to_its_end(suba: Harness, agent: str) ->
     await suba.until(lambda: task["id"] not in suba.app.rows["tasks"])
 
 
+async def test_a_task_on_demand(suba: Harness) -> None:
+    await suba.start()
+    answer = await suba.exchange(tool("task", action="create", name="Car", schedule="@ondemand", prompt="SAY news"))
+    assert "on demand" in answer and "first run" not in answer
+    task = next(task for task in suba.store.tasks() if task.name == "Car")
+    assert task.on_demand and not task.paused and not task.once and task.next_run is None
+    assert "Car (@ondemand)" in await suba.exchange(tool("task", action="list"))
+    for action in ("pause", "resume"):
+        assert "only on demand" in await suba.exchange(tool("task", action=action, id=task.id))
+    assert not runs(suba)
+    client, path = await suba.client(), f"/tasks/{task.id}"
+    # An older app sees a switch.
+    for paused in (False, True):
+        assert (await client.call("PATCH", path, {"paused": paused}))["next_run"] is None
+    await suba.exchange(tool("task", action="update", id=task.id, prompt="SAY traffic"))
+    for count in (1, 2):
+        await client.call("POST", f"{path}/run")
+        await suba.until(lambda: not suba.suba.admin._scheduler._running)
+        current = suba.app.rows["tasks"][task.id]
+        assert (current["schedule"], current["next_run"], current["once"], current["over"]) == ("@ondemand", None, False, False)
+        assert len(runs(suba)) == count and suba.app.texts(current["conversation"]) == ["traffic"]
+        assert "aloud" in suba.calls()[-1]["prompt"] and "[SILENT]" not in suba.calls()[-1]["prompt"]
+    assert "started" in await suba.exchange(tool("task", action="run", id=task.id))
+    await suba.until(lambda: len(runs(suba)) == 3)
+    await refused(client.call("POST", f"{path}/done", {}), "conflict", 409)
+
+
+async def test_giving_and_taking_away_a_schedule(suba: Harness) -> None:
+    await suba.start()
+    client, task = await suba.client(), add(suba, command="true")
+    path = f"/tasks/{task.id}"
+    await client.call("PATCH", path, {"paused": True})
+    assert (await client.call("PATCH", path, {"schedule": "@weekly"}))["next_run"] is None
+    await suba.exchange(tool("task", action="update", id=task.id, schedule="@ondemand"))
+    assert "Job (@ondemand)" in await suba.exchange(tool("task", action="list"))
+    await suba.exchange(tool("task", action="update", id=task.id, schedule="@daily"))
+    assert suba.app.rows["tasks"][task.id]["next_run"] > time.time()
+    manual = await client.call("PATCH", path, {"schedule": "@ondemand"})
+    assert manual["next_run"] is None
+    assert (await ran(suba, task))["last"]["message"] is None
+    later = await client.call("PATCH", path, {"schedule": "2099-01-01 10:00", "text": "Hi"})
+    assert later["once"] and later["next_run"] > time.time()
+    assert (await once(suba, task))["over"]
+    await client.call("POST", f"{path}/done", {})
+    manual = await client.call("PATCH", path, {"schedule": "@ondemand"})
+    assert not manual["once"] and not manual["over"] and manual["done_at"] is None and manual["next_run"] is None
+    assert not (await ran(suba, task))["over"]
+
+
 async def test_a_single_run_answers_where_it_was_asked(suba: Harness) -> None:
     await suba.start()
     await suba.exchange(tool("task", action="create", name="Tea", schedule="2099-01-01 10:00", prompt="SAY tea time"))
@@ -370,6 +419,7 @@ async def test_the_tool_and_its_errors(suba: Harness) -> None:
             ({"action": "update", "id": "updates", "command": "b"}, "is built in"),
             ({"action": "delete", "id": "updates"}, "is built in"), ({"action": "dance", "id": task.id}, "unknown action"),
             ({"action": "create", "name": "x", "prompt": "y", "schedule": "99 * * * *"}, "out of range"),
+            ({"action": "create", "name": "x", "prompt": "y"}, "not a cron expression"),
             ({"action": "create", "name": "x", "prompt": "y", "schedule": "2020-01-01 10:00"}, "in the past"),
             ({"action": "create", "name": "x", "prompt": "y", "schedule": "@daily", "agent": "bob"}, "known: assistant"),
             ({"action": "update", "id": task.id, "runs": "yes"}, "runs: expected one of apart, together, following"),
@@ -669,6 +719,7 @@ async def test_what_rings(suba: Harness, monkeypatch: pytest.MonkeyPatch) -> Non
 
 async def test_missed_runs_happen_once_at_the_start(suba: Harness) -> None:
     await suba.start()
+    manual = add(suba, "SAY on demand", "@ondemand")
     recurring, once = add(suba, "SAY recurring"), add(suba, "SAY once", "2099-01-01 10:00")
     await suba.engine.shutdown()
     suba.store.update_task(recurring.id, {"next_run": PAST})
@@ -678,6 +729,7 @@ async def test_missed_runs_happen_once_at_the_start(suba: Harness) -> None:
     await suba.until(lambda: not suba.suba.admin._scheduler._running)
     left = suba.store.task(recurring.id)
     assert left is not None and (left.next_run or 0) > time.time() and len(suba.calls()) == 2
+    assert suba.store.task(manual.id) == manual
 
 
 @pytest.mark.parametrize("command", [False, True])
@@ -693,16 +745,18 @@ async def test_a_task_cut_by_a_restart_does_not_start_again(suba: Harness, comma
     assert len(suba.calls()) == (0 if command else 1)
 
 
-async def test_two_agents_and_a_deleted_one(suba: Harness) -> None:
+@pytest.mark.parametrize("schedule", ["@daily", "@ondemand"])
+async def test_two_agents_and_a_deleted_one(suba: Harness, schedule: str) -> None:
     await suba.start()
     client = await suba.client()
     await client.call("POST", "/agents", {"name": "Second", "backend": "codex"})
-    task = add(suba, "SAY hi", agent_id="second")
+    task = add(suba, "SAY hi", schedule, agent_id="second")
     await ran(suba, task)
     assert suba.calls()[-1]["agent"] == "codex"
     await client.call("DELETE", "/agents/second")
-    await ran(suba, task)
-    assert suba.calls()[-1]["agent"] == "claude" and suba.store.task(task.id).agent_id == "assistant"  # type: ignore[union-attr]
+    after = await ran(suba, task)
+    assert suba.calls()[-1]["agent"] == "claude" and after["agent"] == "assistant"
+    assert (after["schedule"], after["next_run"]) == (schedule, task.next_run)
 
 
 async def test_webhooks(suba: Harness) -> None:

@@ -1,6 +1,6 @@
 import Foundation
 
-/// When a task runs, in the terms of the screen. The server keeps a date, for what happens once, or the five fields of cron.
+/// When a task runs, in the terms of the screen.
 public enum Schedule: Equatable, Sendable {
     public struct Time: Hashable, Comparable, Sendable {
         public var hour: Int
@@ -28,6 +28,7 @@ public enum Schedule: Equatable, Sendable {
         case minutes(every: Int)
     }
 
+    case onDemand
     case once(Date)
     case regular(Days, Moments)
     /// What cron can say, and this screen cannot.
@@ -35,12 +36,14 @@ public enum Schedule: Equatable, Sendable {
 
     /// `zone` is the one of a date that does not say its own.
     public init(_ text: String, zone: TimeZone = .current) {
+        if text == Self.onDemand.text { self = .onDemand; return }
         if let date = Self.date(text, zone) { self = .once(date) } else { self = Self.regular(text) ?? .other(text) }
     }
 
     /// As the server takes it.
     public var text: String {
         switch self {
+        case .onDemand: "@ondemand"
         case .once(let date): date.formatted(Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: .current))
         case .regular(let days, let moments): "\(Self.text(moments)) \(Self.text(days))"
         case .other(let text): text
@@ -142,6 +145,7 @@ extension Schedule {
     /// « Tous les jours à 8 h », « Du lundi au vendredi à 8 h 30 », « Toutes les 6 h ».
     public func words(locale: Locale = .current) -> String {
         switch self {
+        case .onDemand: return String(localized: "À la demande", bundle: .module)
         case .once(let date): return String(localized: "Une fois, \(date.moment(locale: locale))", bundle: .module)
         case .other(let text): return String(localized: "Horaire cron « \(text) »", bundle: .module)
         case .regular(let days, let moments):
@@ -218,7 +222,7 @@ extension String {
 
 /// What the screen that changes a schedule edits.
 public struct ScheduleForm: Equatable, Sendable {
-    public enum Kind: CaseIterable, Sendable { case once, daily, weekly, monthly, hourly, cron }
+    public enum Kind: CaseIterable, Sendable { case onDemand, once, daily, weekly, monthly, hourly, cron }
 
     public var kind = Kind.daily
     public var time = Schedule.Time(8)
@@ -233,6 +237,7 @@ public struct ScheduleForm: Equatable, Sendable {
         let schedule = Schedule(text)
         cron = schedule.isCron ? text : ""
         switch schedule {
+        case .onDemand: kind = .onDemand
         case .once(let date): (kind, self.date) = (.once, date)
         case .regular(let days, .at(let times)) where times.count == 1:
             time = times[0]
@@ -249,6 +254,7 @@ public struct ScheduleForm: Equatable, Sendable {
 
     public var schedule: Schedule {
         switch kind {
+        case .onDemand: .onDemand
         case .once: .once(date)
         case .daily: .regular(.every, .at([time]))
         case .weekly: .regular(weekdays.count == 7 ? .every : .week(weekdays), .at([time]))
@@ -269,5 +275,10 @@ public struct ScheduleForm: Equatable, Sendable {
 }
 
 extension Schedule {
-    fileprivate var isCron: Bool { if case .once = self { false } else { true } }
+    fileprivate var isCron: Bool {
+        switch self {
+        case .onDemand, .once: false
+        case .regular, .other: true
+        }
+    }
 }

@@ -166,7 +166,7 @@ CREATE TABLE tasks (
     schedule        TEXT NOT NULL,
     prompt          TEXT NOT NULL DEFAULT '',
     command         TEXT NOT NULL DEFAULT '',
-    next_run        REAL,                       -- NULL while paused
+    next_run        REAL,                       -- NULL when paused, over or on demand
     ring            INTEGER,
     builtin         INTEGER NOT NULL DEFAULT 0,
     last            TEXT NOT NULL DEFAULT '{}'  -- JSON: started_at, backend, result, message

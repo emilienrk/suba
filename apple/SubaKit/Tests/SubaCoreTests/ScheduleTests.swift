@@ -7,6 +7,7 @@ import Testing
     private static let paris = TimeZone(identifier: "Europe/Paris")!
 
     @Test(arguments: [
+        ("@ondemand", "À la demande"),
         ("0 8 * * *", "Tous les jours à 8 h"),
         ("30 8,18 * * *", "Tous les jours à 8 h 30 et 18 h 30"),
         ("@daily", "Tous les jours à 0 h"),
@@ -68,6 +69,12 @@ import Testing
 
     @Test func theForm() {
         func form(_ text: String) -> ScheduleForm { ScheduleForm(text) }
+        var manual = form("@ondemand")
+        #expect(manual.kind == .onDemand && manual.cron.isEmpty && manual.isComplete)
+        manual.kind = .daily
+        #expect(manual.schedule.text == "0 8 * * *")
+        manual.kind = .onDemand
+        #expect(manual.schedule.text == "@ondemand")
         #expect(form("5 9 * * 1,4").kind == .weekly && form("5 9 * * 1,4").weekdays == [1, 4] && form("5 9 * * 1,4").time == .init(9, 5))
         #expect(form("0 8 15 * *").kind == .monthly && form("0 8 15 * *").day == 15 && form("0 */6 * * *").kind == .hourly)
         #expect(form("2030-01-01T08:00").kind == .once && form("2030-01-01T08:00").cron.isEmpty)

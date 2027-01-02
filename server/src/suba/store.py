@@ -189,7 +189,7 @@ class Task:
     schedule: str
     prompt: str
     command: str  # a shell command to run instead of waking an agent with `prompt`
-    next_run: float | None  # None while it is paused
+    next_run: float | None  # None when paused, over or on demand
     ring: int | None  # None: see `rings`
     builtin: int
     last: dict[str, Any]  # started_at, backend, result and message
@@ -202,6 +202,14 @@ class Task:
     @property
     def once(self) -> bool:
         return cron.date(self.schedule) is not None
+
+    @property
+    def on_demand(self) -> bool:
+        return self.schedule == cron.ON_DEMAND
+
+    @property
+    def paused(self) -> bool:
+        return self.next_run is None and not self.over and not self.on_demand
 
     @property
     def rings(self) -> bool:
@@ -1475,7 +1483,7 @@ class Store:
     def tasks(self) -> list[Task]:
         return self._all(Task, "SELECT * FROM tasks ORDER BY name")
 
-    def add_task(self, identifier: str, name: str, schedule: str, next_run: float, *, prompt: str = "",
+    def add_task(self, identifier: str, name: str, schedule: str, next_run: float | None, *, prompt: str = "",
                  command: str = "", text: str = "", agent_id: str | None = None, conversation_id: str | None = None,
                  ring: bool | None = None, runs: str = "apart", own: bool = False, builtin: bool = False) -> None:
         with self.write() as revision:

@@ -54,7 +54,9 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "task",
-        "description": "Scheduled tasks and reminders. Give one of three.\n"
+        "description": "Tasks and reminders. For a manual run or an iPhone trigger, set schedule to @ondemand. "
+                       "Only the user can set up the automation in Raccourcis with « Lancer une tâche ».\n"
+                       "Give one of three.\n"
                        "- text: a reminder, when they only have to be told something (\"remind me to…\"), even if they "
                        "want to talk about it then. They read it word for word, without any agent or quota: write to "
                        "them, never an instruction to yourself.\n"
@@ -75,8 +77,8 @@ TOOLS: list[dict[str, Any]] = [
                                                        "done", "delete"]},
                 "name": {"type": "string", "description": "Short name (create, update)"},
                 "schedule": {"type": "string", "description": "In the user's time zone: a cron expression such as "
-                             "\"0 8 * * 1-5\", or a date such as \"2026-01-31 18:00\" to run once (create, "
-                             "update)"},
+                             "\"0 8 * * 1-5\", a date such as \"2026-01-31 18:00\" to run once, or \"@ondemand\" "
+                             "for Suba or Raccourcis only (create, update)"},
                 "prompt": {"type": "string", "description": "What to do at each run (create, update)"},
                 "command": {"type": "string", "description": "Instead of a prompt: a bash command, 10 minutes at most. "
                             "It must end with 0 when all is well, or it is shown as a failure: with nothing to say, "

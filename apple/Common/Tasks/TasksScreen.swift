@@ -2,7 +2,7 @@ import SubaCore
 import SubaUI
 import SwiftUI
 
-/// The scheduled tasks. They are made in a conversation, and changed here.
+/// Tasks are made in a conversation, and changed here.
 struct TasksScreen: View {
     enum Kind { case upcoming, recurring }
 
@@ -140,6 +140,8 @@ private struct TaskCard: View {
                 round("Fait", "checkmark", action: finish).accessibilityLabel("Fait, \(task.title)")
             } else if task.doneAt != nil {
                 round("Annuler", "arrow.uturn.backward", action: unfinish).accessibilityLabel("Annuler, \(task.title)")
+            } else if task.isOnDemand {
+                round("Lancer maintenant", "play", action: run).accessibilityLabel("Lancer maintenant, \(task.title)")
             } else {
                 ServerToggle(isOn: task.nextRun != nil) { isOn in
                     var changes = TaskChanges()
@@ -183,7 +185,7 @@ private struct TaskCard: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Image(systemName: symbol).imageScale(.small).accessibilityHidden(true)
-                Text("\(task.isOver || task.doneAt != nil ? Schedule(task.schedule).words() : task.schedule(for: .now)) · \(who)")
+                if task.isOnDemand { Text(who) } else { Text("\(task.scheduleWords) · \(who)") }
             }
             .font(.subheadline).foregroundStyle(Palette.muted)
             if let last { Text(last).font(.footnote).foregroundStyle(isRunning ? Palette.live : task.last.result.isBad ? Palette.danger : Palette.muted) }
@@ -225,6 +227,7 @@ private struct TaskCard: View {
     }
 
     private var next: String {
+        if task.isOnDemand { return Schedule.onDemand.words() }
         guard let date = task.nextRun else { return String(localized: "En pause") }
         return date <= .now ? String(localized: "Sur le point de partir") : String(localized: "Prochaine fois \(date.moment())")
     }
@@ -295,9 +298,7 @@ private struct TaskCard: View {
 
     private func unfinish() { errand.run { try await client.api.unfinishTask(task.id) } }
 
-    private func run() {
-        errand.run([.conflict: String(localized: "Elle travaille déjà.")]) { try await client.api.runTask(task.id) }
-    }
+    private func run() { client.runTask(task.id, with: errand) }
 
     private func change(_ edit: (inout TaskChanges) -> Void) {
         var changes = TaskChanges()
@@ -306,12 +307,18 @@ private struct TaskCard: View {
     }
 }
 
+extension Client {
+    func runTask(_ id: String, with errand: Errand) {
+        errand.run([.conflict: String(localized: "Elle travaille déjà.")]) { try await self.api.runTask(id) }
+    }
+}
+
 extension ScheduledTask {
     /// The server's own have an English name.
     var title: String { builtin && id == "updates" ? String(localized: "Mises à jour des moteurs") : name }
 
     /// A date without a time zone is the server's: `nextRun` is the exact moment.
-    fileprivate func schedule(for now: Date) -> String {
+    fileprivate var scheduleWords: String {
         if once, let nextRun { return Schedule.once(nextRun).words() }
         return Schedule(schedule).words()
     }

@@ -176,7 +176,7 @@ exchanges in words. Neither action is there in an incognito conversation.
 
 ### Tâches
 
-What the agents do at a given time, and how the last run went. See [Scheduled tasks](#scheduled-tasks).
+What the agents do at a given time or on demand, and how the last run went. See [Scheduled tasks](#scheduled-tasks).
 
 ### Fichiers
 
@@ -343,6 +343,10 @@ memory searches its own. Locked ones stay out of reach of that search.
 
 Ask in your own words, in a conversation: "every Monday at 9, list my meetings". The task then shows in **Tâches**, where you can run
 it, pause it, change its schedule or its agent, and delete it. **Récurrent** has what repeats, and **À venir** what happens once.
+
+For a task without a schedule, ask for one **À la demande**, or choose it in **Changer l’horaire**. Run it from
+**Récurrent** with ▶︎. To run it when your car connects, for instance, make an automation yourself in **Raccourcis** on
+your iPhone and choose **Lancer une tâche**. Ask the agent to change what it does in Suba and the shortcut stays the same.
 
 A reminder is a task that only tells you something: "tomorrow at 6 pm, remind me to call Paul". It comes at its time, word for word,
 without waking an agent, as a card in the conversation where you asked for it. Answer there, and the agent knows what it is about.

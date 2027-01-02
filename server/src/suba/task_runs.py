@@ -204,7 +204,8 @@ class TaskRuns:
             if agent.neutral:
                 return self._neutral_brief(task, agent)
             conversation_id, opens = self._conversation(task)
-            prompt = prompts.TASK.format(name=task.name, schedule=task.schedule, prompt=task.prompt)
+            template = prompts.TASK_ON_DEMAND if task.on_demand else prompts.TASK
+            prompt = template.format(name=task.name, schedule=task.schedule, prompt=task.prompt)
             follows = (self._store.task(task.id) or task).runs == "following"
             if follows and (said := context.lately(self._store, conversation_id)):
                 prompt = f"{prompts.TASK_FOLLOWS.format(exchanges=said)}\n\n{prompt}"

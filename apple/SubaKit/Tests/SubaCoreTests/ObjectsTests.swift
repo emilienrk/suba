@@ -58,10 +58,13 @@ import Testing
             task("first", ["over": true, "last": ["started_at": 1_700_000_000]]), task("second", ["over": true, "last": ["started_at": 1_700_000_100]]),
             task("old", ["over": false, "done_at": 1_700_000_200]), task("recent", ["over": false, "done_at": 1_700_000_300]),
             task("server", ["once": false, "builtin": true]), task("daily", ["once": false]),
+            task("car", ["schedule": "@ondemand", "once": false, "runs": "apart", "next_run": NSNull()]),
         ]
         #expect(tasks.over.map(\.id) == ["second", "first"] && tasks.upcoming.map(\.id) == ["soon", "late", "paused"])
         #expect(tasks.done.map(\.id) == ["recent", "old"])
-        #expect(tasks.recurring.map(\.id) == ["daily", "server"] && tasks.filter(\.isReminder).map(\.id) == ["soon"])
+        #expect(tasks.recurring.map(\.id) == ["daily", "car", "server"] && tasks.filter(\.isReminder).map(\.id) == ["soon"])
+        let car = try #require(tasks.first { $0.isOnDemand })
+        #expect(car.id == "car" && car.hasRuns && car.nextRun == nil)
         var changes = TaskChanges()
         changes.own = true
         #expect(try json(changes) == #"{"own":true}"#)

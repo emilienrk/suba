@@ -375,6 +375,7 @@ async def test_status_and_export(suba: Harness) -> None:
     await suba.start()
     client = await suba.client()
     await suba.exchange("zanzibar")
+    task = suba.suba.admin._scheduler.add("Car", "@ondemand", prompt="Traffic")
     status = await client.call("GET", "/status")
     assert status["version"] and status["database"] > 0 and status["free"] > 0 and status["files"] == 0
     content = (await client.http.get("/export")).content
@@ -385,4 +386,7 @@ async def test_status_and_export(suba: Harness) -> None:
     assert not any(".env" in name for name in names)
     copy = suba.home / "copy.db"
     copy.write_bytes(database)
-    assert sqlite3.connect(copy).execute("SELECT text FROM messages ORDER BY n").fetchone()[0] == "zanzibar"
+    saved = sqlite3.connect(copy)
+    assert saved.execute("SELECT text FROM messages ORDER BY n").fetchone()[0] == "zanzibar"
+    assert saved.execute("SELECT schedule, next_run FROM tasks WHERE id = ?", (task.id,)).fetchone() == ("@ondemand", None)
+    saved.close()
